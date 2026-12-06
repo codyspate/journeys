@@ -36,7 +36,12 @@ export interface RestoreOffer {
 /** The base map every map in the app is drawn on. */
 export type MapStyleId = 'dark' | 'light' | 'colorful'
 
+/** Journeys mode is the app as it always was. Company mode adds a company with money and rules on top. */
+export type AppMode = 'journeys' | 'company'
+
 export interface Settings {
+  /** Missing means Journeys mode, as in settings saved before Company mode existed. */
+  mode?: AppMode
   saveAircraftLocation: boolean
   /** Only log flights that take off from where the aircraft last landed. */
   noTeleport: boolean
@@ -52,6 +57,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  mode: 'journeys',
   saveAircraftLocation: true,
   noTeleport: true,
   shareWithAssistants: false,
