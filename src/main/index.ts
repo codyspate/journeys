@@ -11,7 +11,7 @@ import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
-import type { CompanySetupInput } from '../shared/company'
+import type { CompanySetupInput, Job } from '../shared/company'
 import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import {
   type AircraftFlight,
@@ -26,7 +26,9 @@ import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
 import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, writeBackup } from './backup'
+import { checkPayload, loadPayload, whyNotLoad } from '../core/company/payload'
 import { CompanyService } from './company'
+import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
 import { PlaceStore } from './places'
 import { JourneyService } from './journeys'
@@ -349,6 +351,33 @@ void app.whenReady().then(() => {
   ipcMain.handle('company:jobs', () => (inCompanyMode() && company().company() ? company().jobBoard() : null))
   ipcMain.handle('company:acceptJob', (_event, jobId: string) => company().acceptJob(jobId))
   ipcMain.handle('company:abandonJob', (_event, jobId: string) => company().abandonJob(jobId))
+  // Putting the job in hand into the aircraft in the sim, or only reading what is on board.
+  const withJobAircraft = <T>(work: (job: Job) => Promise<T>): Promise<T> => {
+    const inHand = company().jobInHand()
+    if (!inHand) throw new Error('There is no job in hand to load.')
+    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
+    const reason = whyNotLoad({
+      connected: sim.status.connected,
+      loadedKey: sim.status.connected ? tracker.currentKey : null,
+      aircraftKey: inHand.aircraft.airframeKey,
+      aircraftName: inHand.aircraft.registration,
+      onGround: sample ? Boolean(sample.onGround) : null,
+      gsKts: sample ? sample.gsKts : null
+    })
+    if (reason) throw new Error(reason)
+    return work(inHand.job)
+  }
+  // Trying a load in whatever aircraft the sim has, for checking how an aircraft takes payload writes. No job needed.
+  ipcMain.handle('company:tryLoad', (_event, passengers: number, cargoLb: number, write: boolean) => {
+    const load = { passengers: Math.max(0, Math.round(Number(passengers) || 0)), cargoLb: Math.max(0, Math.round(Number(cargoLb) || 0)) }
+    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
+    const key = sim.status.connected ? tracker.currentKey : null
+    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: key, aircraftKey: key, aircraftName: 'an aircraft', onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
+    if (reason) throw new Error(reason)
+    return write ? loadPayload(payloadPort(sim), load) : checkPayload(payloadPort(sim), load)
+  })
+  ipcMain.handle('company:loadJob', () => withJobAircraft((job) => loadPayload(payloadPort(sim), job)))
+  ipcMain.handle('company:checkLoad', () => withJobAircraft((job) => checkPayload(payloadPort(sim), job)))
 
   ipcMain.handle('settings:get', () => settings())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {

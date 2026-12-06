@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PayloadStation } from '../../shared/company'
-import { carriedLb, checkPayload, loadPayload, type PayloadPort, planPayload, stationKind } from './payload'
+import { carriedLb, checkPayload, loadPayload, type PayloadPort, planPayload, stationKind, whyNotLoad } from './payload'
 
 const stations = (...list: [string, number][]): PayloadStation[] => list.map(([name, weightLb], i) => ({ index: i + 1, name, weightLb }))
 const C172 = () => stations(['Pilot', 170], ['Copilot', 0], ['Rear passenger left', 0], ['Rear passenger right', 0], ['Baggage 1', 20], ['Baggage 2', 0])
@@ -25,6 +25,21 @@ function fakeSim(initial: PayloadStation[], options: { emptyLb?: number | null; 
   return { port, writes, now }
 }
 const noWait = async () => {}
+
+describe('whyNotLoad', () => {
+  const ready = { connected: true, loadedKey: 'C172|Blue', aircraftKey: 'C172|Blue', aircraftName: 'Old Blue', onGround: true, gsKts: 0 }
+  it('allows loading the right aircraft, parked', () => {
+    expect(whyNotLoad(ready)).toBeNull()
+  })
+  it('says what is in the way otherwise', () => {
+    expect(whyNotLoad({ ...ready, connected: false })).toContain("isn't running")
+    expect(whyNotLoad({ ...ready, loadedKey: 'TBM|Red' })).toBe('The sim has a different aircraft loaded. Load Old Blue to put the job in it.')
+    expect(whyNotLoad({ ...ready, loadedKey: null })).toContain('different aircraft')
+    expect(whyNotLoad({ ...ready, onGround: false, gsKts: 110 })).toBe('The aircraft is in the air. The load can only be changed on the ground.')
+    expect(whyNotLoad({ ...ready, gsKts: 12 })).toBe('The aircraft is moving. Stop, then load it.')
+    expect(whyNotLoad({ ...ready, onGround: null, gsKts: null })).toContain("hasn't reported")
+  })
+})
 
 describe('stationKind', () => {
   it('tells pilots, seats and cargo apart by name, whatever the case', () => {

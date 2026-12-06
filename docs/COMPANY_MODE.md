@@ -5,7 +5,8 @@ and AI pilots. It is a deliberate exception to the "no barriers, no economy" pri
 mode stays the default and is unchanged.**
 
 Status: in progress. **C0, C0.5 and C1 are built** (mode switch, setup, `company.db`, ledger, Books, recorder additions,
-flight checks, one rented aircraft, the job board, and settling flights). Everything from C2 on is still a draft. Section 11 lists where the build differs from this draft and why.
+flight checks, one rented aircraft, the job board, and settling flights). **C2's payload loading is built but not yet
+checked in the sim.** Everything from C3 on is still a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -476,6 +477,33 @@ Recording the same flight twice changes nothing. Wear waits for C3.
 was due fails, which costs more reputation. Time with Company mode off moves a job in hand's due time later by the
 same amount.
 
+### 6.9 Loading the aircraft, as built in C2
+
+Sim variables, checked against the MSFS 2024 SDK's Aircraft System Variables page: `PAYLOAD STATION COUNT` (1 to 15,
+read only), `PAYLOAD STATION NAME:n` (read only) and `PAYLOAD STATION WEIGHT:n` (pounds, settable), with stations
+numbered from 1. The total is checked with `TOTAL WEIGHT`, `FUEL TOTAL QUANTITY WEIGHT` and `EMPTY WEIGHT`.
+
+- **When.** Only with the sim running, the job's aircraft loaded, on the ground and standing still. Otherwise the app
+  says which of those is in the way. A change in the air would count against the flight as unfair.
+- **Where the load goes** (`planPayload`, pure). Stations are sorted by name into pilot, the seat beside the pilot,
+  cabin seats, cargo and unknown. With no station named for the pilot, the first one is theirs.
+  - The pilot is left alone, or brought up to 170 lb if lighter, because the load check allows that much for them.
+  - Passengers go one to a seat at 190 lb, starting beside the pilot. With more passengers than seat stations, as in
+    an airliner, they are spread evenly over the cabin stations and the seat beside the pilot keeps its crew member.
+  - Cargo is spread over the cargo stations; with none, over empty seats; failing that, over everything but the pilot.
+  - Every other station is set to zero, so the aircraft carries the job and nothing else.
+- **The report.** After the writes the app waits 0.7 s, reads every station back and shows what was asked for and
+  what the sim has: set, already right, didn't take it, or no reading. It then says whether the total on board is
+  enough, by the same sum and tolerance the flight check uses at liftoff.
+- **The fallback.** An aircraft that ignores the writes or puts its own values back is judged on its total. If that
+  is short, the app says how much to load on the sim's own weight and balance page, and "Check the load" reads the
+  aircraft again without writing anything.
+- **Trying an aircraft.** The Fleet page has "Try a load": a made-up number of passengers and pounds of cargo, put
+  into whatever aircraft the sim has. It needs no job and posts nothing.
+
+Nothing about loading is stored or charged. Station limits are not known to the app, so a plan can overload one
+station while the total is right.
+
 ## 7. Code layout
 
 ```
@@ -490,6 +518,7 @@ src/core/company/
   wear.ts                        wear and condition from a flight
   clock.ts                       advance() and the event queue
   ai.ts                          AI pilot flights
+  payload.ts                     where a job's load goes, writing it through a port, and the read-back report
   rng.ts                         seeded generator
   tuning.ts                      every number in one place
   catalog.ts                     aircraft types and title matching
@@ -517,7 +546,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 | **C0** | Ledger and mode switch | **Built.** Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet, an income statement and the ledger. |
 | **C0.5** | Recorder additions | **Built, with sim checks still to do (section 10).** Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
 | **C1** | Jobs, flown by the player | **Built (section 6.8).** Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
-| **C2** | Payload lab | Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
+| **C2** | Payload lab | **Built, with sim checks still to do (section 6.9).** Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
 | **C3** | Fleet and maintenance | Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
 | **C4** | Staff and AI pilots | Hiring, catch-up clock, AI flights moving aircraft. |
 | **C5** | Bases, reputation, balancing | Bases, reputation tiers, difficulty presets, a tuning pass from playtests. |
@@ -682,6 +711,9 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C1 | A new type, `FlightSettlement`, is stored for every settled flight. | It is the result card, and it is what makes recording a flight twice harmless. |
 | C1 | The load is checked but not written to the sim. | Payload writes are C2. Until then the player loads the aircraft in the sim. |
 | C1 | Jobs are failed when the board is opened, not by a clock. | `advance()` is C4. |
+| C2 | The lab is a "Try a load" tool on the Fleet page, not a separate screen. | The Restore lab screen no longer exists, and this needs only two numbers and the same report a job's load shows. |
+| C2 | Loading replaces the whole payload: stations the job doesn't use are set to zero. | Otherwise what was already on board would count toward the job. |
+| C2 | The read-back and report logic is in `src/core/company/payload.ts`; `src/main/payload.ts` only adapts SimConnect to it. | So it can be tested without the sim. |
 
 Still open after C1:
 

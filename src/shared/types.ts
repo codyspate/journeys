@@ -1,6 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
-import type { Books, CompanyOverview, CompanySetupInput, FleetView, JobBoard, StartingMoney } from './company'
+import type { Books, CompanyOverview, CompanySetupInput, FleetView, JobBoard, PayloadReport, StartingMoney } from './company'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -194,6 +194,12 @@ export interface JourneysApi {
   acceptJob(jobId: string): Promise<JobBoard>
   /** Gives up the job in hand. */
   abandonJob(jobId: string): Promise<JobBoard>
+  /** Sets the loaded aircraft's payload stations to match the job in hand, and reports what the sim reads back. */
+  loadJob(): Promise<PayloadReport>
+  /** Reads what is on board and says whether it is enough for the job in hand. Changes nothing. */
+  checkJobLoad(): Promise<PayloadReport>
+  /** Puts a made-up load into whatever aircraft the sim has, or only reads what is there. For trying out an aircraft. */
+  tryLoad(passengers: number, cargoLb: number, write: boolean): Promise<PayloadReport>
   /** Fires when a flight was settled, so money, jobs and the fleet may have changed. */
   onCompanyChanged(listener: () => void): () => void
   /** The settings in force. In Company mode, No teleport and Save aircraft location always read as on. */

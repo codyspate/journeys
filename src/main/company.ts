@@ -392,6 +392,15 @@ export class CompanyService {
     }
   }
 
+  /** The job accepted or under way, with the aircraft it is on. null when there is none. */
+  jobInHand(): { job: Job; aircraft: CompanyAircraft } | null {
+    const company = this.company()
+    if (!company) return null
+    const job = this.jobs(company).find(isOpen)
+    const aircraft = job && this.aircraft(company).find((candidate) => candidate.id === job.aircraftId)
+    return job && aircraft ? { job, aircraft } : null
+  }
+
   /** Takes a job off the board for the company's aircraft. */
   acceptJob(jobId: string): JobBoard {
     const company = this.requireCompany()

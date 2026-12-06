@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AircraftType, FleetView, RentalCandidate } from '../../../shared/company'
+import type { AircraftType, FleetView, PayloadReport, RentalCandidate } from '../../../shared/company'
 import { formatMoney } from '../../../shared/money'
 import { errorText } from '../errors'
+import { LoadReport } from './Jobs'
 
 const n = (value: number) => value.toLocaleString('en-US')
 
@@ -37,6 +38,60 @@ function Rent({ candidate, types, onRent }: { candidate: RentalCandidate; types:
         </button>
       </div>
     </li>
+  )
+}
+
+/** Tries a load in whatever aircraft the sim has, to see how that aircraft takes it. Needs no job. */
+function TryLoad() {
+  const [passengers, setPassengers] = useState('2')
+  const [cargo, setCargo] = useState('100')
+  const [report, setReport] = useState<PayloadReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (write: boolean) => {
+    setError(null)
+    setBusy(true)
+    try {
+      setReport(await window.journeys.tryLoad(Number(passengers), Number(cargo), write))
+    } catch (e) {
+      setReport(null)
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section aria-label="Try a load">
+      <h3>Try a load</h3>
+      <p className="muted">
+        See how the aircraft in the sim takes a load before you fly a job in it. With it parked, this sets its passenger and cargo weights and
+        shows what the sim reads back. It replaces whatever load the aircraft has now, and costs nothing.
+      </p>
+      <div className="row">
+        <label className="field">
+          <span>Passengers</span>
+          <input type="number" min={0} value={passengers} onChange={(e) => setPassengers(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Cargo, lb</span>
+          <input type="number" min={0} value={cargo} onChange={(e) => setCargo(e.target.value)} />
+        </label>
+      </div>
+      <div className="card-actions">
+        <button disabled={busy} onClick={() => void run(true)}>
+          Load it
+        </button>
+        <button className="secondary" disabled={busy} onClick={() => void run(false)}>
+          Only read what is on board
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {report && <LoadReport report={report} />}
+    </section>
   )
 }
 
@@ -106,6 +161,7 @@ export function Fleet({ onChanged }: { onChanged: () => void }) {
           </ul>
         </section>
       )}
+      <TryLoad />
     </div>
   )
 }

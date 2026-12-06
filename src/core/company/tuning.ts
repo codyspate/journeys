@@ -129,7 +129,9 @@ export const TUNING = {
     /** How long the sim gets to take the new weights before they are read back. */
     settleMs: 700,
     /** The sim has at most this many payload stations. */
-    maxStations: 15
+    maxStations: 15,
+    /** Slower than this counts as standing still. */
+    stoppedKts: 2
   },
   /** Checking a flight against its job, and paying for it. */
   settlement: {

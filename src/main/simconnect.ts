@@ -332,6 +332,35 @@ export class SimConnection extends EventEmitter implements SimPort {
     }
   }
 
+  /** Every payload station the loaded aircraft has, numbered from 1. Empty when the sim gives no count. */
+  async readPayloadStations(maxStations: number): Promise<{ index: number; name: string; weightLb: number }[]> {
+    const count = await this.read('PAYLOAD STATION COUNT', 'Number', false)
+    if (typeof count !== 'number' || !(count >= 1)) return []
+    const indexes = Array.from({ length: Math.min(Math.round(count), maxStations) }, (_, i) => i + 1)
+    const stations = await Promise.all(
+      indexes.map(async (index) => {
+        const [name, weight] = await Promise.all([this.read(`PAYLOAD STATION NAME:${index}`, null, true), this.read(`PAYLOAD STATION WEIGHT:${index}`, 'Pounds', false)])
+        return typeof weight === 'number' ? [{ index, name: typeof name === 'string' && name.trim() ? name.trim() : `Station ${index}`, weightLb: weight }] : []
+      })
+    )
+    return stations.flat()
+  }
+
+  /** Sets one payload station's weight. The sim may refuse, or the aircraft may put its own value back. */
+  setPayloadStation(index: number, weightLb: number): void {
+    this.writeNumber(`PAYLOAD STATION WEIGHT:${index}`, 'Pounds', weightLb)
+  }
+
+  async readWeights(): Promise<{ totalLb: number | null; fuelLb: number | null; emptyLb: number | null }> {
+    const [totalLb, fuelLb, emptyLb] = await Promise.all([
+      this.read('TOTAL WEIGHT', 'Pounds', false),
+      this.read('FUEL TOTAL QUANTITY WEIGHT', 'Pounds', false),
+      this.read('EMPTY WEIGHT', 'Pounds', false)
+    ])
+    const number = (value: number | string | null) => (typeof value === 'number' ? value : null)
+    return { totalLb: number(totalLb), fuelLb: number(fuelLb), emptyLb: number(emptyLb) }
+  }
+
   setNumber(variable: StateVar, value: number): void {
     this.writeNumber(variable.simvar, variable.unit, value)
   }

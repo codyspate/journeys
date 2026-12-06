@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { type BoardJob, type FlightSettlement, JOB_KINDS, type Job, type JobBoard } from '../../../shared/company'
+import { type BoardJob, type FlightSettlement, JOB_KINDS, type Job, type JobBoard, type PayloadReport, type PayloadRow } from '../../../shared/company'
 import { formatMoney } from '../../../shared/money'
 import { errorText } from '../errors'
 
@@ -82,10 +82,70 @@ export function Settlement({ settlement }: { settlement: FlightSettlement }) {
   )
 }
 
+const ROW_STATUS: Record<PayloadRow['status'], string> = {
+  set: 'Set',
+  unchanged: 'Already right',
+  mismatch: "Didn't take it",
+  unavailable: 'No reading',
+  read: ''
+}
+
+/** What the sim reads back after loading or checking, station by station. */
+export function LoadReport({ report }: { report: PayloadReport }) {
+  return (
+    <div className="load-report" role="status">
+      <p className={report.enough === false ? 'error' : undefined}>{report.summary}</p>
+      {report.notes.map((note, index) => (
+        <p key={index} className="muted">
+          {note}
+        </p>
+      ))}
+      {report.rows.length > 0 && (
+        <table className="books-table">
+          <thead>
+            <tr className="group">
+              <th>Station</th>
+              {report.wrote && <th className="amount">Asked for</th>}
+              <th className="amount">In the sim</th>
+              {report.wrote && <th className="amount" />}
+            </tr>
+          </thead>
+          <tbody>
+            {report.rows.map((row) => (
+              <tr key={row.index}>
+                <td>{row.name}</td>
+                {report.wrote && <td className="amount">{row.targetLb === null ? '' : `${n(row.targetLb)} lb`}</td>}
+                <td className="amount">{row.actualLb === null ? 'None' : `${n(Math.round(row.actualLb))} lb`}</td>
+                {report.wrote && <td className="amount muted">{ROW_STATUS[row.status]}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
 /** The job in hand, with what to do next. Also shown on Home. */
 export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () => void }) {
   const { job } = entry
   const late = job.dueBy < Date.now()
+  const [report, setReport] = useState<PayloadReport | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const hasLoad = job.passengers > 0 || job.cargoLb > 0
+  const run = async (work: () => Promise<PayloadReport>) => {
+    setLoadError(null)
+    setBusy(true)
+    try {
+      setReport(await work())
+    } catch (e) {
+      setReport(null)
+      setLoadError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className="card job-card">
       <p className="eyebrow">{job.status === 'in-progress' ? 'Job under way' : 'Job in hand'}</p>
@@ -96,15 +156,37 @@ export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () 
       <p className="muted">
         {job.status === 'in-progress'
           ? `Fly on to ${job.to} and park there to finish it.`
-          : `Load it in the sim, take off from ${job.from}, then land and park at ${job.to}. A stop on the way is fine.`}
+          : `Load the aircraft, take off from ${job.from}, then land and park at ${job.to}. A stop on the way is fine.`}
       </p>
-      {onGiveUp && (
-        <div className="card-actions">
+      {hasLoad && (
+        <p className="muted">
+          Loading sets the passenger and cargo weights in the sim for you, with the aircraft parked. Some aircraft manage their own load and
+          won't take it: load those in the sim, then check the load here.
+        </p>
+      )}
+      <div className="card-actions">
+        {hasLoad && (
+          <button disabled={busy} onClick={() => void run(() => window.journeys.loadJob())}>
+            Load the aircraft
+          </button>
+        )}
+        {hasLoad && (
+          <button className="secondary" disabled={busy} onClick={() => void run(() => window.journeys.checkJobLoad())}>
+            Check the load
+          </button>
+        )}
+        {onGiveUp && (
           <button className="secondary" onClick={onGiveUp}>
             Give up this job
           </button>
-        </div>
+        )}
+      </div>
+      {loadError && (
+        <p className="error" role="alert">
+          {loadError}
+        </p>
       )}
+      {report && <LoadReport report={report} />}
     </div>
   )
 }

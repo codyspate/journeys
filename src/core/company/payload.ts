@@ -17,6 +17,19 @@ export interface PayloadPort {
 }
 
 /** `crew` is the seat beside the pilot: a passenger seat in a small aircraft, a crew member's in an airliner. */
+/**
+ * Why the load can't be touched right now, in plain words, or null when it can. Weights are only changed with the
+ * job's aircraft loaded, on the ground and standing still: a change in the air would not count as a fair flight.
+ */
+export function whyNotLoad(state: { connected: boolean; loadedKey: string | null; aircraftKey: string | null; aircraftName: string; onGround: boolean | null; gsKts: number | null }): string | null {
+  if (!state.connected) return "Microsoft Flight Simulator isn't running. Start a flight with the aircraft parked, then load it."
+  if (!state.loadedKey || state.loadedKey !== state.aircraftKey) return `The sim has a different aircraft loaded. Load ${state.aircraftName} to put the job in it.`
+  if (state.onGround === false) return 'The aircraft is in the air. The load can only be changed on the ground.'
+  if (state.onGround === null || state.gsKts === null) return "The sim hasn't reported where the aircraft is yet. Try again in a moment."
+  if (state.gsKts > P.stoppedKts) return 'The aircraft is moving. Stop, then load it.'
+  return null
+}
+
 export type StationKind = 'pilot' | 'crew' | 'seat' | 'cargo' | 'other'
 
 const has = (name: string, words: string[]) => words.some((word) => name.includes(word))

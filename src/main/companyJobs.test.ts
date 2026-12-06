@@ -210,6 +210,14 @@ describe('the job board', () => {
     expect(service.fleet().aircraft[0].aircraft).toMatchObject({ status: 'on-job', assignedTo: 'player' })
   })
 
+  it('knows the job in hand and the aircraft it is on', () => {
+    expect(service.jobInHand()).toBeNull()
+    const job = withJob()
+    expect(service.jobInHand()).toMatchObject({ job: { id: job.id }, aircraft: { id: job.aircraftId, airframeKey: KEY } })
+    service.abandonJob(job.id)
+    expect(service.jobInHand()).toBeNull()
+  })
+
   it("won't accept a job that is blocked, taken, or not on today's board", () => {
     const job = withJob()
     expect(() => service.acceptJob(job.id)).toThrow("That job isn't on offer any more.")
