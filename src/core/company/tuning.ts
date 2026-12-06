@@ -125,6 +125,8 @@ export const TUNING = {
     atAirportNm: 3,
     /** The aircraft must carry at least this share of the job's load. */
     payloadTolerance: 0.1,
+    /** The pilot is part of what the aircraft weighs, and not part of the job's load. */
+    pilotLb: 170,
     /** A gentle landing with no bounce earns this share of the pay on top. */
     smoothLanding: { maxFpm: 180, bonus: 0.02 },
     /** Arriving late takes this share of the pay for each hour, up to a limit. None on relaxed. */
