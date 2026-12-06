@@ -64,6 +64,19 @@ export const TUNING = {
       regular: { bush: 0, charter: 3, cargo: 3, passengers: 3, ferry: 0 },
       scheduled: { bush: 0, charter: 2, cargo: 4, passengers: 6, ferry: 0 }
     },
+    /** Bush work is for aircraft with no more seats than this that can use an unpaved runway. */
+    bushMaxSeats: 9,
+    /** Smaller aircraft get more of the work: a type's share falls as its seats pass this number. */
+    smallTypeBiasSeats: 8,
+    /** Above 1, trips lean toward the short end of their range. */
+    shortTripBias: 2,
+    /** How far either side of the distance first drawn a destination may be, as a share of it. */
+    destinationSpread: 0.25,
+    /** How much likelier a destination that suits the kind of work is than one that doesn't. */
+    suitedDestination: 4,
+    /** Loads are drawn between these shares of what the aircraft type holds. */
+    passengerShare: [0.35, 1],
+    cargoShare: [0.2, 1],
     /** Shortest and longest trip for each kind. */
     distanceNm: { passengers: [60, 1800], cargo: [50, 1800], charter: [80, 900], bush: [15, 160], ferry: [100, 900] },
     /** The share of an aircraft's range a job may ask of it, leaving a reserve. */
@@ -91,7 +104,8 @@ export const TUNING = {
     /** Urgent jobs are due sooner and pay more. */
     urgentChance: 0.25,
     urgentPay: 1.3,
-    dueHours: { urgent: [10, 20], normal: [48, 120] },
+    /** How long after an offer closes the job is due. */
+    dueHours: { urgent: [4, 10], normal: [36, 96] },
     /** Pay rises a little with reputation: this much at 100, nothing at 0. */
     reputationPay: 0.2,
     difficultyPay: { relaxed: 1.25, standard: 1, hard: 0.85 },
