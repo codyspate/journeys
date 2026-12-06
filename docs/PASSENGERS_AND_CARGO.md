@@ -79,13 +79,14 @@ Journeys already records nearly all of this. The new work is scoring it as the f
 | Let off at a nearby airport they can travel on from | Reduced | Unchanged |
 | Let off anywhere else, or stranded somewhere with no way onward, such as a grass strip | None | Down |
 | Accepted and never flown | None | Down |
-| A crash | None | Down, more than the others |
+| A crash | None: the flight never happened | Unchanged |
 | Slew or a teleport with them on board | None: the flight doesn't count | Unchanged |
 
 - **Nearby** means close to where they were going compared with the length of the trip. The exact distance is tuning.
 - **A way onward** means the airport is at least a regular field with services, or is no smaller than the one they
   were heading for.
-- **A flight cut short** by a power cut or the sim closing is treated as never flown, as now.
+- **A crash, or a flight cut short** by a power cut or the sim closing, is treated as never flown. Nothing is paid,
+  charged or lost. The aircraft and everyone on board are back at the airport they left from, still waiting to go.
 - A stop on the way is fine. Nobody is let off unless you say so.
 
 ## 7. Reputation
