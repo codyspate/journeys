@@ -309,3 +309,40 @@ export interface JobBoard {
   settlements: FlightSettlement[]
   reputation: number
 }
+
+// ---- Loading a job into the aircraft ----
+
+/** One payload station as the sim reports it. Stations are numbered from 1. */
+export interface PayloadStation {
+  index: number
+  name: string
+  weightLb: number
+}
+
+export interface PayloadRow {
+  index: number
+  name: string
+  /** What was there before. */
+  beforeLb: number
+  /** What was asked for. null when the station was only read. */
+  targetLb: number | null
+  /** What the sim reads back. null when it gave nothing. */
+  actualLb: number | null
+  status: 'set' | 'unchanged' | 'mismatch' | 'unavailable' | 'read'
+}
+
+/** What happened when a job's load was put into the aircraft, or checked, station by station. */
+export interface PayloadReport {
+  /** True if weights were written. False for a check that only read them. */
+  wrote: boolean
+  rows: PayloadRow[]
+  /** What the job needs on board besides fuel and the pilot. */
+  neededLb: number
+  /** What is on board besides fuel and the pilot, or null when the sim didn't give the weights. */
+  carriedLb: number | null
+  /** Whether the flight would pass the load check as the aircraft stands. null when that can't be told. */
+  enough: boolean | null
+  /** One plain sentence on where things stand, then anything else worth knowing. */
+  summary: string
+  notes: string[]
+}

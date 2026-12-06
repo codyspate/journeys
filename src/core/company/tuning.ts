@@ -122,6 +122,15 @@ export const TUNING = {
     /** A job still unfinished this long after it was due has failed. */
     failAfterDueHours: 48
   },
+  /** Putting a job's load into the aircraft in the sim. */
+  payload: {
+    /** A station counts as set when it reads back this close to what was asked. */
+    matchLb: 2,
+    /** How long the sim gets to take the new weights before they are read back. */
+    settleMs: 700,
+    /** The sim has at most this many payload stations. */
+    maxStations: 15
+  },
   /** Checking a flight against its job, and paying for it. */
   settlement: {
     /** Taking off or parking this close to an airport counts as being there. */
