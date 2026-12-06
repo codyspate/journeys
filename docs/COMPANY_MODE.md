@@ -1,0 +1,526 @@
+# Company mode: Design Spec
+
+An optional, app-wide mode that turns Journeys into an aviation business sim: a company with money, aircraft, jobs, staff
+and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
+mode stays the default and is unchanged.**
+
+Status: draft. Nothing here is built yet.
+
+## 1. Principles for this mode
+
+1. **Opt-in, app-wide, reversible.** One setting switches the whole app between Journeys mode and Company mode.
+   Switching back never deletes the company. It is set aside and waits.
+2. **Rules are the point here.** In Company mode the app may say "no": not enough cash, the aircraft is due for
+   maintenance, the job needs a longer runway. Every "no" says why and what the player can do about it.
+3. **Journeys mode is never touched.** Company code may read the logbook, airframes and airports. It never changes
+   Journeys data, and Journeys code never depends on the company.
+4. **Local and offline.** No account, no server. The world advances on real time while the app is closed, worked out
+   when it opens again.
+5. **Fair and explainable.** Every number that affects money can be traced to a ledger entry, a flight or a rule. Random
+   events come from a seeded generator, so working out the same history twice gives the same result.
+6. **Own design, own numbers.** This is built from scratch. Do not copy other products' data, formulas, names or assets.
+
+## 2. Scope
+
+### In v1
+
+| Area | What it does |
+|---|---|
+| Company | Name, callsign, home base, cash, reputation, difficulty preset |
+| Ledger | Double-entry books for every money movement. Balances, an income statement and a cash-flow view. |
+| Jobs | Passenger, cargo, charter, bush and ferry jobs generated from the airport database |
+| Flying a job | Accept, load payload, fly, land, park. The job is checked against the logged flight. |
+| Fleet | Buy, lease or rent aircraft. Hours, condition, location and assignment. |
+| Costs | Fuel, landing fees, parking, maintenance, lease and loan payments, salaries |
+| Maintenance | Wear from how the aircraft was flown, plus inspections due by hours |
+| Bases | Home base plus bought bases. Jobs are sourced around bases. Some maintenance needs a base or a large airport. |
+| Staff | Hired pilots with a home, a rating, hours and pay |
+| AI pilots | Hired pilots fly jobs in company aircraft while the player is away, settled when the app opens |
+| Loans | Starting loan and optional extra borrowing with scheduled repayments |
+| Reputation | Rises with on-time, smooth, completed jobs. Unlocks better-paying work. |
+
+### Later, or never in this app
+
+| Item | Why |
+|---|---|
+| Shared world economy, leaderboards, multiplayer virtual airlines | Needs a server and accounts. If it ever happens, it is a separate optional service. |
+| Real airline timetables as jobs | Licensing and data source questions |
+| Passenger and cabin announcements, ATC | Other tools already do this well |
+
+## 3. The mode switch
+
+New setting, app-wide:
+
+```ts
+// src/shared/airframe.ts
+export type AppMode = 'journeys' | 'company'
+
+export interface Settings {
+  // ...existing
+  mode: AppMode            // default 'journeys'
+}
+```
+
+- **Turning Company mode on** the first time opens company setup: name, home base, difficulty, starting aircraft
+  (rent, lease or buy). Later times go straight to the company.
+- **While in Company mode:**
+  - No teleport is forced on and its setting is hidden. A job only counts if the aircraft flies it from where it is.
+  - Save aircraft location is forced on. Company aircraft are where the company left them, including after AI pilots
+    flew them.
+  - The logbook, atlas, flight maps, kneeboard and leg brief all still work. A job's leg gets the same brief as a
+    Journey leg.
+  - Journeys (the trip planner) stays available as a planning tool. Its legs can be linked to jobs, but nothing requires
+    that.
+- **Turning it off** pauses the company clock (see 6.4), so nothing is charged while the player is in Journeys mode.
+  Flights flown in Journeys mode never count for the company, even in company aircraft.
+- The header always shows which mode is on.
+
+## 4. Storage
+
+A separate SQLite file, `%APPDATA%\journeys\company.db`, using `node:sqlite` like the logbook.
+
+- Journeys data stays exactly as it is. Deleting `company.db` resets the company and nothing else.
+- **Back up now** includes `company.db`. The backup manifest gains `companies: number`, and older backups without it
+  still restore.
+- Schema changes follow the existing rule: cope with older data, never lose it.
+
+## 5. Data model
+
+All money is **integer cents** in one currency (USD), never floats. All times are UTC epoch milliseconds.
+
+```ts
+// src/shared/company.ts
+
+export type Difficulty = 'relaxed' | 'standard' | 'hard'
+
+export interface Company {
+  id: string
+  name: string
+  callsign: string
+  homeBase: string            // airport ident
+  difficulty: Difficulty
+  createdAt: number
+  clock: CompanyClock
+  reputation: number          // 0..100
+  seed: string                // for all random draws
+}
+
+export interface CompanyClock {
+  /** Company time that has been fully worked out. */
+  settledThrough: number
+  /** Set while Company mode is off. Time between pausedAt and resume is skipped. */
+  pausedAt: number | null
+}
+
+// ---- Ledger ----
+
+export type AccountKind = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'
+
+export interface Account {
+  code: string                // '1000' Cash, '1500' Aircraft, '2000' Loans, '4000' Job revenue, '5100' Fuel ...
+  name: string
+  kind: AccountKind
+}
+
+export interface JournalEntry {
+  id: string
+  postedAt: number
+  /** Unique per business event, so replaying an event never posts twice. */
+  idempotencyKey: string      // e.g. `job:${jobId}:payout`, `flight:${flightId}:fuel`
+  memo: string
+  source: EntrySource
+  lines: EntryLine[]          // debits and credits sum to zero
+  reverses?: string           // entry id. Mistakes are reversed, never edited or deleted.
+}
+
+export interface EntryLine {
+  account: string             // account code
+  amountCents: number         // + debit, - credit
+  aircraftId?: string         // for per-aircraft profit
+}
+
+export type EntrySource =
+  | { kind: 'job'; jobId: string; flightId: string | null }
+  | { kind: 'flight'; flightId: string }
+  | { kind: 'purchase' | 'sale' | 'lease' | 'maintenance'; aircraftId: string }
+  | { kind: 'salary'; staffId: string }
+  | { kind: 'loan'; loanId: string }
+  | { kind: 'base'; ident: string }
+  | { kind: 'setup' }
+
+// ---- Fleet ----
+
+export interface AircraftType {
+  id: string                  // 'c172', 'pa24', 'b350', 'a320' ...
+  name: string
+  /** MSFS aircraft titles that count as this type. Matched against airframe keys. */
+  titles: string[]
+  seats: number
+  maxPayloadLb: number
+  cruiseKts: number
+  rangeNm: number
+  fuelGph: number
+  fuelType: 'avgas' | 'jet-a'
+  minRunwayFt: number
+  needsHardRunway: boolean
+  listPriceCents: number
+  hourlyMaintenanceCents: number
+  inspectionEveryHours: number
+}
+
+export type Ownership =
+  | { kind: 'owned'; boughtAt: number; priceCents: number }
+  | { kind: 'leased'; monthlyCents: number; endsAt: number }
+  | { kind: 'rented'; hourlyCents: number }
+
+export interface CompanyAircraft {
+  id: string
+  typeId: string
+  /** Links to the Journeys airframe the player flies. Null for aircraft only AI pilots fly. */
+  airframeKey: string | null
+  registration: string
+  ownership: Ownership
+  location: string            // airport ident
+  hours: number
+  hoursSinceInspection: number
+  condition: number           // 0..100
+  status: 'available' | 'on-job' | 'in-maintenance' | 'grounded'
+  assignedTo: string | null   // staff id or 'player'
+  busyUntil: number | null
+}
+
+// ---- Jobs ----
+
+export type JobKind = 'passengers' | 'cargo' | 'charter' | 'bush' | 'ferry'
+
+export interface Job {
+  id: string
+  kind: JobKind
+  from: string
+  to: string
+  distanceNm: number
+  passengers: number
+  cargoLb: number
+  payCents: number
+  postedAt: number
+  expiresAt: number
+  dueBy: number
+  minReputation: number
+  status: 'offered' | 'accepted' | 'in-progress' | 'completed' | 'failed' | 'expired' | 'abandoned'
+  acceptedAt?: number
+  aircraftId?: string
+  flownBy?: 'player' | string // staff id
+  flightId?: string
+  result?: JobResult
+}
+
+export interface JobResult {
+  completedAt: number
+  onTime: boolean
+  payoutCents: number
+  bonusCents: number
+  penaltyCents: number
+  reputationDelta: number
+  notes: string[]             // plain words: "Landed 22 minutes late", "Smooth landing: +2% bonus"
+}
+
+// ---- Staff, bases, loans ----
+
+export interface StaffPilot {
+  id: string
+  name: string
+  homeBase: string
+  rating: number              // 1..5, sets which types they can fly and how well
+  typeRatings: string[]
+  hours: number
+  monthlySalaryCents: number
+  hiredAt: number
+  status: 'available' | 'flying' | 'resting'
+  availableAt: number
+}
+
+export interface Base {
+  ident: string
+  boughtAt: number
+  monthlyCostCents: number
+  hasMaintenance: boolean
+}
+
+export interface Loan {
+  id: string
+  principalCents: number
+  annualRateBps: number
+  termMonths: number
+  takenAt: number
+  /** Worked out by amortization. Each payment posts on its due date when the clock passes it. */
+  balanceCents: number
+}
+```
+
+### Chart of accounts (starting set)
+
+| Code | Account | Kind |
+|---|---|---|
+| 1000 | Cash | asset |
+| 1500 | Aircraft at cost | asset |
+| 1590 | Accumulated depreciation | asset (contra) |
+| 1600 | Bases | asset |
+| 2000 | Loans payable | liability |
+| 3000 | Owner's capital | equity |
+| 3900 | Retained earnings | equity |
+| 4000 | Passenger revenue | revenue |
+| 4100 | Cargo revenue | revenue |
+| 4200 | Charter revenue | revenue |
+| 4900 | Gain or loss on aircraft sale | revenue |
+| 5000 | Fuel | expense |
+| 5100 | Landing and parking fees | expense |
+| 5200 | Maintenance | expense |
+| 5300 | Leases and rentals | expense |
+| 5400 | Salaries | expense |
+| 5500 | Interest | expense |
+| 5600 | Depreciation | expense |
+| 5700 | Base costs | expense |
+| 5800 | Penalties | expense |
+
+Cash is never stored as a separate number. It is the balance of account 1000. Every screen that shows money reads
+balances from the ledger. Posting a ledger entry, and the change to the record it relates to, happen in the same SQLite
+transaction.
+
+## 6. How it works
+
+### 6.1 Jobs
+
+A pure generator in `src/core/company/jobs.ts`:
+
+```ts
+generateJobs(input: {
+  airport: Airport
+  day: number                 // UTC day number
+  seed: string
+  airports: Airport[]
+  reputation: number
+  difficulty: Difficulty
+}): Job[]
+```
+
+- Jobs are generated per airport per UTC day from `hash(seed, ident, day)`. The same airport shows the same board all
+  day, and nothing has to be stored until the player accepts a job.
+- How many and what kind depend on the airport's size, whether it has scheduled service, runway length and surface:
+  - Large and scheduled airports: more passenger and cargo work, longer distances.
+  - Short or unpaved runways: bush work, small loads, higher pay per mile.
+  - Ferry jobs: move an aircraft, no payload.
+- Each job is checked against the destination's runway length and surface, so it can be flown in some aircraft type.
+- Pay is a base rate per seat-mile or pound-mile, adjusted for job kind, how hard the destination is, how soon it is due,
+  reputation and difficulty. All numbers live in one tuning file (`src/core/company/tuning.ts`).
+- The board shows jobs around the aircraft's current airport and around each base.
+
+### 6.2 Flying a job (the player)
+
+1. **Accept** a job and assign an aircraft at the departure airport. The app checks it fits: seats, payload, range with
+   reserve, runway. If it doesn't fit, it says which limit and by how much.
+2. **Load payload.** In the sim, the app sets the aircraft's payload stations to match the job (passengers at a
+   standard weight, plus cargo), using SimConnect `PAYLOAD STATION WEIGHT:n`. It reads the values back and reports them,
+   like a restore. If the aircraft won't accept writes, the player loads it themselves and the app checks the total.
+3. **Fly.** The recorder logs the flight as usual. While a job is in progress the Home screen shows the job card.
+4. **Land and park at the destination.** When the recorder emits `finished`, the company checks the flight
+   (`src/core/company/validate.ts`, pure):
+   - The flight is `complete` (landed and parked), not interrupted.
+   - It took off within 3 nm of the job's departure and parked within 3 nm of its destination.
+   - It was flown in the assigned airframe.
+   - Payload at takeoff was within tolerance of the job.
+   - Arrived before `dueBy`.
+5. **Settle.** Post the payout, fuel, fees and wear, update reputation, and show a result card with every line in plain
+   words.
+
+If a flight ends somewhere else (a diversion or a fuel stop), the job stays in progress and the next flight in the same
+aircraft continues it. A job only fails when it expires or the player abandons it.
+
+### 6.3 Costs taken from real flights
+
+Company mode uses what the logbook already records:
+
+| Cost | Taken from |
+|---|---|
+| Fuel | Fuel added between flights: this flight's `fuelStartGal` minus the same airframe's previous `fuelEndGal`, priced at the departure airport. Fuel burned is shown too. |
+| Landing fee | Destination size and aircraft type |
+| Engine and airframe hours | `airSimSeconds` and block time |
+| Wear | `landings[].touchdownFpm`, `maxG`, `bounces`, and `stall` and `overspeed` events |
+| Smooth landing bonus | Touchdown rate and bounces |
+
+Wear is a pure function: `wear(flight, type, difficulty) -> { conditionDelta, notes[] }`. Its notes appear on the result
+card, for example "Hard landing at 640 fpm: condition −3%".
+
+### 6.4 The company clock and catching up
+
+Company time is real UTC time. When the app opens in Company mode, and every minute while it runs, the company is worked
+out from `settledThrough` up to now:
+
+```ts
+advance(state: CompanyState, now: number, rng: Rng): { state: CompanyState; entries: JournalEntry[]; log: Event[] }
+```
+
+- Pure, in `src/core/company/clock.ts`, tested with a fake clock.
+- In time order: AI job departures and arrivals, salary and lease days, loan payments, monthly base costs, depreciation,
+  job expiry, maintenance finishing.
+- Time while Company mode is off (from `pausedAt` until it is turned back on) is skipped. Nothing is charged for it.
+- The random generator is seeded from the company seed and the event, so working out the same time twice gives the same
+  result.
+- A long time away (weeks) is capped at a difficulty-dependent limit. Pay and costs past the limit are not charged, so
+  a long break doesn't bankrupt the company.
+
+### 6.5 AI pilots
+
+- A hired pilot is given an aircraft and either specific jobs or a standing rule, such as "take the best job from KSAN
+  that fits".
+- An AI flight takes `distance / cruise + taxi allowance`. Results depend on the pilot's rating and the aircraft's
+  condition: chance of delay, landing quality and wear, all seeded.
+- When an AI pilot finishes, the company aircraft's `location` moves to the destination. If that aircraft is linked to an
+  airframe the player flies, its Journeys snapshot position is updated too, so restore puts it where the AI left it.
+  This is the one place company code writes Journeys data. It goes through the existing `AirframeStore` and is marked as
+  coming from the company.
+- An aircraft flown by an AI pilot can't be flown by the player until it is back and available, and the app says so.
+
+### 6.6 Maintenance
+
+- Condition falls with wear and hours. Below a threshold (set by difficulty) the aircraft is grounded until repaired.
+- Inspections are due every `inspectionEveryHours`. When one is overdue, the aircraft can't take jobs.
+- Maintenance is done at a base with maintenance, or at a large airport for a higher price. It takes company time,
+  during which the aircraft is `in-maintenance`.
+
+### 6.7 Difficulty presets
+
+| | Relaxed | Standard | Hard |
+|---|---|---|---|
+| Starting cash | High | Medium | Low, plus a loan |
+| Pay | ×1.25 | ×1.0 | ×0.85 |
+| Wear | Low | Normal | High |
+| Grounded below | 20% | 35% | 50% |
+| Late penalty | None | Pay reduced | Pay reduced and reputation lost |
+| Catch-up limit | 3 days | 7 days | 14 days |
+
+The preset can be changed once a week, so it isn't used to dodge one bad day.
+
+## 7. Code layout
+
+```
+src/shared/company.ts            types above
+src/core/company/
+  ledger.ts                      post, reverse, balances, statements (pure, on an in-memory store interface)
+  accounts.ts                    chart of accounts
+  jobs.ts                        job board generation
+  fit.ts                         does this aircraft fit this job
+  validate.ts                    does this flight complete this job
+  wear.ts                        wear and condition from a flight
+  clock.ts                       advance() and the event queue
+  ai.ts                          AI pilot flights
+  rng.ts                         seeded generator
+  tuning.ts                      every number in one place
+  catalog.ts                     aircraft types and title matching
+  *.test.ts
+src/main/company.ts              CompanyService: SQLite store, IPC, hooks into recorder output
+src/main/payload.ts              payload station writes and read-back through SimConnect
+src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Books, Bases
+```
+
+### Hooks into existing code
+
+- `src/main/index.ts`, in the recorder `finished` branch: if `settings.mode === 'company'`, call
+  `company.recordFlight(output.flight)` after the Journeys handling. In Journeys mode it is never called.
+- `src/main/simconnect.ts`: add a payload data definition and a write method next to the existing restore writes.
+- `src/main/backup.ts`: include `company.db`.
+- `src/renderer/src/App.tsx`: show the Company tab and the mode badge when the mode is on.
+- `mcp/`: later, add read-only tools (`company_overview`, `job_board`) behind the existing "share with assistants"
+  setting.
+
+## 8. Milestones
+
+| | Goal | Done when |
+|---|---|---|
+| **C0** | Ledger and mode switch | Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet. |
+| **C0.5** | Recorder additions | Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
+| **C1** | Jobs, flown by the player | Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
+| **C2** | Payload lab | Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
+| **C3** | Fleet and maintenance | Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
+| **C4** | Staff and AI pilots | Hiring, catch-up clock, AI flights moving aircraft. |
+| **C5** | Bases, reputation, balancing | Bases, reputation tiers, difficulty presets, a tuning pass from playtests. |
+
+## 9. Open questions and risks
+
+| Item | Notes |
+|---|---|
+| Balancing | The biggest risk. Keep every number in `tuning.ts` and build a headless simulator (`scripts/simulate-company.ts`) that plays a month of jobs to check the money curve. |
+| Payload writes on study-level aircraft | May be ignored or overwritten by the aircraft's own payload manager. Test in C2. Fall back to checking the total. |
+| Matching MSFS titles to aircraft types | Titles vary by livery and developer. Start with a small built-in catalog, and let the player link an unknown aircraft to a type, with numbers taken from their airframe presets. |
+| Fuel prices | No free real-world source for every airport. Use prices by airport size and region, labelled as game prices. |
+| Cheating | Single player, local data. Not a goal to prevent. The checks exist so the game is fair, not to police it. |
+| Old flights | Flights from before Company mode never count, even if they match a job. |
+
+## 10. Flight recording: what Company mode needs that Journeys doesn't record yet
+
+Checked against the recorder (`src/core/recorder.ts`), the telemetry fields (`TELEMETRY_FIELDS` in
+`src/shared/logbook.ts`) and the restore catalog (`src/shared/catalog.ts`), compared with what OnAir's flight tracker
+scores and checks.
+
+### Already covered
+
+| Item | Where |
+|---|---|
+| Path, altitude, ground speed, distance | Telemetry, 1 Hz |
+| Sim-time block and air time, including at higher sim rates | `simSeconds`, `airSimSeconds` |
+| Landing: touchdown rate, G, IAS, GS, headwind and crosswind, bounces | `LandingRecord` |
+| Stall and overspeed warnings | `FlightEvent` |
+| Flap and gear changes | `FlightEvent` |
+| Maximum G | `maxG` |
+| Total fuel at start and end | `fuelStartGal`, `fuelEndGal` |
+| Teleports mid-flight | `isJump`, which ends the flight |
+| No teleport between flights | `TrackingGate` |
+| Sim rate and pause | `simRate`, `pauseFlags` in samples |
+
+### Recorded, but not turned into checks
+
+These are in every stored sample, so new checks can also be run on old flights:
+
+| Check | From |
+|---|---|
+| Over 250 kt below 10,000 ft | `iasKts`, `altFt` |
+| Taxi speed (over 40 kts on the ground) | `gsKts`, `onGround` |
+| Bank and pitch limits | `bank`, `pitch` |
+| Takeoff flaps (jets) | `flaps` at takeoff |
+| Stable approach (speed and sink rate in the last 1,000 ft) | `iasKts`, `vsFpm`, `aglFt` |
+| Fuel added in flight | `fuelGal` rising while airborne |
+| Unlimited fuel | `fuelGal` not falling with engines running |
+| Time spent at higher sim rates | `simRate` |
+
+### Not recorded at all
+
+| Need | Sim values to add | Notes |
+|---|---|---|
+| Light procedures (beacon, strobe, nav, taxi, landing) | `LIGHT BEACON`, `LIGHT STROBE`, `LIGHT NAV`, `LIGHT TAXI`, `LIGHT LANDING` | Already read for restore in `catalog.ts`. Add them to telemetry. |
+| Engines started before tracking | Engine state before the aircraft moves | The recorder ignores everything before it moves. Company mode needs an "armed" state from load to engine start. |
+| Negative G | Minimum `G FORCE` | Only the maximum is kept |
+| Flap and gear speed limits | `FLAP SPEED EXCEEDED`, `GEAR SPEED EXCEEDED` (check the names against the SDK) | Can't be worked out reliably without each aircraft's limit speeds |
+| 30-minute fuel reserve at landing | `ENG FUEL FLOW GPH:n`, or cruise burn from the aircraft type | Total fuel alone doesn't say how many minutes it lasts |
+| Fuel per tank | `FUEL TANK … QUANTITY` | Read for restore, not logged. SPEC.md §6 lists it. |
+| Payload | `PAYLOAD STATION WEIGHT:n`, `TOTAL WEIGHT` | Needed to check a job was carried (6.2) |
+| Slew | `IS SLEW ACTIVE` | Not detected |
+| Crash | `CRASH FLAG`, or the `Crashed` system event | A crash today looks like an interrupted flight |
+| Aircraft class (piston, turboprop, jet, helicopter, glider) | `ENGINE TYPE`, `CATEGORY` | OnAir changes its rules by class |
+| Night landing | `LOCAL TIME`, or sun position from position and `ZULU TIME` | Sim time differs from the real clock |
+| IMC landing | `AMBIENT VISIBILITY`, `AMBIENT IN CLOUD` | |
+| Engine wear (optional) | `GENERAL ENG DAMAGE PERCENT:n`, EGT or CHT, oil temperature | For wear beyond hours and landings |
+
+### Sampling rate
+
+1 Hz is fine for procedures and paths, but a G spike or a brief overspeed between samples is missed. Keep the 1 Hz
+stored track, and let the recorder also read peaks (minimum and maximum G, maximum IAS) at a higher rate.
+
+### How to add them without disturbing Journeys mode
+
+- New fields go in `TELEMETRY_FIELDS` for both modes. They are recorded but not shown in Journeys mode. Old samples
+  without them are treated as unknown, never as a failure.
+- Checks are pure functions in `src/core/company/procedures.ts` over a flight's samples:
+  `scoreFlight(samples, aircraftClass, rules) -> { score, findings[] }`. Each finding has a time, a plain-words message
+  and a weight.
+- Procedure scoring is a company setting. When it's off, only the fairness checks apply (slew, crash, in-flight refuel,
+  unlimited fuel, payload).
+- These additions come before C1 in the milestones.
