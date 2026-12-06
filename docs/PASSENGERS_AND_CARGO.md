@@ -1,7 +1,8 @@
 # Passengers and cargo: Vision
 
-Status: **a proposal, not built.** It replaces the direction in [COMPANY_MODE.md](COMPANY_MODE.md). The parts of
-Company mode it reuses and the parts it shelves are listed in section 9.
+Status: **built through P4** on the `company-mode` branch: carrying, comfort, procedures, demand, reputation and
+story. Tuning (P5) and cabin sound are still to come. It replaced an earlier plan for a company-management mode, which
+was removed; section 9 says what was kept. Section 12 says how the build differs from this page's first draft.
 
 ## 1. The idea
 
@@ -32,7 +33,7 @@ Nothing is copied from another product: no data, formulas, names or assets.
 1. **Parked, you open "Who's going where".** Today's people and cargo at this airport, each with where they are going,
    what they weigh, the fare, why they are travelling, and how far off your Journey's next stop that is.
 2. **You take what suits you.** Several parties can share the aircraft while seats and payload allow.
-3. **You load.** The app sets the weights in the sim, as built in C2, or you load in the sim and the app checks.
+3. **You load.** The app sets the weights in the sim, or you load in the sim and the app checks.
 4. **You fly.** A small, quiet reading shows how the cabin is doing.
 5. **You park.** Each party on board either has arrived, or you choose: carry on with them, or let them off here.
 6. **The report.** Line by line: comfort, timeliness, what was deducted and why, the fare paid, the flight's costs, and
@@ -117,25 +118,26 @@ Kept as a record, with nothing to buy for now.
 - **Per Journey:** each Journey shows what it earned and what it cost, so "did this trip pay its way" is the challenge.
 - **Overall:** a running balance that may be negative. It is derived from the ledger, never stored on its own.
 
-## 9. What happens to Company mode
+## 9. What was kept from the company plan
 
-**Reused:** the ledger and its rules (integer cents, double entry, idempotent postings), the seeded generator, the
-offer board and its daily cache, fitting a load to an aircraft, payload loading and read-back, the flight checks, the
-result card, fuel and landing fees, and the rule that a cut-short flight never counts.
+**Kept:** the ledger and its rules (integer cents, double entry, idempotent postings), the seeded generator, the
+offer board and its daily cache, fitting a load to an aircraft, payload loading and read-back, the flight checks, fuel
+and landing fees, and the rule that a cut-short flight never counts.
 
-**Shelved, kept on the branch but unused:** the app-wide mode switch and its forced settings, company setup, renting,
-leasing and buying, wear, the shop, depreciation, loans, the company clock, and hired pilots.
+**Removed:** the app-wide mode switch and its forced settings, company setup, renting, leasing and buying, wear, the
+shop, depreciation, loans, the company clock, and hired pilots. The code is gone from the branch and lives only in its
+history. A `company.db` left in a profile by an earlier build is never opened and never deleted.
 
-**Changes:** the fairness rules apply only to a flight with something on board. Deleting a flight is blocked only when
-it carried a paid load.
+**Changed:** deleting a flight is blocked only when it carried a paid load. Deleting any other flight also takes its
+fuel and landing fee back out of the record, with reversing entries.
 
 ## 10. Order of work
 
-Each step ends with a report, as before.
+P1 to P4 are built.
 
 | | Goal | Done when |
 |---|---|---|
-| **P1** | Carry and be paid, inside Journeys | The setting, "Who's going where" on any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. Company mode's screens are hidden. |
+| **P1** | Carry and be paid, inside Journeys | The setting, "Who's going where" on any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. |
 | **P2** | Comfort and procedures | A live comfort score per party, the kinds of traveller and cargo, procedure lines for what applies to the aircraft, and the line-by-line report. |
 | **P3** | Demand and reputation | Offers drawn from likely travel and shipping, part-way rides, and reputation by place. |
 | **P4** | Story | Each party's reason for travelling, and who was carried written into the logbook and the Journey. |
@@ -144,10 +146,31 @@ Each step ends with a report, as before.
 
 ## 11. Open questions
 
-- **How the app knows what an aircraft has,** such as a seatbelt sign, retractable gear or each light. Some can be
-  read from the sim; the rest need the aircraft catalog, and anything unknown doesn't count.
-- **How the app knows an aircraft's seats and payload.** Company mode asks the player to say what type it is. It could
-  instead read the payload stations and weights from the sim.
+- **How the app knows an aircraft's seats and payload.** For now it guesses the kind of aircraft from its name and
+  the player can correct it. It could instead read the payload stations and weights from the sim.
 - **Whether reputation should also have one overall figure,** for showing on Home.
-- **How long an accepted party waits** before giving up.
 - **What money might be for later.** Nothing yet, by choice.
+
+## 12. How it was built
+
+Where the code is: rules in `src/core/carry` (every number in `tuning.ts`), storage and wiring in `src/main/carry.ts`,
+screens in `src/renderer/src/carry`. It keeps its own file, `carrying.db`, which backups include.
+
+Choices made while building, each small and easy to change:
+
+- **Comfort starts at 95, not 100.** Otherwise every uneventful flight would earn the bonus. A gentle touchdown lifts
+  it, and the 5% bonus needs 97.
+- **What an aircraft has is told from the flight itself.** A light counts only if it was seen on at some point, flap
+  speeds only if the flaps moved, gear speed only if the gear came up, the seatbelt sign only if it was seen on
+  (`CABIN SEATBELTS ALERT SWITCH`, which many add-on aircraft never set). Anything else is left out, and the report says
+  how many checks were.
+- **Procedures move reputation, not the fare.** A flight flown by the book adds to what a delivery does for your name.
+- **Changing your mind is free for ten minutes** after taking a party. After that, sending away a party that was never
+  flown costs reputation there.
+- **A party waits 48 hours past its due time,** then gives up, which counts as never flown.
+- **Fuel and landing fees are recorded for every flight** made with carrying on, with or without anyone aboard. An
+  aircraft whose kind isn't known is charged the landing fee for a light one.
+- **A crash can't move the aircraft in the sim.** The app puts the parties back where they left from and leaves the
+  flight out of the record; the Hangar's Restore puts the aircraft back.
+- **The balance sheet isn't shown.** With nothing owned or owed it would only repeat the balance.
+- **Reputation is 0 to 100 and starts at 20** everywhere. Fragile freight needs 30 and medical trips 35.
