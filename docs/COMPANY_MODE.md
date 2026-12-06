@@ -4,9 +4,10 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
-Status: in progress. **C0, C0.5 and C1 are built** (mode switch, setup, `company.db`, ledger, Books, recorder additions,
-flight checks, one rented aircraft, the job board, and settling flights). **C2's payload loading is built but not yet
-checked in the sim.** Everything from C3 on is still a draft. Section 11 lists where the build differs from this draft and why.
+Status: in progress. **C0, C0.5, C1 and C3 are built** (mode switch, setup, `company.db`, ledger, Books, recorder
+additions, flight checks, the job board, settling flights, and a fleet that is rented, leased or bought, with wear, the
+shop, depreciation, loans and the company clock). **C2's payload loading is built but not yet checked in the sim.**
+Everything from C4 on is still a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -156,7 +157,7 @@ export interface EntryLine {
 export type EntrySource =
   | { kind: 'job'; jobId: string; flightId: string | null }
   | { kind: 'flight'; flightId: string }
-  | { kind: 'purchase' | 'sale' | 'lease' | 'maintenance'; aircraftId: string }
+  | { kind: 'purchase' | 'sale' | 'lease' | 'maintenance' | 'depreciation'; aircraftId: string }
   | { kind: 'salary'; staffId: string }
   | { kind: 'loan'; loanId: string }
   | { kind: 'base'; ident: string }
@@ -184,8 +185,10 @@ export interface AircraftType {
 }
 
 export type Ownership =
-  | { kind: 'owned'; boughtAt: number; priceCents: number }
-  | { kind: 'leased'; monthlyCents: number; endsAt: number }
+  // depreciatedCents: how much of the price the books have written off, a month at a time.
+  | { kind: 'owned'; boughtAt: number; priceCents: number; depreciatedCents: number; nextDepreciationAt: number }
+  // endsAt: the end of the agreed term. The lease carries on month to month after it.
+  | { kind: 'leased'; monthlyCents: number; endsAt: number; nextPaymentAt: number; paymentsMade: number }
   | { kind: 'rented'; hourlyCents: number }
 
 export interface CompanyAircraft {
@@ -202,8 +205,9 @@ export interface CompanyAircraft {
   status: 'available' | 'on-job' | 'in-maintenance' | 'grounded'
   assignedTo: string | null   // staff id or 'player'
   busyUntil: number | null
+  work?: 'inspection' | 'repair' | 'inspection and repair'   // what the shop is doing while it is in maintenance
   joinedAt: number            // flights before this never count
-  returnedAt?: number         // a rented aircraft handed back stays on record
+  returnedAt?: number         // handed back, lease ended or sold: it stays on record for the books
 }
 
 // ---- Jobs ----
@@ -271,6 +275,10 @@ export interface Loan {
   takenAt: number
   /** Worked out by amortization. Each payment posts on its due date when the clock passes it. */
   balanceCents: number
+  monthlyPaymentCents?: number   // the same every month; the last payment clears what is left
+  nextPaymentAt?: number         // moves later by any time Company mode is off
+  paymentsMade?: number
+  paidOffAt?: number
 }
 ```
 
@@ -386,7 +394,8 @@ out from `settledThrough` up to now:
 advance(state: CompanyState, now: number, rng: Rng): { state: CompanyState; entries: JournalEntry[]; log: Event[] }
 ```
 
-- Pure, in `src/core/company/clock.ts`, tested with a fake clock.
+- Pure, in `src/core/company/clock.ts`, tested with a fake clock. As built in C3 (section 6.10) it takes no random
+  generator yet, because nothing it does so far is random.
 - In time order: AI job departures and arrivals, salary and lease days, loan payments, monthly base costs, depreciation,
   job expiry, maintenance finishing.
 - Time while Company mode is off (from `pausedAt` until it is turned back on) is skipped. Nothing is charged for it.
@@ -487,7 +496,9 @@ numbered from 1. The total is checked with `TOTAL WEIGHT`, `FUEL TOTAL QUANTITY 
   says which of those is in the way. A change in the air would count against the flight as unfair.
 - **Where the load goes** (`planPayload`, pure). Stations are sorted by name into pilot, the seat beside the pilot,
   cabin seats, cargo and unknown. With no station named for the pilot, the first one is theirs.
-  - The pilot is left alone, or brought up to 170 lb if lighter, because the load check allows that much for them.
+  - The pilot's station is set to the pilot weight. That is one number the player sets on the Overview page
+    (`Company.pilotLb`, 170 lb until set, 80 to 400 lb), used for every aircraft. The load check takes the same
+    number off for the pilot, so the two always agree.
   - Passengers go one to a seat at 190 lb, starting beside the pilot. With more passengers than seat stations, as in
     an airliner, they are spread evenly over the cabin stations and the seat beside the pilot keeps its crew member.
   - Cargo is spread over the cargo stations; with none, over empty seats; failing that, over everything but the pilot.
@@ -504,6 +515,68 @@ numbered from 1. The total is checked with `TOTAL WEIGHT`, `FUEL TOTAL QUANTITY 
 Nothing about loading is stored or charged. Station limits are not known to the app, so a plan can overload one
 station while the total is right.
 
+### 6.10 Fleet, the shop and loans, as built in C3
+
+**The fleet.** Every company aircraft is flown as one of the player's Hangar aircraft, and a Hangar aircraft can be in
+the fleet once. The fleet can be any size. Aircraft with no airframe, for AI pilots only, wait for C4. An aircraft
+joins in one of three ways (`fleet.ts`):
+
+| | Paid when it joins | After that | Letting it go |
+|---|---|---|---|
+| Rented | Nothing | The hourly rate for each hour flown | Free |
+| Leased | The first month: 1.2% of list price | The same each 30 days, for a 12-month term and month to month after it | One more payment inside the term, free after it |
+| Bought | The list price | Depreciation, upkeep and the shop | Sold to a dealer |
+
+Buying, leasing and anything else paid on the spot needs the cash in the bank; the app says how much is short and that
+a loan could cover it. Payments that fall due on their own date are taken whether or not the cash is there, so cash can
+go below zero.
+
+**Selling.** A dealer pays 85% of list price for an aircraft in perfect condition, down to 40% of that at zero
+condition, less 10% for each 1,000 hours flown for the company (to a floor of half). The sale takes the aircraft and
+its accumulated depreciation off the books and puts the difference to 4900, gain or loss on aircraft sale.
+
+**Depreciation.** An owned aircraft is written down every 30 days, evenly, to 30% of its price over 120 months:
+debit 5600, credit 1590. It moves no cash.
+
+**Upkeep and wear** (`wear.ts`, applied in `settle.ts`). A flight in an owned or leased aircraft is charged the type's
+hourly maintenance rate for its block time, to 5200, in place of the rental charge. The flight also takes points off
+the aircraft's condition: 0.05 an hour, 1, 3 or 8 for a touchdown harder than 400, 600 or 900 fpm, 0.5 a bounce, 1 or 4
+for more than 2.5 or 3.5 G, 1 for each overspeed, 0.3 for each of the first five stall warnings, and 40 for a crash,
+all times 0.6, 1 or 1.5 by difficulty. Each one is a line on the flight's result card. A rented aircraft has no upkeep
+and no wear: its owner looks after it.
+
+**Grounding and inspections.** Below a condition of 20%, 35% or 50% (by difficulty) an owned or leased aircraft is
+grounded, and one that has flown `inspectionEveryHours` since its last inspection is overdue. Either way it can't take
+jobs, and the board says why. The player can still fly it; the company only stops giving it work.
+
+**The shop.** At the home base at the normal price, or at any large airport for half as much again. Nowhere else,
+until bases arrive in C5. An inspection costs 25 hours of the type's hourly maintenance and takes 24 hours. A repair
+puts condition back to 100% for 0.04% of list price a point, and takes half an hour a point, four hours at least. The
+work is paid for when it is ordered; the aircraft is `in-maintenance` and can't take jobs or be let go until
+`busyUntil`, when the clock makes it available again.
+
+**Loans** (`loans.ts`). The company can owe up to a limit by difficulty ($500,000, $300,000, $200,000) plus 60% of
+the book value of the aircraft it owns. A loan is at least $5,000, at 6%, 8% or 10% a year by difficulty, over 12, 36
+or 60 months. The payment is level: each month's interest on what is owed goes to 5500 and the rest comes off 2000.
+A loan can be paid off early for what is owed, with no charge for the part-month. The Hard starting loan repays the
+same way.
+
+**The clock** (`clock.ts`). `advance(state, now)` is built now, without the AI and salary parts that C4 adds. It
+takes loan payments, lease payments, depreciation and aircraft coming out of the shop in time order, and is run
+before anything reads or changes the company and once a minute while the app is open in Company mode. Every entry it
+posts has an idempotency key made from the record and the payment number or due date, and the entries and the records
+they change are saved in one transaction.
+
+- A month is 30 days of company time.
+- Time with Company mode off is skipped: every date still to come, and every job's `dueBy`, moves later by it.
+- After more than 3, 7 or 14 days away with the mode on (relaxed, standard, hard), only that much is worked out. The
+  rest is skipped the same way, so a long break charges at most that many days.
+
+**Jobs with several aircraft.** Each aircraft can have one job in hand. The board covers the home base and every
+airport an aircraft is at, an offer lists which aircraft could take it now, and accepting names the aircraft when
+more than one could. A finished flight counts toward the job its own aircraft holds. "Load the aircraft" loads the job
+held by the aircraft in the sim.
+
 ## 7. Code layout
 
 ```
@@ -515,8 +588,10 @@ src/core/company/
   fit.ts                         does this aircraft fit this job
   validate.ts                    does this flight complete this job
   settle.ts                      what a finished flight costs and pays: the ledger entries and the result card
-  wear.ts                        wear and condition from a flight
-  clock.ts                       advance() and the event queue
+  wear.ts                        wear and condition from a flight, grounding, and what the shop charges
+  fleet.ts                       rent, lease and buy terms, depreciation, resale, and the entries for each
+  loans.ts                       level payments, borrowing room, and the entries for a loan
+  clock.ts                       advance(): everything that falls due as company time passes
   ai.ts                          AI pilot flights
   payload.ts                     where a job's load goes, writing it through a port, and the read-back report
   rng.ts                         seeded generator
@@ -525,7 +600,7 @@ src/core/company/
   *.test.ts
 src/main/company.ts              CompanyService: SQLite store, IPC, hooks into recorder output
 src/main/payload.ts              payload station writes and read-back through SimConnect
-src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Books, Bases
+src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Loans, Staff, Books, Bases
 ```
 
 ### Hooks into existing code
@@ -547,7 +622,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 | **C0.5** | Recorder additions | **Built, with sim checks still to do (section 10).** Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
 | **C1** | Jobs, flown by the player | **Built (section 6.8).** Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
 | **C2** | Payload lab | **Built, with sim checks still to do (section 6.9).** Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
-| **C3** | Fleet and maintenance | Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
+| **C3** | Fleet and maintenance | **Built (section 6.10).** Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
 | **C4** | Staff and AI pilots | Hiring, catch-up clock, AI flights moving aircraft. |
 | **C5** | Bases, reputation, balancing | Bases, reputation tiers, difficulty presets, a tuning pass from playtests. |
 
@@ -710,15 +785,23 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C1 | A flight with a fairness problem sends the job back to its start. | The aircraft has moved, so the leg can't simply be flown again. |
 | C1 | A new type, `FlightSettlement`, is stored for every settled flight. | It is the result card, and it is what makes recording a flight twice harmless. |
 | C1 | The load is checked but not written to the sim. | Payload writes are C2. Until then the player loads the aircraft in the sim. |
-| C1 | Jobs are failed when the board is opened, not by a clock. | `advance()` is C4. |
+| C1 | Jobs are failed when the board is opened, not by a clock. | `advance()` was planned for C4. It exists since C3, but jobs are still failed this way. |
 | C2 | The lab is a "Try a load" tool on the Fleet page, not a separate screen. | The Restore lab screen no longer exists, and this needs only two numbers and the same report a job's load shows. |
 | C2 | Loading replaces the whole payload: stations the job doesn't use are set to zero. | Otherwise what was already on board would count toward the job. |
 | C2 | The read-back and report logic is in `src/core/company/payload.ts`; `src/main/payload.ts` only adapts SimConnect to it. | So it can be tested without the sim. |
+| C2 | The pilot's weight is a setting on the company, used for loading and for the load check. | A fixed 170 lb made a light pilot's job look underloaded and gave a heavy pilot some of the load for free. |
+| C3 | `advance()` and the minute tick are built now, for loans, leases, depreciation and the shop. | All four fall due on dates, and C4 was where the clock was planned. C4 adds AI flights and salaries to it. |
+| C3 | A month is 30 days. | Calendar months differ in length, and a fixed one keeps every due date a simple sum that shifts cleanly when time is skipped. |
+| C3 | Shop work takes effect when ordered, and the aircraft is unavailable until it is done. | The money and the change to the aircraft go in one transaction, and nothing is left half-done if the app closes. |
+| C3 | Rented aircraft have no wear, inspections or shop. | They are not the company's to maintain, and it keeps renting the simple way in. |
+| C3 | The shop is at the home base and at large airports only. | Bases with maintenance are C5. |
+| C3 | Scheduled payments can take cash below zero; nothing stops the company for it yet. | What being out of money means is a balancing question for C5. |
+| C3 | The fleet has no size limit, and `JobBoard.active` is a list, one job per aircraft. | With leasing and buying there is no reason to stop at one aircraft. |
+| C3 | Each aircraft is one of the player's Hangar aircraft. | Aircraft that only AI pilots fly need C4. |
+| C3 | `Ownership` and `Loan` carry their own schedules (`nextPaymentAt`, `nextDepreciationAt`, `paymentsMade`). | The clock needs to know what is due next without re-reading the ledger. |
 
-Still open after C1:
+Still open:
 
-- **The pilot's weight.** The load check takes 170 lb off for the pilot. An aircraft whose pilot weighs much less
-  makes a small job look underloaded; one with a heavier pilot gets some of the job's load for free.
 - **Deleting a settled flight.** Deleting a flight from the logbook leaves its charges and its job result in the
   books. It could post reversals instead.
 - **Flights cut short by the app or sim closing.** They are closed at the next start, outside the recorder, so they
@@ -729,5 +812,9 @@ Still open after C1:
   Until the aircraft catalog can say which lights a type has, those findings will be wrong for such aircraft.
 - **Logbook size.** Each sample carries about twenty more numbers, so the logbook grows roughly twice as fast per hour
   flown, in both modes.
-- **What a pause skips.** `resumeClock` moves `settledThrough` forward by the time the mode was off, so due dates that
-  fell inside the gap are not charged. C4's `advance()` needs to agree with that, or change it.
+- **Out of money.** Loan and lease payments are taken even when cash is short, so cash can go negative with no
+  consequence yet beyond not being able to buy, lease or use the shop.
+- **Station limits.** The app doesn't know how much each payload station can take, so a load plan can overload one
+  station while the total is right.
+- **The shop doesn't know the aircraft is away.** The player can fly an aircraft that is in the shop. The flight is
+  settled as usual and the aircraft still comes out of the shop on time.
