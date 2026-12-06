@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  type Capacity,
   type CarryView,
   type ComfortLine,
   type FlightReport,
@@ -21,6 +22,15 @@ import { Books } from './Books'
 const n = (value: number) => Math.round(value).toLocaleString('en-US')
 
 /** What a party is, in words. */
+/** What the sim said the aircraft carries, and which parts still come from the kind of aircraft. */
+function capacityText(capacity: Capacity): string {
+  const seats = capacity.seats === null ? null : `${capacity.seats} passenger seat${capacity.seats === 1 ? '' : 's'}`
+  const load = capacity.maxPayloadLb === null ? null : `${n(capacity.maxPayloadLb)} lb besides the pilot, with the fuel it had on board`
+  const read = [seats, load].filter(Boolean).join(' and ')
+  const missing = capacity.seats === null ? " Its payload stations don't say how many seats it has, so that comes from the kind of aircraft." : capacity.maxPayloadLb === null ? " The sim's weights for it didn't add up, so the load comes from the kind of aircraft." : ''
+  return `Read from the sim: ${read}.${missing}`
+}
+
 export function loadText(job: Job): string {
   if (job.passengers > 0) return `${job.passengers} passenger${job.passengers === 1 ? '' : 's'}, about ${n(job.passengers * TUNING.jobs.passengerLb)} lb with bags`
   return `${n(job.cargoLb)} lb of cargo`
@@ -428,8 +438,22 @@ export function Carry() {
                   </select>
                 </label>
               </div>
-              {selected.typeGuessed && <p className="muted">Journeys took this to be a {selected.typeName} from its name. Change it if that's wrong: it decides what fits.</p>}
-              {!selected.typeId && <p className="muted">Choose the kind closest to this aircraft. It tells Journeys how many seats and how much load to offer for.</p>}
+              {selected.typeGuessed && (
+                <p className="muted">
+                  Journeys took this to be a {selected.typeName} from its name. Change it if that's wrong: it decides {selected.capacity ? 'how far it goes and what runway it needs' : 'what fits'}.
+                </p>
+              )}
+              {!selected.typeId &&
+                (selected.capacity?.maxPayloadLb != null ? (
+                  <p className="muted">Choose the kind closest to this aircraft and Journeys will also check how far it goes and what runway it needs.</p>
+                ) : (
+                  <p className="muted">Choose the kind closest to this aircraft. It tells Journeys how many seats and how much load to offer for.</p>
+                ))}
+              {selected.capacity ? (
+                <p className="muted">{capacityText(selected.capacity)}</p>
+              ) : (
+                <p className="muted">Seats and load come from the kind of aircraft for now. Journeys reads them from the sim the next time this aircraft is loaded and parked.</p>
+              )}
               <div className="summary-numbers">
                 <span>
                   <strong>{formatMoney(view.balanceCents)}</strong>

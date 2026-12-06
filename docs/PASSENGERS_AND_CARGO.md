@@ -146,8 +146,8 @@ P1 to P4 are built.
 
 ## 11. Open questions
 
-- **How the app knows an aircraft's seats and payload.** For now it guesses the kind of aircraft from its name and
-  the player can correct it. It could instead read the payload stations and weights from the sim.
+- **How the app knows how far an aircraft goes and what runway it needs.** Seats and load are read from the sim
+  (section 12). Range and runway still come from a short list of kinds, guessed from the aircraft's name.
 - **Whether reputation should also have one overall figure,** for showing on Home.
 - **What money might be for later.** Nothing yet, by choice.
 
@@ -157,6 +157,14 @@ Where the code is: rules in `src/core/carry` (every number in `tuning.ts`), stor
 screens in `src/renderer/src/carry`. It keeps its own file, `carrying.db`, which backups include.
 
 Choices made while building, each small and easy to change:
+
+- **Seats and load are read from the sim** whenever the aircraft is loaded and standing on the ground, and kept for
+  that Hangar aircraft. Seats are the payload stations named as seats, counting the one beside the pilot. Load is what
+  is left under `MAX GROSS WEIGHT` after `EMPTY WEIGHT`, the fuel on board and the pilot, and no more than
+  `MAX ZERO FUEL WEIGHT` allows where there is one. So more fuel means less load. Where station names don't say, as in
+  an airliner whose cabin is a few stations, seats come from the kind of aircraft. An aircraft of no known kind can be
+  offered for once it has been read, with range and runway left to the pilot. Until an aircraft has been read, the
+  kind's own figures are used.
 
 - **Comfort starts at 95, not 100.** Otherwise every uneventful flight would earn the bonus. A gentle touchdown lifts
   it, and the 5% bonus needs 97.

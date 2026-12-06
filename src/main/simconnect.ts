@@ -361,6 +361,13 @@ export class SimConnection extends EventEmitter implements SimPort {
     return { totalLb: number(totalLb), fuelLb: number(fuelLb), emptyLb: number(emptyLb) }
   }
 
+  /** The aircraft's weight limits. The zero-fuel limit is 0 in aircraft that don't have one. */
+  async readWeightLimits(): Promise<{ maxGrossLb: number | null; maxZeroFuelLb: number | null }> {
+    const [maxGrossLb, maxZeroFuelLb] = await Promise.all([this.read('MAX GROSS WEIGHT', 'Pounds', false), this.read('MAX ZERO FUEL WEIGHT', 'Pounds', false)])
+    const number = (value: number | string | null) => (typeof value === 'number' ? value : null)
+    return { maxGrossLb: number(maxGrossLb), maxZeroFuelLb: number(maxZeroFuelLb) }
+  }
+
   setNumber(variable: StateVar, value: number): void {
     this.writeNumber(variable.simvar, variable.unit, value)
   }

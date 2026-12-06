@@ -26,6 +26,7 @@ import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
 import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, writeBackup } from './backup'
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
+import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
@@ -352,7 +353,26 @@ void app.whenReady().then(() => {
   const carryChanged = () => !window.isDestroyed() && window.webContents.send('carry:changed')
   app.on('will-quit', () => carryService?.close())
   const loadedKey = () => (sim.status.connected ? tracker.currentKey : null)
-  ipcMain.handle('carry:view', (_event, key?: string | null) => (carrying() ? carry().view(key ?? loadedKey()) : null))
+  // With the sim running and the aircraft standing on the ground, ask it what that aircraft can carry, now and then.
+  let measured = { key: '', at: 0 }
+  const measureLoaded = async (): Promise<void> => {
+    const key = loadedKey()
+    const sample = lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
+    if (!key || !sample || !sample.onGround || sample.gsKts > TUNING.payload.stoppedKts || (measured.key === key && Date.now() - measured.at < TUNING.capacity.everyMs)) return
+    measured = { key, at: Date.now() }
+    try {
+      const [stations, weights, limits] = await Promise.all([sim.readPayloadStations(TUNING.payload.maxStations), sim.readWeights(), sim.readWeightLimits()])
+      // The aircraft may have been changed while the sim was answering.
+      if (loadedKey() === key) carry().measure(key, { stations, emptyLb: weights.emptyLb, fuelLb: weights.fuelLb, ...limits })
+    } catch {
+      // The sim went away mid-read. The last reading stands.
+    }
+  }
+  ipcMain.handle('carry:view', async (_event, key?: string | null) => {
+    if (!carrying()) return null
+    await measureLoaded()
+    return carry().view(key ?? loadedKey())
+  })
   ipcMain.handle('carry:books', () => carry().books())
   ipcMain.handle('carry:setType', (_event, key: string, typeId: string) => {
     carry().setAircraftType(String(key), String(typeId))

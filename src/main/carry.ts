@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { ACCOUNTS } from '../core/carry/accounts'
+import { type CapacityReading, capacityFrom, withCapacity } from '../core/carry/capacity'
 import { AIRCRAFT_TYPES, aircraftType, typeForTitle } from '../core/carry/catalog'
 import { cabinEvents, clampComfort, comfortFor } from '../core/carry/comfort'
 import { fitProblems, jobLoadLb } from '../core/carry/fit'
@@ -17,6 +18,7 @@ import type {
   AircraftType,
   Books,
   CabinReading,
+  Capacity,
   Carrier,
   CarryAircraft,
   CarryView,
@@ -145,6 +147,7 @@ export class CarryService {
         PRIMARY KEY (entry_id, line)
       );
       CREATE TABLE IF NOT EXISTS aircraft (airframe_key TEXT PRIMARY KEY, type_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS capacity (airframe_key TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS parties (id TEXT PRIMARY KEY, status TEXT NOT NULL, accepted_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS reports (flight_id TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS boards (ident TEXT NOT NULL, day INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (ident, day));
@@ -199,6 +202,19 @@ export class CarryService {
     this.db.prepare('INSERT INTO aircraft (airframe_key, type_id) VALUES (?, ?) ON CONFLICT(airframe_key) DO UPDATE SET type_id = excluded.type_id').run(key, typeId)
   }
 
+  /**
+   * Keeps what the sim says an aircraft can carry, read with it loaded and parked. A reading that says nothing useful
+   * leaves the last one in place. True when what is kept changed.
+   */
+  measure(key: string, reading: CapacityReading): boolean {
+    if (!this.world.airframes().some((airframe) => airframe.key === key)) return false
+    const capacity = capacityFrom(reading, this.carrier().pilotLb ?? TUNING.settlement.pilotLb, this.now())
+    if (!capacity) return false
+    const before = this.capacityOf(key)
+    this.db.prepare('INSERT INTO capacity (airframe_key, data) VALUES (?, ?) ON CONFLICT(airframe_key) DO UPDATE SET data = excluded.data').run(key, JSON.stringify(capacity))
+    return before?.seats !== capacity.seats || before?.maxPayloadLb !== capacity.maxPayloadLb
+  }
+
   books(): Books {
     const entries = this.ledger.entries()
     const now = this.now()
@@ -229,7 +245,7 @@ export class CarryService {
       aircraft[0] ??
       null
     const airport = selected?.location ? this.world.airports.get(selected.location) : undefined
-    const type = selected?.typeId ? (aircraftType(selected.typeId) ?? null) : null
+    const type = selected ? this.fitType(selected) : null
     const reputation = airport ? this.reputationAt(airport) : TUNING.reputation.starting
     const next = airport ? (this.world.nextStops().find((stop) => stop.from === airport.ident) ?? null) : null
     const withIt = selected ? open.filter((party) => party.airframeKey === selected.key && party.at === (selected.location ?? '')) : []
@@ -290,7 +306,7 @@ export class CarryService {
     const reputation = this.reputationAt(airport)
     const job = this.board(carrier, airport, dayOf(now), reputation).find((offer) => offer.id === jobId && offer.expiresAt > now)
     if (!job || this.db.prepare('SELECT 1 FROM parties WHERE id = ?').get(jobId)) throw new Error("That isn't on offer any more.")
-    const type = aircraft.typeId ? (aircraftType(aircraft.typeId) ?? null) : null
+    const type = this.fitType(aircraft)
     const withIt = this.parties().filter((party) => isOpen(party) && party.airframeKey === key && party.at === airport.ident)
     const { blocked } = this.whyNot(job, aircraft, type, airport, this.world.airports.get(job.to), reputation, type ? this.room(type, withIt) : null)
     if (blocked.length > 0) throw new Error(blocked[0])
@@ -426,9 +442,21 @@ export class CarryService {
     this.db.close()
   }
 
+  /** The aircraft's kind, with the seats and load the sim gave where it has been read. null with no kind known. */
   private typeOf(key: string): AircraftType | null {
     const row = this.db.prepare('SELECT type_id FROM aircraft WHERE airframe_key = ?').get(key)
-    return (row ? aircraftType(String(row.type_id)) : typeForTitle(splitAirframeKey(key)[0])) ?? null
+    const type = (row ? aircraftType(String(row.type_id)) : typeForTitle(splitAirframeKey(key)[0])) ?? null
+    return type ? withCapacity(type, this.capacityOf(key), type.name) : null
+  }
+
+  /** What offers are fitted to: the kind, or failing that what the sim said the aircraft carries. */
+  private fitType(aircraft: CarryAircraft): AircraftType | null {
+    return withCapacity(aircraft.typeId ? (aircraftType(aircraft.typeId) ?? null) : null, aircraft.capacity, aircraft.name)
+  }
+
+  private capacityOf(key: string): Capacity | null {
+    const row = this.db.prepare('SELECT data FROM capacity WHERE airframe_key = ?').get(key)
+    return row ? (JSON.parse(String(row.data)) as Capacity) : null
   }
 
   private aircraft(): CarryAircraft[] {
@@ -443,7 +471,8 @@ export class CarryService {
         locationName: airframe.location ? (this.world.airports.get(airframe.location)?.name ?? null) : null,
         typeId: type?.id ?? null,
         typeName: type?.name ?? null,
-        typeGuessed: !own && Boolean(type)
+        typeGuessed: !own && Boolean(type),
+        capacity: this.capacityOf(airframe.key)
       }
     })
   }

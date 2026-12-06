@@ -110,6 +110,15 @@ export interface AircraftType {
   needsHardRunway: boolean
 }
 
+/** What the sim said an aircraft can carry, read while it was parked. Either half may be unknown. */
+export interface Capacity {
+  at: number
+  /** Passenger seats, not counting the pilot. null when the payload stations don't say. */
+  seats: number | null
+  /** Besides the pilot, with the fuel that was on board. null when the sim's weights didn't add up. */
+  maxPayloadLb: number | null
+}
+
 // ---- Offers ----
 
 export type JobKind = 'passengers' | 'cargo' | 'charter' | 'bush'
@@ -272,6 +281,8 @@ export interface CarryAircraft {
   typeName: string | null
   /** True when the type was worked out from the aircraft's title, not chosen by the player. */
   typeGuessed: boolean
+  /** Seats and load as read from the sim, used in place of the kind's. null until the aircraft has been read. */
+  capacity: Capacity | null
 }
 
 export interface OfferView {

@@ -120,6 +120,37 @@ describe('who is going where', () => {
     expect(service.view('Mystery Machine|Red').selected).toMatchObject({ typeId: 'c208', typeGuessed: false })
   })
 
+  it("uses what the sim says the aircraft carries in place of the kind's seats and load", () => {
+    const stations = ['Pilot', 'Copilot', 'Baggage'].map((name, i) => ({ index: i + 1, name, weightLb: 0 }))
+    const reading = { stations, emptyLb: 1680, maxGrossLb: 2550, maxZeroFuelLb: 0, fuelLb: 180 }
+    expect(service.view(KEY)).toMatchObject({ room: { seats: 3, payloadLb: 620 }, selected: { capacity: null } })
+    expect(service.measure(KEY, reading)).toBe(true)
+    expect(service.measure(KEY, reading)).toBe(false)
+    const view = service.view(KEY)
+    expect(view.selected).toMatchObject({ typeId: 'c172', capacity: { seats: 1, maxPayloadLb: 520 } })
+    expect(view.room).toEqual({ seats: 1, payloadLb: 520 })
+    const two = view.offers.find((offer) => offer.job.passengers === 2)
+    if (two) expect(two.fits).toBe(false)
+    // A reading that says nothing leaves the last one in place, and an aircraft not in the Hangar is ignored.
+    expect(service.measure(KEY, { stations: [], emptyLb: null, maxGrossLb: null, maxZeroFuelLb: null, fuelLb: null })).toBe(false)
+    expect(service.view(KEY).room).toEqual({ seats: 1, payloadLb: 520 })
+    expect(service.measure('Nobody|None', reading)).toBe(false)
+    // It is kept in the file.
+    service.close()
+    service = open()
+    expect(service.view(KEY).room).toEqual({ seats: 1, payloadLb: 520 })
+  })
+
+  it('offers for an aircraft of no known kind once the sim has said what it carries', () => {
+    hangar = [{ key: 'Mystery Machine|Red', name: 'Mystery Machine', location: HOME }]
+    service.measure('Mystery Machine|Red', { stations: [], emptyLb: 5000, maxGrossLb: 9000, maxZeroFuelLb: 0, fuelLb: 1000 })
+    const view = service.view('Mystery Machine|Red')
+    expect(view.selected).toMatchObject({ typeId: null, capacity: { seats: null, maxPayloadLb: 2830 } })
+    expect(view.room).toEqual({ seats: 14, payloadLb: 2830 })
+    expect(view.offers.some((offer) => offer.blocked.length === 0)).toBe(true)
+    expect(view.offers.flatMap((offer) => offer.blocked).join(' ')).not.toContain('Say what kind')
+  })
+
   it('offers nothing for an aircraft parked nowhere Journeys knows', () => {
     hangar[0].location = null
     expect(service.view(KEY)).toMatchObject({ here: null, offers: [] })

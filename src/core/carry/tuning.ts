@@ -135,6 +135,13 @@ export const TUNING = {
     giveUpAfterDueHours: 48
   },
   /** Putting a load into the aircraft in the sim. */
+  /** Reading what an aircraft can carry from the sim. */
+  capacity: {
+    /** A reading that leaves less room than this is taken as wrong, and the kind of aircraft is used instead. */
+    leastPayloadLb: 100,
+    /** The loaded aircraft is read again no sooner than this. */
+    everyMs: 20_000
+  },
   payload: {
     /** A station counts as set when it reads back this close to what was asked. */
     matchLb: 2,
