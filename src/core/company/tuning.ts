@@ -47,6 +47,89 @@ export const TUNING = {
       payloadChangeLb: 50
     }
   },
+  /** The job board. Rates are cents; distances are nautical miles. */
+  jobs: {
+    /** A passenger and their bags. */
+    passengerLb: 190,
+    /** How many jobs an airport posts each day, by size. Scheduled service adds more. */
+    perDay: { small: [2, 4], medium: [4, 7], large: [7, 11] },
+    scheduledExtra: 2,
+    /** The largest aircraft, in passenger seats, that an airport of each size offers work for. */
+    maxSeatsBySize: { small: 9, medium: 80, large: 400 },
+    /** A runway this short, or any unpaved one, makes an airport bush country. */
+    bushRunwayFt: 2600,
+    /** How likely each kind is, as weights. Ferry work waits for the fleet milestone, when there are aircraft to move. */
+    kindWeights: {
+      bush: { bush: 6, charter: 2, cargo: 2, passengers: 1, ferry: 0 },
+      regular: { bush: 0, charter: 3, cargo: 3, passengers: 3, ferry: 0 },
+      scheduled: { bush: 0, charter: 2, cargo: 4, passengers: 6, ferry: 0 }
+    },
+    /** Shortest and longest trip for each kind. */
+    distanceNm: { passengers: [60, 1800], cargo: [50, 1800], charter: [80, 900], bush: [15, 160], ferry: [100, 900] },
+    /** The share of an aircraft's range a job may ask of it, leaving a reserve. */
+    usableRange: 0.8,
+    /** Flat part of every job's pay. */
+    baseFeeCents: 80_00,
+    /** Pay per passenger per mile, by how many passengers the job carries. Bigger loads pay less each. */
+    passengerMileCents: [
+      { upTo: 3, cents: 110 },
+      { upTo: 9, cents: 100 },
+      { upTo: 19, cents: 70 },
+      { upTo: 80, cents: 42 },
+      { upTo: Infinity, cents: 24 }
+    ],
+    /** Pay per pound per mile, by how heavy the load is. */
+    poundMileCents: [
+      { upTo: 700, cents: 0.5 },
+      { upTo: 3000, cents: 0.45 },
+      { upTo: 16_000, cents: 0.2 },
+      { upTo: Infinity, cents: 0.11 }
+    ],
+    kindPay: { passengers: 1, cargo: 1, charter: 1.25, bush: 1.4, ferry: 1 },
+    /** Extra for a destination with a short or unpaved runway. */
+    hardDestinationPay: 1.15,
+    /** Urgent jobs are due sooner and pay more. */
+    urgentChance: 0.25,
+    urgentPay: 1.3,
+    dueHours: { urgent: [10, 20], normal: [48, 120] },
+    /** Pay rises a little with reputation: this much at 100, nothing at 0. */
+    reputationPay: 0.2,
+    difficultyPay: { relaxed: 1.25, standard: 1, hard: 0.85 },
+    /** The reputation needed for a job, by how many seats its aircraft has. */
+    minReputation: [
+      { upToSeats: 6, reputation: 0 },
+      { upToSeats: 12, reputation: 30 },
+      { upToSeats: 80, reputation: 55 },
+      { upToSeats: Infinity, reputation: 75 }
+    ],
+    /** A job still unfinished this long after it was due has failed. */
+    failAfterDueHours: 48
+  },
+  /** Checking a flight against its job, and paying for it. */
+  settlement: {
+    /** Taking off or parking this close to an airport counts as being there. */
+    atAirportNm: 3,
+    /** The aircraft must carry at least this share of the job's load. */
+    payloadTolerance: 0.1,
+    /** A gentle landing with no bounce earns this share of the pay on top. */
+    smoothLanding: { maxFpm: 180, bonus: 0.02 },
+    /** Arriving late takes this share of the pay for each hour, up to a limit. None on relaxed. */
+    latePenalty: {
+      relaxed: { perHour: 0, max: 0, reputation: 0 },
+      standard: { perHour: 0.03, max: 0.4, reputation: 0 },
+      hard: { perHour: 0.05, max: 0.6, reputation: -3 }
+    },
+    reputation: { onTime: 1, failed: -4, abandoned: -2 },
+    /** Game prices for fuel, in cents a gallon, by airport size. Away from any airport counts as small. */
+    fuelCentsPerGal: {
+      avgas: { small: 620, medium: 680, large: 760 },
+      'jet-a': { small: 540, medium: 580, large: 640 }
+    },
+    /** Less than this added between flights is a gauge wobble, not a fill-up. */
+    minFuelUpliftGal: 0.5,
+    /** Landing fee: a base by airport size, times the aircraft's payload in thousands of pounds (at least the minimum). */
+    landingFee: { baseCents: { small: 10_00, medium: 35_00, large: 120_00 }, minFactor: 0.5 }
+  },
   setup: {
     nameMaxLength: 40,
     callsignMaxLength: 12,
