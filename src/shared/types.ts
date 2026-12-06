@@ -1,6 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
-import type { Books, CompanyOverview, CompanySetupInput, StartingMoney } from './company'
+import type { Books, CompanyOverview, CompanySetupInput, FleetView, JobBoard, StartingMoney } from './company'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -184,6 +184,18 @@ export interface JourneysApi {
   setUpCompany(input: CompanySetupInput): Promise<CompanyOverview>
   /** The company's balance sheet, income statements and latest ledger entries. */
   companyBooks(): Promise<Books>
+  /** The company's aircraft, and the Hangar aircraft it could rent. */
+  companyFleet(): Promise<FleetView>
+  /** Rents a company aircraft flown as this Hangar aircraft, as the given catalog type. */
+  rentAircraft(airframeKey: string, typeId: string): Promise<FleetView>
+  returnAircraft(aircraftId: string): Promise<FleetView>
+  /** The job in hand, today's offers and recent results. null in Journeys mode, or before the company is set up. */
+  companyJobs(): Promise<JobBoard | null>
+  acceptJob(jobId: string): Promise<JobBoard>
+  /** Gives up the job in hand. */
+  abandonJob(jobId: string): Promise<JobBoard>
+  /** Fires when a flight was settled, so money, jobs and the fleet may have changed. */
+  onCompanyChanged(listener: () => void): () => void
   /** The settings in force. In Company mode, No teleport and Save aircraft location always read as on. */
   getSettings(): Promise<Settings>
   updateSettings(changes: Partial<Settings>): Promise<Settings>

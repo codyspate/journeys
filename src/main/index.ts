@@ -321,7 +321,14 @@ void app.whenReady().then(() => {
     .catch((error) => console.error('Could not import Restore lab saves:', error))
   // Company mode keeps everything in its own file, which isn't opened or created until the mode is first turned on.
   let companyService: CompanyService | null = null
-  const company = () => (companyService ??= new CompanyService(join(userData, 'company.db'), journeys.airports))
+  const company = () =>
+    (companyService ??= new CompanyService(join(userData, 'company.db'), journeys.airports, undefined, undefined, {
+      airports: journeys.airports,
+      airframes: () => airframes.list().map((airframe) => ({ key: airframe.key, name: airframe.nickname ?? splitAirframeKey(airframe.key)[0], location: airframe.location?.ident ?? null })),
+      flightsFor: (key) => logbook.flightsFor(...splitAirframeKey(key)),
+      samples: (flightId) => logbook.samples(flightId)
+    }))
+  const companyChanged = () => !window.isDestroyed() && window.webContents.send('company:changed')
   const inCompanyMode = () => airframes.settings.mode === 'company'
   // The company's clock only runs while Company mode is on. This also puts it right after a restored backup.
   if (inCompanyMode()) {
@@ -336,6 +343,12 @@ void app.whenReady().then(() => {
   ipcMain.handle('company:overview', () => (inCompanyMode() ? company().overview() : null))
   ipcMain.handle('company:setup', (_event, input: CompanySetupInput) => company().setup(input))
   ipcMain.handle('company:books', () => company().books())
+  ipcMain.handle('company:fleet', () => company().fleet())
+  ipcMain.handle('company:rent', (_event, key: string, typeId: string) => company().rentAircraft(key, typeId))
+  ipcMain.handle('company:return', (_event, aircraftId: string) => company().returnAircraft(aircraftId))
+  ipcMain.handle('company:jobs', () => (inCompanyMode() && company().company() ? company().jobBoard() : null))
+  ipcMain.handle('company:acceptJob', (_event, jobId: string) => company().acceptJob(jobId))
+  ipcMain.handle('company:abandonJob', (_event, jobId: string) => company().abandonJob(jobId))
 
   ipcMain.handle('settings:get', () => settings())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
@@ -484,6 +497,14 @@ void app.whenReady().then(() => {
       attachScreenshots(output.flight)
       const updated = journeys.recordFlight(output.flight)
       if (updated && !window.isDestroyed()) window.webContents.send('journey:updated', updated)
+      // Company mode only: what the flight cost and earned. Never called in Journeys mode.
+      if (inCompanyMode()) {
+        try {
+          if (company().recordFlight(output.flight, tracker.currentKey)) companyChanged()
+        } catch (error) {
+          console.error('Could not settle the flight for the company:', error)
+        }
+      }
     } else if (output.kind === 'discarded') {
       logbook.deleteFlight(output.flightId)
       journal.forgetFlight(output.flightId)

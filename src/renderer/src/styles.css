@@ -1687,3 +1687,29 @@ tr.skipped td {
   padding: 2px 0;
   color: var(--muted);
 }
+
+.job-pay {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.job-list p,
+.fleet .ledger p {
+  margin: 4px 0;
+}
+
+.job-list .blocked {
+  font-size: 13px;
+}
+
+.home-job {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 24px 0;
+}
+
+.home-job .ledger li {
+  padding: 0;
+  border-bottom: 0;
+}

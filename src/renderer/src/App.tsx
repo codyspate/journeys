@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppMode } from '../../shared/airframe'
 import type { SimStatus } from '../../shared/types'
 import { Company } from './company/Company'
+import { HomeJob } from './company/HomeJob'
 import { DescentBanner } from './DescentBanner'
 import { Hangar } from './Hangar'
 import { Home } from './Home'
@@ -81,6 +82,7 @@ export function App() {
       <DescentBanner />
       <UntrackedBanner />
       <UpdateBanner />
+      {view === 'home' && mode === 'company' && <HomeJob onOpen={() => setView('company')} />}
       {view === 'home' && (
         <Home
           onJourney={(request) => {

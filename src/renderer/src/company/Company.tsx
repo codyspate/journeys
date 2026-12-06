@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { type CompanyOverview, DIFFICULTIES } from '../../../shared/company'
 import { formatMoney, formatRate } from '../../../shared/money'
 import { errorText } from '../errors'
 import { Books } from './Books'
 import { CompanySetup } from './CompanySetup'
+import { Fleet } from './Fleet'
+import { Jobs } from './Jobs'
 
-type Section = 'overview' | 'books'
+type Section = 'overview' | 'jobs' | 'fleet' | 'books'
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'jobs', label: 'Jobs' },
+  { id: 'fleet', label: 'Fleet' },
   { id: 'books', label: 'Books' }
 ]
 
-function Overview({ overview, onOpenBooks }: { overview: CompanyOverview; onOpenBooks: () => void }) {
+function Overview({ overview, onOpen }: { overview: CompanyOverview; onOpen: (section: Section) => void }) {
   const { company } = overview
   const difficulty = DIFFICULTIES.find((entry) => entry.id === company.difficulty)?.label ?? company.difficulty
   return (
@@ -38,13 +42,25 @@ function Overview({ overview, onOpenBooks }: { overview: CompanyOverview; onOpen
             You owe {formatMoney(loan.balanceCents)} on a loan at {formatRate(loan.annualRateBps)} a year.
           </p>
         ))}
-        <button className="link" onClick={onOpenBooks}>
-          See the books
-        </button>
+        <div className="summary-numbers">
+          <span>
+            <strong>{company.reputation}</strong>
+            <span className="muted">Reputation, out of 100</span>
+          </span>
+        </div>
+        <div className="card-actions">
+          <button onClick={() => onOpen('jobs')}>See the jobs</button>
+          <button className="secondary" onClick={() => onOpen('fleet')}>
+            Fleet
+          </button>
+          <button className="secondary" onClick={() => onOpen('books')}>
+            Books
+          </button>
+        </div>
       </div>
       <p className="muted">
-        Company mode is being built in stages. So far you can start a company and read its books. Jobs, aircraft and staff come next; until
-        then nothing is earned or charged.
+        Company mode is being built in stages. So far you can rent one aircraft, take jobs and fly them yourself: each flight is charged for
+        fuel, landing and rental, and a finished job pays out. Buying aircraft, maintenance and staff come next.
       </p>
     </>
   )
@@ -56,9 +72,13 @@ export function Company() {
   const [error, setError] = useState<string | null>(null)
   const [section, setSection] = useState<Section>('overview')
 
-  useEffect(() => {
+  const load = useCallback(() => {
     window.journeys.companyOverview().then(setOverview, (e) => setError(errorText(e)))
   }, [])
+  useEffect(() => {
+    load()
+    return window.journeys.onCompanyChanged(load)
+  }, [load])
 
   return (
     <section className="logbook company">
@@ -77,7 +97,9 @@ export function Company() {
               </button>
             ))}
           </nav>
-          {section === 'overview' && <Overview overview={overview} onOpenBooks={() => setSection('books')} />}
+          {section === 'overview' && <Overview overview={overview} onOpen={setSection} />}
+          {section === 'jobs' && <Jobs onChanged={load} />}
+          {section === 'fleet' && <Fleet onChanged={load} />}
           {section === 'books' && <Books />}
         </>
       )}
