@@ -30,6 +30,37 @@ export const TELEMETRY_FIELDS = [
 ] as const
 
 export type TelemetryKey = (typeof TELEMETRY_FIELDS)[number][0]
+
+/**
+ * Read alongside the fields above, but never required. A value is missing when the aircraft or sim doesn't provide
+ * it, and from every sample recorded before it was added. Missing always means "unknown", never zero and never a
+ * failure. Where several sim values are listed, the sample holds their sum.
+ */
+export const OPTIONAL_TELEMETRY_FIELDS = [
+  ['lightBeacon', 'LIGHT BEACON', 'Bool'],
+  ['lightStrobe', 'LIGHT STROBE', 'Bool'],
+  ['lightNav', 'LIGHT NAV', 'Bool'],
+  ['lightTaxi', 'LIGHT TAXI', 'Bool'],
+  ['lightLanding', 'LIGHT LANDING', 'Bool'],
+  ['slew', 'IS SLEW ACTIVE', 'Bool'],
+  /** The sim's own reason for a crash. 0 is no crash. */
+  ['crashFlag', 'CRASH FLAG', 'Enum'],
+  ['flapSpeedExceeded', 'FLAP SPEED EXCEEDED', 'Bool'],
+  ['gearSpeedExceeded', 'GEAR SPEED EXCEEDED', 'Bool'],
+  ['fuelFlowGph', ['ENG FUEL FLOW GPH:1', 'ENG FUEL FLOW GPH:2', 'ENG FUEL FLOW GPH:3', 'ENG FUEL FLOW GPH:4'], 'Gallons per hour'],
+  ['totalWeightLb', 'TOTAL WEIGHT', 'Pounds'],
+  ['fuelWeightLb', 'FUEL TOTAL QUANTITY WEIGHT', 'Pounds'],
+  ['visibilityM', 'AMBIENT VISIBILITY', 'Meters'],
+  ['inCloud', 'AMBIENT IN CLOUD', 'Bool'],
+  /** 0 dawn, 1 day, 2 dusk, 3 night, by the sim's clock where the aircraft is. */
+  ['timeOfDay', 'TIME OF DAY', 'Enum']
+] as const satisfies readonly (readonly [string, string | readonly string[], string])[]
+
+/**
+ * Optional values that don't come from the once-a-second read: the lowest and highest G and the highest indicated
+ * airspeed seen between this sample and the one before, read many times a second, and whether the sim reported a crash.
+ */
+export type OptionalTelemetryKey = (typeof OPTIONAL_TELEMETRY_FIELDS)[number][0] | 'gMin' | 'gMax' | 'iasMaxKts' | 'crashed'
 // While loading, or sitting in a menu, the sim parks the aircraft on the equator at longitude 0 or ±90
 // (both seen in MSFS 2024). Nothing real is flown from those exact spots.
 const PLACEHOLDER_LONGITUDES = [0, 90, -90, 180, -180]
@@ -72,7 +103,7 @@ export function blockMinutes(flight: Pick<LogbookFlight, 'startedAt' | 'endedAt'
 /** The sim's own pause flags (SimConnect Pause_EX1). 8 means the sim paused itself, as on its end-of-flight screen. */
 export const SIM_PAUSED_ITSELF = 8
 
-export type TelemetrySample = Record<TelemetryKey, number> & { t: number; pauseFlags?: number }
+export type TelemetrySample = Record<TelemetryKey, number> & Partial<Record<OptionalTelemetryKey, number>> & { t: number; pauseFlags?: number }
 
 export type FlightStatus = 'in-progress' | 'complete' | 'ended-early' | 'interrupted'
 
@@ -152,6 +183,40 @@ export interface AircraftFlight {
   track: TrackPoint[]
 }
 
+/** What kind of aircraft flew, since rules such as speed limits and lights differ between them. */
+export type AircraftClass = 'piston' | 'turboprop' | 'jet' | 'electric' | 'helicopter' | 'glider' | 'unknown'
+
+/** What was seen between the aircraft loading and its first movement, before the flight itself is recorded. */
+export interface Preflight {
+  /** When the aircraft was first seen sitting on the ground. */
+  armedAt: number
+  /** True if the engines were already running then, so nobody saw them start. */
+  enginesRunningWhenArmed: boolean
+  /** When an engine was last seen to start before moving, or null if none was. */
+  engineStartAt: number | null
+  /** Whether the beacon was on at that start. null if unknown. */
+  beaconOnAtEngineStart: boolean | null
+}
+
+/**
+ * Recorded for every flight since Company mode's recorder additions, and missing from flights before them.
+ * Nothing in Journeys mode reads these. Every one of them may be missing, which means unknown.
+ */
+export interface FlightExtras {
+  /** null when the flight began in the air, so nothing was seen beforehand. */
+  preflight?: Preflight | null
+  /** Lowest and highest G, read many times a second where the sim allows, so brief spikes are caught. */
+  minG?: number
+  peakG?: number
+  maxIasKts?: number
+  /** When the sim first reported a crash. */
+  crashedAt?: number
+  /** Real seconds spent in slew mode. */
+  slewSeconds?: number
+  aircraftClass?: AircraftClass
+  emptyWeightLb?: number
+}
+
 export interface LogbookFlight {
   id: string
   aircraft: AircraftInfo | null
@@ -175,4 +240,6 @@ export interface LogbookFlight {
   fuelEndGal: number
   landings: LandingRecord[]
   events: FlightEvent[]
+  /** Missing on older flights. */
+  extras?: FlightExtras
 }

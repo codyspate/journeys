@@ -3,6 +3,7 @@ import {
   isRealPosition,
   type LandingRecord,
   type LogbookFlight,
+  type Preflight,
   SIM_PAUSED_ITSELF,
   simSecondsBetween,
   type TelemetrySample
@@ -19,6 +20,8 @@ const JUMP_MARGIN_NM = 2
 const JUMP_SPEED_FACTOR = 3
 /** This long on the sim's placeholder position means the player went back to the main menu. */
 const LEFT_FLIGHT_MS = 20_000
+/** A longer silence than this between samples isn't counted as time spent slewing. */
+const MAX_SLEW_GAP_S = 30
 
 export type RecorderOutput =
   | { kind: 'none' }
@@ -54,13 +57,26 @@ export class FlightRecorder {
   private airborneSince = 0
   private parkedSince: number | null = null
   private placeholderSince: number | null = null
+  /** What has been seen of the aircraft sitting on the ground since it loaded, while no flight is being recorded. */
+  private armed: Preflight | null = null
+  private armedEnginesRunning = false
 
   constructor(private readonly newId: () => string) {}
+
+  /**
+   * Set from the moment the aircraft is first seen on the ground until it moves and a flight begins: the recorder is
+   * armed and watching, so it knows whether the engines were started in front of it. null while flying, or unknown.
+   */
+  get armedState(): Preflight | null {
+    return this.flight || !this.armed ? null : { ...this.armed }
+  }
 
   ingest(sample: TelemetrySample): RecorderOutput {
     // A placeholder position (sim loading, or a menu) is not a move, so a brief one is skipped and can't
     // look like a teleport. Staying on it means the player left the flight for the main menu.
     if (!hasPosition(sample)) {
+      // The aircraft is gone, to a menu or a loading screen. Whatever loads next starts from scratch.
+      this.armed = null
       this.placeholderSince ??= sample.t
       if (this.flight && this.last && sample.t - this.placeholderSince >= LEFT_FLIGHT_MS) return this.finish('ended-early', this.last.t)
       return NONE
@@ -78,6 +94,7 @@ export class FlightRecorder {
     if (!this.flight) {
       // A paused sim, at its menu or end-of-flight screen, repeats its last values. Nothing is flying.
       if (sample.pauseFlags) return NONE
+      this.watchArmed(previous, sample)
       if (sample.onGround ? sample.gsKts <= START_MOVING_KTS : sample.gsKts < START_AIRBORNE_KTS) return NONE
       this.begin(sample)
       started = true
@@ -121,6 +138,23 @@ export class FlightRecorder {
     return distance > (speed / 3600) * seconds * JUMP_SPEED_FACTOR + JUMP_MARGIN_NM
   }
 
+  /** Before a flight begins: notes whether the engines are running, and when one is seen to start. */
+  private watchArmed(previous: TelemetrySample | null, sample: TelemetrySample): void {
+    if (!sample.onGround) {
+      this.armed = null
+      return
+    }
+    const running = enginesRunning(sample)
+    // Loaded somewhere else: a different start, so nothing seen before counts.
+    if (!this.armed || (previous && this.isJump(previous, sample))) {
+      this.armed = { armedAt: sample.t, enginesRunningWhenArmed: running, engineStartAt: null, beaconOnAtEngineStart: null }
+    } else if (running && !this.armedEnginesRunning) {
+      this.armed.engineStartAt = sample.t
+      this.armed.beaconOnAtEngineStart = sample.lightBeacon === undefined ? null : Boolean(sample.lightBeacon)
+    }
+    this.armedEnginesRunning = running
+  }
+
   private begin(sample: TelemetrySample): void {
     this.flight = {
       id: this.newId(),
@@ -141,8 +175,15 @@ export class FlightRecorder {
       fuelStartGal: sample.fuelGal,
       fuelEndGal: sample.fuelGal,
       landings: [],
-      events: []
+      events: [],
+      extras: {
+        preflight: sample.onGround ? this.armed : null,
+        minG: sample.gMin ?? sample.gForce,
+        peakG: sample.gMax ?? sample.gForce,
+        maxIasKts: sample.iasMaxKts ?? sample.iasKts
+      }
     }
+    this.armed = null
     this.phase = sample.onGround ? 'ground' : 'air'
     this.airborneSince = sample.t
     this.parkedSince = null
@@ -164,6 +205,23 @@ export class FlightRecorder {
     if (sample.overspeed && !previous.overspeed) add('overspeed', 1)
     if (sample.flaps !== previous.flaps) add('flaps', sample.flaps)
     if (sample.gearDown !== previous.gearDown) add('gear', sample.gearDown)
+    this.updateExtras(flight, previous, sample)
+  }
+
+  /** The additions Company mode reads. Nothing here changes what the rest of the flight records. */
+  private updateExtras(flight: LogbookFlight, previous: TelemetrySample, sample: TelemetrySample): void {
+    const extras = (flight.extras ??= {})
+    // A paused sim repeats old values, and can report nonsense while it loads.
+    if (!sample.pauseFlags) {
+      extras.minG = Math.min(extras.minG ?? Infinity, sample.gMin ?? sample.gForce)
+      extras.peakG = Math.max(extras.peakG ?? -Infinity, sample.gMax ?? sample.gForce)
+      extras.maxIasKts = Math.max(extras.maxIasKts ?? -Infinity, sample.iasMaxKts ?? sample.iasKts)
+    }
+    if ((sample.crashed || sample.crashFlag) && extras.crashedAt === undefined) extras.crashedAt = sample.t
+    if (sample.slew) {
+      const seconds = (sample.t - previous.t) / 1000
+      if (seconds > 0 && seconds <= MAX_SLEW_GAP_S) extras.slewSeconds = (extras.slewSeconds ?? 0) + seconds
+    }
   }
 
   /** The sim updates touchdown speed just after contact, so keep reading it briefly. */
