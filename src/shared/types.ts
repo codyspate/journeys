@@ -19,6 +19,8 @@ export interface BackupManifest {
   flights: number
   journeys: number
   aircraft: number
+  /** Companies from Company mode. 0 in backups made before it existed, or without one. */
+  companies: number
 }
 
 export const CATEGORIES =['position', 'fuel', 'controls', 'electrical', 'lights', 'custom'] as const

@@ -105,3 +105,78 @@ describe('backing up before a new version', () => {
     expect(automatic()[0]).toBe('Journeys backup 2026-11-13 1200')
   })
 })
+
+describe('the company in backups', () => {
+  const companyIn = (dir: string): string[] => {
+    const db = new DatabaseSync(join(dir, 'company.db'))
+    const names = db.prepare('SELECT id FROM companies ORDER BY id').all().map((row) => String(row.id))
+    db.close()
+    return names
+  }
+  const seedCompany = (dir: string, ids: string[]) => {
+    const db = new DatabaseSync(join(dir, 'company.db'))
+    db.exec('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY)')
+    for (const id of ids) db.prepare('INSERT INTO companies VALUES (?)').run(id)
+    db.close()
+  }
+
+  it('leaves the company out, and the backup as it always was, when there is no company file', () => {
+    const { folder, manifest } = writeBackup(userData, backups, NOW)
+    expect(manifest).toMatchObject({ version: 1, companies: 0 })
+    expect(readdirSync(folder).sort()).toEqual(['journeys-backup.json', 'logbook.db', 'photos'])
+  })
+
+  it('includes the company file and counts its companies', () => {
+    seedCompany(userData, ['c1'])
+    const { folder, manifest } = writeBackup(userData, backups, NOW)
+    expect(manifest).toMatchObject({ version: 2, companies: 1, flights: 2 })
+    expect(companyIn(folder)).toEqual(['c1'])
+    expect(readBackup(folder).companies).toBe(1)
+  })
+
+  it('restores the company along with everything else, setting the current one aside', () => {
+    seedCompany(userData, ['c1'])
+    const { folder } = writeBackup(userData, backups, NOW)
+    seedCompany(userData, ['c2'])
+
+    stageRestore(userData, folder)
+    const setAside = applyPendingRestore(userData, NOW)!
+    expect(companyIn(userData)).toEqual(['c1'])
+    expect(companyIn(setAside)).toEqual(['c1', 'c2'])
+    expect(flightsIn(userData)).toEqual(['f1', 'f2'])
+  })
+
+  it('still restores a backup made before Company mode, and keeps the current company', () => {
+    // An older backup: no company file, and a description without a companies count.
+    const { folder } = writeBackup(userData, backups, NOW)
+    const manifestPath = join(folder, 'journeys-backup.json')
+    const { companies: _companies, ...older } = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    writeFileSync(manifestPath, JSON.stringify(older))
+    expect(readBackup(folder)).toMatchObject({ version: 1, companies: 0, flights: 2 })
+
+    seedCompany(userData, ['c1'])
+    const db = new DatabaseSync(join(userData, 'logbook.db'))
+    db.prepare('INSERT INTO flights VALUES (?)').run('f3')
+    db.close()
+
+    expect(stageRestore(userData, folder).companies).toBe(0)
+    const setAside = applyPendingRestore(userData, NOW)!
+    expect(flightsIn(userData)).toEqual(['f1', 'f2'])
+    expect(companyIn(userData)).toEqual(['c1'])
+    expect(existsSync(join(setAside, 'company.db'))).toBe(false)
+  })
+
+  it('refuses a backup from a version newer than this one understands', () => {
+    const { folder } = writeBackup(userData, backups, NOW)
+    const manifestPath = join(folder, 'journeys-backup.json')
+    writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), version: 3 }))
+    expect(() => readBackup(folder)).toThrow('newer version of Journeys')
+  })
+
+  it('backs the company up before a new version too', () => {
+    seedCompany(userData, ['c1'])
+    backupBeforeNewVersion(userData, '0.1.0', NOW)
+    const folder = backupBeforeNewVersion(userData, '0.2.0', NOW)!
+    expect(companyIn(folder)).toEqual(['c1'])
+  })
+})
