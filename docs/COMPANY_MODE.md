@@ -4,6 +4,9 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
+**Under review.** [PASSENGERS_AND_CARGO.md](PASSENGERS_AND_CARGO.md) proposes a different direction: carrying people and cargo
+as part of Journeys, with no company to manage. Until that is decided, nothing more is built here.
+
 Status: in progress. **C0, C0.5, C1, C3 and C4 are built** (mode switch, setup, `company.db`, ledger, Books, recorder
 additions, flight checks, the job board, settling flights, a fleet that is rented, leased or bought, with wear, the
 shop, depreciation, loans and the company clock, and hired pilots who fly jobs in aircraft kept for them). **C2's
