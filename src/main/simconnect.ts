@@ -11,13 +11,20 @@ import {
   SimConnectPeriod
 } from 'node-simconnect'
 import type { NumberRead, SavedPosition, SimPort } from '../core/restore'
-import { TELEMETRY_FIELDS, type TelemetrySample } from '../shared/logbook'
+import { OPTIONAL_TELEMETRY_FIELDS, type OptionalTelemetryKey, TELEMETRY_FIELDS, type TelemetrySample } from '../shared/logbook'
 import type { AircraftInfo, PositionMethod, SimStatus, StateValues, StateVar } from '../shared/types'
 
 const RECONNECT_MS = 3000
 const READ_TIMEOUT_MS = 4000
 const HIGHEST_PRIORITY = 1
 const USER = SimConnectConstants.OBJECT_ID_USER
+/** G and airspeed peaks are read every this many sim frames: often enough to catch a spike between the 1 Hz samples. */
+const PEAK_EVERY_FRAMES = 2
+/** Optional values older than this are dropped rather than attached to a newer sample. */
+const OPTIONAL_STALE_MS = 3000
+
+/** One sim value behind an optional telemetry field. `rejected` is set if the sim doesn't know the name. */
+type OptionalDatum = { key: OptionalTelemetryKey; rejected: boolean }
 
 type Pending = { readString: boolean; resolve: (value: number | string | null) => void }
 
@@ -38,6 +45,18 @@ export class SimConnection extends EventEmitter implements SimPort {
   private telemetryWarned = false
   private pauseEvent: number | null = null
   private pauseFlags = 0
+  // Optional telemetry is kept apart from the main read, so nothing here can ever stop a flight being logged.
+  private optionalRequest: number | null = null
+  private optionalData: OptionalDatum[] = []
+  private optionalSends = new Map<number, OptionalDatum>()
+  /** Requests for optional extras. If the sim refuses one, this runs and nothing is reported anywhere else. */
+  private quietSends = new Map<number, () => void>()
+  private optional: { at: number; values: Partial<Record<OptionalTelemetryKey, number>> } | null = null
+  private peakRequest: number | null = null
+  private peaks: { gMin: number; gMax: number; iasMaxKts: number } | null = null
+  private crashedEvent: number | null = null
+  private crashResetEvent: number | null = null
+  private crashed = false
 
   start(): void {
     void this.connect()
@@ -63,17 +82,38 @@ export class SimConnection extends EventEmitter implements SimPort {
           this.handleTelemetry(recv.defineCount, recv.data)
           return
         }
+        if (recv.requestID === this.optionalRequest) {
+          this.handleOptional(recv.defineCount, recv.data)
+          return
+        }
+        if (recv.requestID === this.peakRequest) {
+          this.handlePeaks(recv.defineCount, recv.data)
+          return
+        }
         const entry = this.pending.get(recv.requestID)
         if (!entry) return
         this.pending.delete(recv.requestID)
         entry.resolve(entry.readString ? recv.data.readString256() : recv.data.readFloat64())
       })
       handle.on('exception', (recv) => {
+        // An optional value this sim or aircraft doesn't have is simply left out from then on.
+        const datum = this.optionalSends.get(recv.sendId)
+        if (datum) {
+          datum.rejected = true
+          return
+        }
+        const refused = this.quietSends.get(recv.sendId)
+        if (refused) {
+          refused()
+          return
+        }
         const context = this.sent.get(recv.sendId) ?? 'unknown request'
         this.errors.push(`${recv.exceptionName} on ${context}`)
       })
       handle.on('event', (recv) => {
         if (recv.clientEventId === this.pauseEvent) this.pauseFlags = recv.data
+        else if (recv.clientEventId === this.crashedEvent) this.crashed = true
+        else if (recv.clientEventId === this.crashResetEvent) this.crashed = false
       })
       this.pauseEvent = this.nextId++
       this.track(handle.subscribeToSystemEvent(this.pauseEvent, 'Pause_EX1'), 'Pause_EX1 subscription')
@@ -81,6 +121,7 @@ export class SimConnection extends EventEmitter implements SimPort {
       handle.on('close', () => this.handleDisconnect())
       handle.on('error', () => this.handleDisconnect())
       this.subscribeTelemetry(handle)
+      this.subscribeOptional(handle)
       this.emit('status', this.status)
     } catch {
       this.scheduleReconnect()
@@ -99,6 +140,71 @@ export class SimConnection extends EventEmitter implements SimPort {
     )
   }
 
+  /**
+   * The optional values, the high-rate G and airspeed peaks, and the sim's crash events. Each is its own request,
+   * separate from the main telemetry, and anything the sim refuses is left out of the samples.
+   */
+  private subscribeOptional(handle: SimConnectConnection): void {
+    try {
+      const definition = this.nextId++
+      this.optionalData = []
+      this.optionalSends.clear()
+      for (const [key, simvars, unit] of OPTIONAL_TELEMETRY_FIELDS) {
+        for (const simvar of typeof simvars === 'string' ? [simvars] : simvars) {
+          const datum: OptionalDatum = { key, rejected: false }
+          this.optionalData.push(datum)
+          this.optionalSends.set(handle.addToDataDefinition(definition, simvar, unit, SimConnectDataType.FLOAT64), datum)
+        }
+      }
+      this.optionalRequest = this.nextId++
+      this.quietSends.set(handle.requestDataOnSimObject(this.optionalRequest, definition, USER, SimConnectPeriod.SECOND), () => {
+        this.optionalRequest = null
+        this.optional = null
+      })
+
+      const peaks = this.nextId++
+      const noPeaks = () => {
+        this.peakRequest = null
+        this.peaks = null
+      }
+      this.quietSends.set(handle.addToDataDefinition(peaks, 'G FORCE', 'GForce', SimConnectDataType.FLOAT64), noPeaks)
+      this.quietSends.set(handle.addToDataDefinition(peaks, 'AIRSPEED INDICATED', 'Knots', SimConnectDataType.FLOAT64), noPeaks)
+      this.peakRequest = this.nextId++
+      this.quietSends.set(handle.requestDataOnSimObject(this.peakRequest, peaks, USER, SimConnectPeriod.SIM_FRAME, 0, 0, PEAK_EVERY_FRAMES), noPeaks)
+
+      // Without the crash event, samples say nothing about crashes rather than claiming there were none.
+      this.crashedEvent = this.nextId++
+      this.quietSends.set(handle.subscribeToSystemEvent(this.crashedEvent, 'Crashed'), () => (this.crashedEvent = null))
+      this.crashResetEvent = this.nextId++
+      this.quietSends.set(handle.subscribeToSystemEvent(this.crashResetEvent, 'CrashReset'), () => (this.crashResetEvent = null))
+    } catch (error) {
+      console.error('Optional telemetry is unavailable:', error)
+    }
+  }
+
+  private handleOptional(defineCount: number, data: RawBuffer): void {
+    const active = this.optionalData.filter((datum) => !datum.rejected)
+    // Unless the record is exactly the values the sim accepted, there's no telling which is which.
+    if (defineCount !== active.length) return
+    const values: Partial<Record<OptionalTelemetryKey, number>> = {}
+    for (const { key } of active) {
+      const value = data.readFloat64()
+      // Fields read from several sim values, such as fuel flow per engine, hold their sum.
+      if (Number.isFinite(value)) values[key] = (values[key] ?? 0) + value
+    }
+    this.optional = { at: Date.now(), values }
+  }
+
+  private handlePeaks(defineCount: number, data: RawBuffer): void {
+    if (defineCount !== 2) return
+    const g = data.readFloat64()
+    const ias = data.readFloat64()
+    if (!Number.isFinite(g) || !Number.isFinite(ias)) return
+    this.peaks = this.peaks
+      ? { gMin: Math.min(this.peaks.gMin, g), gMax: Math.max(this.peaks.gMax, g), iasMaxKts: Math.max(this.peaks.iasMaxKts, ias) }
+      : { gMin: g, gMax: g, iasMaxKts: ias }
+  }
+
   private handleTelemetry(defineCount: number, data: RawBuffer): void {
     // A rejected variable would shift every later field, so never decode a short record.
     if (defineCount !== TELEMETRY_FIELDS.length) {
@@ -111,6 +217,11 @@ export class SimConnection extends EventEmitter implements SimPort {
     const sample = { t: Date.now() } as TelemetrySample
     for (const [key] of TELEMETRY_FIELDS) sample[key] = data.readFloat64()
     sample.pauseFlags = this.pauseFlags
+    if (this.optional && sample.t - this.optional.at <= OPTIONAL_STALE_MS) Object.assign(sample, this.optional.values)
+    // The peaks cover the time since the last sample, then start afresh.
+    if (this.peaks) Object.assign(sample, this.peaks)
+    this.peaks = null
+    if (this.crashedEvent !== null) sample.crashed = this.crashed ? 1 : 0
     this.emit('telemetry', sample)
   }
 
@@ -126,6 +237,16 @@ export class SimConnection extends EventEmitter implements SimPort {
     this.telemetryRequest = null
     this.pauseEvent = null
     this.pauseFlags = 0
+    this.optionalRequest = null
+    this.optionalData = []
+    this.optionalSends.clear()
+    this.quietSends.clear()
+    this.optional = null
+    this.peakRequest = null
+    this.peaks = null
+    this.crashedEvent = null
+    this.crashResetEvent = null
+    this.crashed = false
     for (const entry of this.pending.values()) entry.resolve(null)
     this.pending.clear()
     this.emit('status', this.status)
@@ -195,6 +316,20 @@ export class SimConnection extends EventEmitter implements SimPort {
       this.read('ATC ID', null, true)
     ])
     return { title: String(title ?? 'Unknown'), livery: String(livery ?? ''), atcId: String(atcId ?? '') }
+  }
+
+  /** What the sim says about the kind of aircraft loaded, for working out its class. Anything unread is null. */
+  async readAircraftKind(): Promise<{ engineType: number | null; category: string | null; emptyWeightLb: number | null }> {
+    const [engineType, category, emptyWeightLb] = await Promise.all([
+      this.read('ENGINE TYPE', 'Enum', false),
+      this.read('CATEGORY', null, true),
+      this.read('EMPTY WEIGHT', 'Pounds', false)
+    ])
+    return {
+      engineType: typeof engineType === 'number' ? engineType : null,
+      category: typeof category === 'string' ? category : null,
+      emptyWeightLb: typeof emptyWeightLb === 'number' ? emptyWeightLb : null
+    }
   }
 
   setNumber(variable: StateVar, value: number): void {

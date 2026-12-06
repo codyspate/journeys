@@ -4,8 +4,8 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
-Status: in progress. **C0 is built** (mode switch, setup, `company.db`, ledger, Books). Everything from C0.5 on is still
-a draft. Section 11 lists where the build differs from this draft and why.
+Status: in progress. **C0 and C0.5 are built** (mode switch, setup, `company.db`, ledger, Books, recorder additions and
+flight checks). Everything from C1 on is still a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -459,7 +459,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 | | Goal | Done when |
 |---|---|---|
 | **C0** | Ledger and mode switch | **Built.** Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet, an income statement and the ledger. |
-| **C0.5** | Recorder additions | Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
+| **C0.5** | Recorder additions | **Built, with sim checks still to do (section 10).** Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
 | **C1** | Jobs, flown by the player | Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
 | **C2** | Payload lab | Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
 | **C3** | Fleet and maintenance | Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
@@ -520,7 +520,7 @@ These are in every stored sample, so new checks can also be run on old flights:
 | Light procedures (beacon, strobe, nav, taxi, landing) | `LIGHT BEACON`, `LIGHT STROBE`, `LIGHT NAV`, `LIGHT TAXI`, `LIGHT LANDING` | Already read for restore in `catalog.ts`. Add them to telemetry. |
 | Engines started before tracking | Engine state before the aircraft moves | The recorder ignores everything before it moves. Company mode needs an "armed" state from load to engine start. |
 | Negative G | Minimum `G FORCE` | Only the maximum is kept |
-| Flap and gear speed limits | `FLAP SPEED EXCEEDED`, `GEAR SPEED EXCEEDED` (check the names against the SDK) | Can't be worked out reliably without each aircraft's limit speeds |
+| Flap and gear speed limits | `FLAP SPEED EXCEEDED`, `GEAR SPEED EXCEEDED` (both confirmed in the MSFS 2024 SDK) | Can't be worked out reliably without each aircraft's limit speeds |
 | 30-minute fuel reserve at landing | `ENG FUEL FLOW GPH:n`, or cruise burn from the aircraft type | Total fuel alone doesn't say how many minutes it lasts |
 | Fuel per tank | `FUEL TANK … QUANTITY` | Read for restore, not logged. SPEC.md §6 lists it. |
 | Payload | `PAYLOAD STATION WEIGHT:n`, `TOTAL WEIGHT` | Needed to check a job was carried (6.2) |
@@ -531,6 +531,59 @@ These are in every stored sample, so new checks can also be run on old flights:
 | IMC landing | `AMBIENT VISIBILITY`, `AMBIENT IN CLOUD` | |
 | Engine wear (optional) | `GENERAL ENG DAMAGE PERCENT:n`, EGT or CHT, oil temperature | For wear beyond hours and landings |
 
+### As built in C0.5
+
+Every name below was checked against the MSFS 2024 SDK documentation (docs.flightsimulator.com, `msfs2024/retail`).
+
+| Need | What is recorded | Where |
+|---|---|---|
+| Lights | `lightBeacon`, `lightStrobe`, `lightNav`, `lightTaxi`, `lightLanding` | Sample |
+| Slew | `slew` from `IS SLEW ACTIVE`; real seconds in `extras.slewSeconds` | Sample, flight |
+| Crash | `crashed` from the `Crashed` and `CrashReset` system events, and `crashFlag` from `CRASH FLAG`; first time in `extras.crashedAt` | Sample, flight |
+| Flap and gear speed limits | `flapSpeedExceeded`, `gearSpeedExceeded` | Sample |
+| Fuel reserve | `fuelFlowGph`, the sum of `ENG FUEL FLOW GPH:1` to `:4` | Sample |
+| Payload | `totalWeightLb` (`TOTAL WEIGHT`) and `fuelWeightLb` (`FUEL TOTAL QUANTITY WEIGHT`) each second, `extras.emptyWeightLb` (`EMPTY WEIGHT`) once. Load carried is total less fuel less empty. | Sample, flight |
+| Night and weather | `timeOfDay` (`TIME OF DAY`: 0 dawn, 1 day, 2 dusk, 3 night), `visibilityM`, `inCloud` | Sample |
+| Negative G and brief spikes | `gMin`, `gMax`, `iasMaxKts`: the extremes since the previous sample, read every second sim frame. Per flight: `extras.minG`, `extras.peakG`, `extras.maxIasKts`. | Sample, flight |
+| Engines started before tracking | `extras.preflight`: when the recorder armed, whether engines were already running, when one was seen to start, and whether the beacon was on then | Flight |
+| Aircraft class | `extras.aircraftClass` from `ENGINE TYPE` (0 piston, 1 jet, 2 none, 3 helicopter turbine, 5 turboprop, 6 electric) and `CATEGORY` | Flight |
+
+How it stays out of Journeys mode's way:
+
+- The new sample fields are a second list, `OPTIONAL_TELEMETRY_FIELDS`, not additions to `TELEMETRY_FIELDS`. Every one
+  is optional in the type, and missing means unknown.
+- They are read by separate SimConnect requests. The main telemetry read is untouched, so a value the sim or an
+  aircraft refuses can't stop a flight being logged: it is just left out of the samples.
+- Everything new on a flight sits in `LogbookFlight.extras`. The fields that were there before are worked out exactly
+  as before, including `maxG` (still the once-a-second figure). A crash or slew is noted, and does not end or relabel
+  the flight.
+- The armed state is not a new recorder output. `FlightRecorder.armedState` reports it while no flight is under way.
+
+Not recorded yet, and why:
+
+- **Fuel per tank.** Eleven more values in every sample for a number no check needs yet. MSFS 2024 aircraft on the
+  newer fuel system also report it through different variables. Left for when something needs it.
+- **Payload per station.** Belongs to C2's payload lab. The totals above are enough to check a load was carried.
+- **Engine wear** (`GENERAL ENG DAMAGE PERCENT`, temperatures). Optional in this spec, and wear from hours and
+  landings comes first, in C3.
+
+Still to check in the sim: that `Crashed` fires in MSFS 2024 with crash damage on and off, that `TIME OF DAY` is
+readable over SimConnect (the SDK lists it as an environment variable), and that peaks at every second sim frame cost
+nothing noticeable.
+
+### Flight checks as built
+
+`scoreFlight(samples, aircraftClass, rules, preflight?)` returns `{ score, findings, unknown }`.
+
+- **Fairness** findings (`slew`, `crash`, `refuel-in-flight`, `unlimited-fuel`, `payload-changed`) are always checked
+  and never change the score. What they mean for a job is decided in C1.
+- **Procedure** findings take their weight off a score that starts at 100: speed below 10,000 ft, taxi speed, bank,
+  pitch, takeoff flaps (jets), a steep approach, beacon, strobes and landing lights, flap and gear speed, stall and
+  overspeed warnings, fuel reserve at landing, and the engine start. Time at a faster sim rate is noted at no cost.
+- `unknown` lists every check that couldn't be made because the flight has no record of what it needs. An unknown
+  value never produces a finding.
+- Every limit, duration and weight is in `tuning.ts` under `procedures`.
+
 ### Sampling rate
 
 1 Hz is fine for procedures and paths, but a G spike or a brief overspeed between samples is missed. Keep the 1 Hz
@@ -538,8 +591,8 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 
 ### How to add them without disturbing Journeys mode
 
-- New fields go in `TELEMETRY_FIELDS` for both modes. They are recorded but not shown in Journeys mode. Old samples
-  without them are treated as unknown, never as a failure.
+- New fields are recorded for both modes, in `OPTIONAL_TELEMETRY_FIELDS` (see "As built" above). They are not shown in
+  Journeys mode. Old samples without them are treated as unknown, never as a failure.
 - Checks are pure functions in `src/core/company/procedures.ts` over a flight's samples:
   `scoreFlight(samples, aircraftClass, rules) -> { score, findings[] }`. Each finding has a time, a plain-words message
   and a weight.
@@ -559,9 +612,19 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C0 | The `Account` comment used codes that didn't match the chart of accounts. | The table is right: 5000 is Fuel, and there is no single "Job revenue" account. |
 | C0 | No cash-flow view yet. | Section 2 lists one, and C0 only asks for the balance sheet. It fits better once money moves, in C1. |
 
-Still open after C0:
+| C0.5 | New sample fields are a separate, optional list read by separate SimConnect requests, not additions to `TELEMETRY_FIELDS`. | The main read ignores a whole record if the sim refuses one variable, so one bad name there would stop all logging. An existing test also builds a full sample by hand. |
+| C0.5 | Fuel per tank, payload per station and engine wear are not recorded yet. | See section 10. |
+| C0.5 | `scoreFlight` also takes the flight's `preflight`, and returns `unknown` as well as the score and findings. | The engine start happens before the first sample, and "unknown, never a failure" needs somewhere to be reported. |
+| C0.5 | Aircraft class has `electric` and `unknown` as well as the five in the draft. | The SDK's `ENGINE TYPE` has an electric value, and balloons and airships fit none of the rules. |
+| C0.5 | A crash is noted on the flight but does not change how it ends. | Ending it differently would change Journeys mode's logbook. C1 can treat a crashed flight as not completing a job. |
+
+Still open after C0.5:
 
 - **Bush and ferry revenue.** The chart has passenger, cargo and charter revenue only. Decide before C1 whether bush and
   ferry pay go to one of those or get accounts of their own.
+- **Lights on aircraft that don't have them.** A missing beacon or landing light reads the same as one switched off.
+  Until the aircraft catalog can say which lights a type has, those findings will be wrong for such aircraft.
+- **Logbook size.** Each sample carries about twenty more numbers, so the logbook grows roughly twice as fast per hour
+  flown, in both modes.
 - **What a pause skips.** `resumeClock` moves `settledThrough` forward by the time the mode was off, so due dates that
   fell inside the gap are not charged. C4's `advance()` needs to agree with that, or change it.

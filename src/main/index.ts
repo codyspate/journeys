@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
+import { classifyAircraft } from '../core/aircraftClass'
 import { AirframeTracker } from '../core/airframes'
 import { effectiveSettings } from '../core/company/mode'
 import { checkDescent, DescentWatcher } from '../core/descent'
@@ -463,6 +464,17 @@ void app.whenReady().then(() => {
           .then((aircraft) => {
             output.flight.aircraft = aircraft
             logbook.saveFlight(output.flight)
+          })
+          .catch(() => {})
+        // What kind of aircraft it is, kept with the flight for later checks. Journeys mode never reads it.
+        void sim
+          .readAircraftKind()
+          .then((kind) => {
+            output.flight.extras = {
+              ...output.flight.extras,
+              aircraftClass: classifyAircraft(kind.engineType, kind.category),
+              ...(kind.emptyWeightLb === null ? {} : { emptyWeightLb: kind.emptyWeightLb })
+            }
           })
           .catch(() => {})
       }
