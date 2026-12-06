@@ -22,6 +22,8 @@ export interface Company {
   reputation: number
   /** For all random draws. */
   seed: string
+  /** What the player says their pilot weighs, used for every aircraft and flight. Missing means the standard weight. */
+  pilotLb?: number
 }
 
 export interface CompanyClock {

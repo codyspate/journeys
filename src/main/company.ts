@@ -273,6 +273,15 @@ export class CompanyService {
     })
   }
 
+  /** What the pilot weighs, for loading aircraft and checking loads from now on. Flights already settled stay as they are. */
+  setPilotWeight(pilotLb: number): CompanyOverview {
+    const company = this.requireCompany()
+    const [lightest, heaviest] = TUNING.settlement.pilotLbRange
+    if (!Number.isFinite(pilotLb) || pilotLb < lightest || pilotLb > heaviest) throw new Error(`Enter a pilot weight between ${lightest} and ${heaviest} lb.`)
+    this.saveCompany({ ...company, pilotLb: Math.round(pilotLb) })
+    return this.overview()!
+  }
+
   /** Company mode was turned on or off: the company's clock runs only while it's on. */
   setRunning(running: boolean): void {
     const company = this.company()
@@ -453,6 +462,7 @@ export class CompanyService {
       type: this.typeOf(aircraft),
       job: this.jobs(company).find((job) => isOpen(job) && job.aircraftId === aircraft.id) ?? null,
       difficulty: company.difficulty,
+      pilotLb: company.pilotLb,
       previousFuelEndGal: earlier && earlier.startedAt >= aircraft.joinedAt ? earlier.fuelEndGal : null,
       airportAt: (point) => (point ? world.airports.nearest(point.lat, point.lon, TUNING.settlement.atAirportNm) : null),
       airport: (ident) => world.airports.get(ident)

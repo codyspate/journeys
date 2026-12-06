@@ -84,6 +84,11 @@ describe('payloadAtLiftoff', () => {
     expect(payloadAtLiftoff(samplesFor(AAA, BBB, { totalWeightLb: undefined }), EMPTY_LB)).toBeNull()
     expect(payloadAtLiftoff([sample(T0, AAA, true)], EMPTY_LB)).toBeNull()
   })
+  it("uses the company's pilot weight when given", () => {
+    expect(payloadAtLiftoff(samplesFor(AAA, BBB), EMPTY_LB, 220)).toBe(350)
+    expect(check({ job: job({ passengers: 0, cargoLb: 400 }), pilotLb: 220 }).outcome).toBe('not-counted')
+    expect(settle({ job: job({ passengers: 0, cargoLb: 400 }), pilotLb: 120 }).settlement.jobOutcome).toBe('completed')
+  })
   it('never goes below zero', () => {
     expect(payloadAtLiftoff(samplesFor(AAA, BBB, { totalWeightLb: EMPTY_LB + 240 + 100 }), EMPTY_LB)).toBe(0)
   })

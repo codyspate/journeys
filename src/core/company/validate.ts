@@ -24,13 +24,13 @@ export interface JobCheck {
  * What the aircraft carried at liftoff besides its fuel and its pilot, or null when the sim didn't give the weights.
  * Uses the last sample on the ground before the first one in the air.
  */
-export function payloadAtLiftoff(samples: TelemetrySample[], emptyWeightLb: number | undefined): number | null {
+export function payloadAtLiftoff(samples: TelemetrySample[], emptyWeightLb: number | undefined, pilotLb: number = S.pilotLb): number | null {
   if (emptyWeightLb === undefined) return null
   const airborne = samples.findIndex((s) => !s.onGround)
   if (airborne < 0) return null
   const at = samples[Math.max(0, airborne - 1)]
   if (at.totalWeightLb === undefined || at.fuelWeightLb === undefined) return null
-  return Math.max(0, at.totalWeightLb - at.fuelWeightLb - emptyWeightLb - S.pilotLb)
+  return Math.max(0, at.totalWeightLb - at.fuelWeightLb - emptyWeightLb - pilotLb)
 }
 
 const near = (point: { lat: number; lon: number } | null, airport: Airport | undefined) =>
@@ -48,6 +48,8 @@ export function checkJobFlight(input: {
   to: Airport | undefined
   /** Where it parked, in words, for the notes. */
   parkedAt?: string | null
+  /** What the company's pilot weighs. The standard weight when not given. */
+  pilotLb?: number
 }): JobCheck {
   const { job, flight, samples, from, to } = input
   const status = job.status === 'in-progress' ? 'in-progress' : 'accepted'
@@ -70,7 +72,7 @@ export function checkJobFlight(input: {
   const notes: string[] = []
   const needed = jobLoadLb(job)
   if (needed > 0) {
-    const carried = payloadAtLiftoff(samples, flight.extras?.emptyWeightLb)
+    const carried = payloadAtLiftoff(samples, flight.extras?.emptyWeightLb, input.pilotLb)
     if (carried === null) notes.push("The sim didn't report the aircraft's weight, so the load wasn't checked.")
     else if (carried < needed * (1 - S.payloadTolerance)) {
       return open('not-counted', 'accepted', `The aircraft took off with about ${n(carried)} lb on board besides fuel and the pilot. The job needs ${n(needed)} lb.`, startAgain)

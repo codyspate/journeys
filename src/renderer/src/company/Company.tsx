@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type CompanyOverview, DIFFICULTIES } from '../../../shared/company'
 import { formatMoney, formatRate } from '../../../shared/money'
+import { TUNING } from '../../../core/company/tuning'
 import { errorText } from '../errors'
 import { Books } from './Books'
 import { CompanySetup } from './CompanySetup'
@@ -15,7 +16,47 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'books', label: 'Books' }
 ]
 
-function Overview({ overview, onOpen }: { overview: CompanyOverview; onOpen: (section: Section) => void }) {
+/** The pilot's weight: one number, used for every aircraft and flight. */
+function PilotWeight({ overview, onSaved }: { overview: CompanyOverview; onSaved: (next: CompanyOverview) => void }) {
+  const current = overview.company.pilotLb ?? TUNING.settlement.pilotLb
+  const [value, setValue] = useState(String(current))
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    setError(null)
+    try {
+      onSaved(await window.journeys.setPilotWeight(Number(value)))
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return (
+    <div className="card">
+      <h2>Pilot weight</h2>
+      <p className="muted">
+        What you weigh as the pilot, in every aircraft. Loading an aircraft sets the pilot's seat to this, and a job's load is whatever is on
+        board besides fuel and this weight.
+      </p>
+      <div className="row">
+        <label className="field">
+          <span>Pounds</span>
+          <input type="number" min={TUNING.settlement.pilotLbRange[0]} max={TUNING.settlement.pilotLbRange[1]} value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+      </div>
+      <div className="card-actions">
+        <button disabled={Number(value) === current} onClick={() => void save()}>
+          Save
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; onOpen: (section: Section) => void; onSaved: (next: CompanyOverview) => void }) {
   const { company } = overview
   const difficulty = DIFFICULTIES.find((entry) => entry.id === company.difficulty)?.label ?? company.difficulty
   return (
@@ -58,6 +99,7 @@ function Overview({ overview, onOpen }: { overview: CompanyOverview; onOpen: (se
           </button>
         </div>
       </div>
+      <PilotWeight overview={overview} onSaved={onSaved} />
       <p className="muted">
         Company mode is being built in stages. So far you can rent one aircraft, take jobs and fly them yourself: each flight is charged for
         fuel, landing and rental, and a finished job pays out. Buying aircraft, maintenance and staff come next.
@@ -97,7 +139,7 @@ export function Company() {
               </button>
             ))}
           </nav>
-          {section === 'overview' && <Overview overview={overview} onOpen={setSection} />}
+          {section === 'overview' && <Overview overview={overview} onOpen={setSection} onSaved={setOverview} />}
           {section === 'jobs' && <Jobs onChanged={load} />}
           {section === 'fleet' && <Fleet onChanged={load} />}
           {section === 'books' && <Books />}

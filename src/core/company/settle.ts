@@ -28,6 +28,8 @@ export interface SettleInput {
   /** The open job this aircraft is on, if any. */
   job: Job | null
   difficulty: Difficulty
+  /** What the company's pilot weighs. The standard weight when not given. */
+  pilotLb?: number
   /** What the same airframe had in its tanks when its last company flight ended, or null if there wasn't one. */
   previousFuelEndGal: number | null
   /** The airport at a position, within the distance that counts as being there. */
@@ -127,7 +129,7 @@ export function settleFlight(input: SettleInput): SettleResult {
   let jobOutcome: FlightSettlement['jobOutcome'] = null
   let reputationDelta = 0
   if (job) {
-    const check = checkJobFlight({ job, flight, samples: input.samples, from: input.airport(job.from), to: input.airport(job.to), parkedAt: parked?.ident ?? null })
+    const check = checkJobFlight({ job, flight, samples: input.samples, from: input.airport(job.from), to: input.airport(job.to), parkedAt: parked?.ident ?? null, pilotLb: input.pilotLb })
     jobOutcome = check.outcome
     notes.push(...check.notes)
     if (check.outcome === 'completed') {

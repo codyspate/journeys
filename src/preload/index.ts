@@ -73,6 +73,7 @@ const api: JourneysApi = {
   companyJobs: () => ipcRenderer.invoke('company:jobs'),
   acceptJob: (jobId) => ipcRenderer.invoke('company:acceptJob', jobId),
   abandonJob: (jobId) => ipcRenderer.invoke('company:abandonJob', jobId),
+  setPilotWeight: (pilotLb) => ipcRenderer.invoke('company:setPilotWeight', pilotLb),
   loadJob: () => ipcRenderer.invoke('company:loadJob'),
   checkJobLoad: () => ipcRenderer.invoke('company:checkLoad'),
   tryLoad: (passengers, cargoLb, write) => ipcRenderer.invoke('company:tryLoad', passengers, cargoLb, write),

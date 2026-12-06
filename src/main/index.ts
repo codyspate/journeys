@@ -374,10 +374,12 @@ void app.whenReady().then(() => {
     const key = sim.status.connected ? tracker.currentKey : null
     const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: key, aircraftKey: key, aircraftName: 'an aircraft', onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
     if (reason) throw new Error(reason)
-    return write ? loadPayload(payloadPort(sim), load) : checkPayload(payloadPort(sim), load)
+    const pilotLb = company().company()?.pilotLb
+    return write ? loadPayload(payloadPort(sim), load, undefined, pilotLb) : checkPayload(payloadPort(sim), load, pilotLb)
   })
-  ipcMain.handle('company:loadJob', () => withJobAircraft((job) => loadPayload(payloadPort(sim), job)))
-  ipcMain.handle('company:checkLoad', () => withJobAircraft((job) => checkPayload(payloadPort(sim), job)))
+  ipcMain.handle('company:loadJob', () => withJobAircraft((job) => loadPayload(payloadPort(sim), job, undefined, company().company()?.pilotLb)))
+  ipcMain.handle('company:checkLoad', () => withJobAircraft((job) => checkPayload(payloadPort(sim), job, company().company()?.pilotLb)))
+  ipcMain.handle('company:setPilotWeight', (_event, pilotLb: number) => company().setPilotWeight(Number(pilotLb)))
 
   ipcMain.handle('settings:get', () => settings())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {

@@ -74,12 +74,22 @@ describe('planPayload', () => {
     }
   })
 
-  it('keeps a heavier pilot as they are, and brings a lighter one up to the standard weight with a note', () => {
+  it("sets the pilot to the company's pilot weight, with a note when that changes it", () => {
     const heavy = stations(['Pilot', 200], ['Copilot', 0])
-    expect(planPayload(heavy, { passengers: 1, cargoLb: 0 })).toEqual({ targets: [{ index: 1, name: 'Pilot', weightLb: 200 }, { index: 2, name: 'Copilot', weightLb: 190 }], notes: [] })
+    expect(planPayload(heavy, { passengers: 1, cargoLb: 0 }, 200)).toEqual({ targets: [{ index: 1, name: 'Pilot', weightLb: 200 }, { index: 2, name: 'Copilot', weightLb: 190 }], notes: [] })
     const light = planPayload(stations(['Pilot', 0], ['Copilot', 0]), { passengers: 1, cargoLb: 0 })
     expect(weightsOf(light)).toEqual([170, 190])
-    expect(light.notes).toEqual(['The pilot was set to 170 lb, the weight the load check allows for them.'])
+    expect(light.notes).toEqual(['The pilot was set to 170 lb, the pilot weight your company uses.'])
+    expect(weightsOf(planPayload(heavy, { passengers: 0, cargoLb: 0 }, 140))).toEqual([140, 0])
+  })
+
+  it('checks the load against the same pilot weight', async () => {
+    const sim = fakeSim(stations(['Pilot', 170], ['Baggage', 0]))
+    const report = await loadPayload(sim.port, { passengers: 0, cargoLb: 300 }, noWait, 220)
+    expect(sim.writes).toEqual([[1, 220], [2, 300]])
+    expect(report).toMatchObject({ carriedLb: 300, enough: true })
+    expect((await checkPayload(sim.port, { passengers: 0, cargoLb: 300 }, 220)).carriedLb).toBe(300)
+    expect(carriedLb({ totalLb: 2500, fuelLb: 240, emptyLb: 1700 }, 220)).toBe(340)
   })
 
   it('spreads passengers evenly over the cabin when there are more of them than seats, and leaves the crew alone', () => {
@@ -97,7 +107,7 @@ describe('planPayload', () => {
 
   it('treats the first station as the pilot when no name says so, and spreads the load over the rest', () => {
     const unnamed = stations(['Station 1', 180], ['Station 2', 0], ['Station 3', 0])
-    expect(weightsOf(planPayload(unnamed, { passengers: 1, cargoLb: 100 }))).toEqual([180, 145, 145])
+    expect(weightsOf(planPayload(unnamed, { passengers: 1, cargoLb: 100 }))).toEqual([170, 145, 145])
   })
 
   it('says when there is nowhere to put the load', () => {

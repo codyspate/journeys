@@ -141,6 +141,8 @@ export const TUNING = {
     payloadTolerance: 0.1,
     /** The pilot is part of what the aircraft weighs, and not part of the job's load. */
     pilotLb: 170,
+    /** The lightest and heaviest pilot the player can set. */
+    pilotLbRange: [80, 400],
     /** A gentle landing with no bounce earns this share of the pay on top. */
     smoothLanding: { maxFpm: 180, bonus: 0.02 },
     /** Arriving late takes this share of the pay for each hour, up to a limit. None on relaxed. */

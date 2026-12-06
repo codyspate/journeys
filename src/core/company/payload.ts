@@ -51,21 +51,20 @@ export interface PayloadPlan {
 }
 
 /**
- * Where a job's load goes. The pilot stays as they are (brought up to the standard weight if lighter, since the load
- * check allows that much for them). Passengers go one to a seat, starting beside the pilot. When there are more
+ * Where a job's load goes. The pilot is set to the company's pilot weight, the same weight the load check takes off. Passengers go one to a seat, starting beside the pilot. When there are more
  * passengers than seat stations, as in an airliner whose cabin is a few stations, they are spread evenly over the
  * cabin and the seat beside the pilot is left to the crew member in it. Cargo is spread over the cargo
  * stations. Whatever has no fitting station goes evenly over every station but the pilot's, so the total is right.
  */
-export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passengers' | 'cargoLb'>): PayloadPlan {
+export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passengers' | 'cargoLb'>, pilotLb: number = TUNING.settlement.pilotLb): PayloadPlan {
   const notes: string[] = []
   const kinds = stations.map((station) => stationKind(station.name))
   // With no station named for the pilot, the first one is theirs: that is where aircraft put the pilot.
   const pilot = kinds.includes('pilot') ? kinds.indexOf('pilot') : stations.length > 1 ? 0 : -1
   const weights = stations.map(() => 0)
   if (pilot >= 0) {
-    weights[pilot] = Math.max(stations[pilot].weightLb, TUNING.settlement.pilotLb)
-    if (stations[pilot].weightLb < TUNING.settlement.pilotLb) notes.push(`The pilot was set to ${TUNING.settlement.pilotLb} lb, the weight the load check allows for them.`)
+    weights[pilot] = pilotLb
+    if (Math.abs(stations[pilot].weightLb - pilotLb) > P.matchLb) notes.push(`The pilot was set to ${n(pilotLb)} lb, the pilot weight your company uses.`)
   }
   const others = stations.map((_, i) => i).filter((i) => i !== pilot)
   const spread = (lb: number, over: number[]) => over.forEach((i) => (weights[i] += lb / over.length))
@@ -96,9 +95,9 @@ export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passenge
 }
 
 /** What is on board besides fuel and the pilot, the same sum the flight check does at liftoff. */
-export function carriedLb(weights: { totalLb: number | null; fuelLb: number | null; emptyLb: number | null }): number | null {
+export function carriedLb(weights: { totalLb: number | null; fuelLb: number | null; emptyLb: number | null }, pilotLb: number = TUNING.settlement.pilotLb): number | null {
   if (weights.totalLb === null || weights.fuelLb === null || weights.emptyLb === null) return null
-  return Math.max(0, weights.totalLb - weights.fuelLb - weights.emptyLb - TUNING.settlement.pilotLb)
+  return Math.max(0, weights.totalLb - weights.fuelLb - weights.emptyLb - pilotLb)
 }
 
 function conclude(wrote: boolean, rows: PayloadRow[], job: Pick<Job, 'passengers' | 'cargoLb'>, carried: number | null, notes: string[]): PayloadReport {
@@ -121,9 +120,9 @@ function conclude(wrote: boolean, rows: PayloadRow[], job: Pick<Job, 'passengers
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Reads the stations and the total, changing nothing. */
-export async function checkPayload(port: PayloadPort, job: Pick<Job, 'passengers' | 'cargoLb'>): Promise<PayloadReport> {
+export async function checkPayload(port: PayloadPort, job: Pick<Job, 'passengers' | 'cargoLb'>, pilotLb: number = TUNING.settlement.pilotLb): Promise<PayloadReport> {
   const stations = await port.readStations()
-  const carried = carriedLb(await port.readWeights())
+  const carried = carriedLb(await port.readWeights(), pilotLb)
   const rows = stations.map((s): PayloadRow => ({ index: s.index, name: s.name, beforeLb: s.weightLb, targetLb: null, actualLb: s.weightLb, status: 'read' }))
   return conclude(false, rows, job, carried, [])
 }
@@ -132,14 +131,19 @@ export async function checkPayload(port: PayloadPort, job: Pick<Job, 'passengers
  * Sets the aircraft's payload stations to match a job, then reads everything back and reports it, station by
  * station. An aircraft that ignores the writes, or puts its own values back, shows as such and is judged on its total.
  */
-export async function loadPayload(port: PayloadPort, job: Pick<Job, 'passengers' | 'cargoLb'>, pause: (ms: number) => Promise<unknown> = wait): Promise<PayloadReport> {
+export async function loadPayload(
+  port: PayloadPort,
+  job: Pick<Job, 'passengers' | 'cargoLb'>,
+  pause: (ms: number) => Promise<unknown> = wait,
+  pilotLb: number = TUNING.settlement.pilotLb
+): Promise<PayloadReport> {
   const before = await port.readStations()
-  const plan = planPayload(before, job)
+  const plan = planPayload(before, job, pilotLb)
   port.drainErrors()
   for (const target of plan.targets) port.setStation(target.index, target.weightLb)
   await pause(P.settleMs)
   const after = await port.readStations()
-  const carried = carriedLb(await port.readWeights())
+  const carried = carriedLb(await port.readWeights(), pilotLb)
   const rows = plan.targets.map((target, i): PayloadRow => {
     const actual = after.find((station) => station.index === target.index)?.weightLb ?? null
     const matched = actual !== null && Math.abs(actual - target.weightLb) <= P.matchLb

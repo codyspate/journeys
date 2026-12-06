@@ -382,6 +382,28 @@ describe('settling a flight', () => {
   })
 })
 
+describe('the pilot weight', () => {
+  it('is the standard weight until set, and is kept once set', () => {
+    service.setup(SETUP)
+    expect(service.overview()!.company.pilotLb).toBeUndefined()
+    expect(service.setPilotWeight(204.6).company.pilotLb).toBe(205)
+    service.close()
+    service = open()
+    expect(service.company()!.pilotLb).toBe(205)
+    expect(() => service.setPilotWeight(20)).toThrow('Enter a pilot weight between 80 and 400 lb.')
+    expect(() => service.setPilotWeight(Number.NaN)).toThrow('Enter a pilot weight')
+  })
+
+  it('is what the load check takes off for the pilot', () => {
+    const job = withJob()
+    // The made-up flights carry 3,000 lb besides a 170 lb pilot. A pilot said to weigh 400 lb leaves 2,770 lb of load.
+    service.setPilotWeight(400)
+    now += 2 * HOUR
+    const settlement = service.recordFlight(fly('f1', job.from, job.to))!
+    expect(settlement.jobOutcome).toBe('completed')
+  })
+})
+
 describe('older company files', () => {
   it('opens a company saved before jobs existed and adds what is missing', () => {
     service.setup(SETUP)

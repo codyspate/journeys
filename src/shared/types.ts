@@ -194,6 +194,8 @@ export interface JourneysApi {
   acceptJob(jobId: string): Promise<JobBoard>
   /** Gives up the job in hand. */
   abandonJob(jobId: string): Promise<JobBoard>
+  /** What the pilot weighs, used when loading any aircraft and checking any flight's load. */
+  setPilotWeight(pilotLb: number): Promise<CompanyOverview>
   /** Sets the loaded aircraft's payload stations to match the job in hand, and reports what the sim reads back. */
   loadJob(): Promise<PayloadReport>
   /** Reads what is on board and says whether it is enough for the job in hand. Changes nothing. */
