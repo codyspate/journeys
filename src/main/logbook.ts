@@ -85,6 +85,12 @@ export class Logbook {
     return points
   }
 
+  /** Every recorded moment of a flight, in order, with everything the sim gave. */
+  samples(flightId: string): TelemetrySample[] {
+    const rows = this.db.prepare('SELECT data FROM samples WHERE flight_id = ? ORDER BY t').all(flightId)
+    return rows.map((row) => JSON.parse(String(row.data)) as TelemetrySample)
+  }
+
   /** Every flight flown in one aircraft and livery, newest first. */
   flightsFor(title: string, livery: string, limit = 500): LogbookFlight[] {
     return this.listFlights(5000)
