@@ -1,5 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
+import type { Books, CompanyOverview, CompanySetupInput, StartingMoney } from './company'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -176,6 +177,14 @@ export interface JourneysApi {
   renameAirframeSave(id: string, name: string): Promise<AirframeSave>
   /** Returns the aircraft as it now stands, or null once it has no saves left. */
   deleteAirframeSave(id: string): Promise<AirframeRecord | null>
+  /** What each difficulty starts a company with. */
+  companyStartingMoney(): Promise<StartingMoney[]>
+  /** The player's company. null in Journeys mode, or before the company is set up. */
+  companyOverview(): Promise<CompanyOverview | null>
+  setUpCompany(input: CompanySetupInput): Promise<CompanyOverview>
+  /** The company's balance sheet, income statements and latest ledger entries. */
+  companyBooks(): Promise<Books>
+  /** The settings in force. In Company mode, No teleport and Save aircraft location always read as on. */
   getSettings(): Promise<Settings>
   updateSettings(changes: Partial<Settings>): Promise<Settings>
   getOffer(): Promise<RestoreOffer | null>

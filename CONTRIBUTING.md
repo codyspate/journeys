@@ -11,6 +11,10 @@ Thanks for wanting to help. Bug reports, ideas and code are all welcome.
    pilot and their tools of choice. No routing, charts, or sending flight plans to the sim; SimBrief, Navigraph and the
    aircraft's own avionics already do that well.
 
+The one exception is Company mode, an optional mode that is off by default. Its rules and economy live in
+`src/core/company` and are described in [docs/COMPANY_MODE.md](docs/COMPANY_MODE.md). It must never change how Journeys
+mode behaves.
+
 If you're unsure whether an idea fits, open an issue to talk it through first.
 
 ## Reporting a bug

@@ -3,12 +3,14 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { AirframeTracker } from '../core/airframes'
+import { effectiveSettings } from '../core/company/mode'
 import { checkDescent, DescentWatcher } from '../core/descent'
 import { journeySummary } from '../core/journeySummary'
 import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
+import type { CompanySetupInput } from '../shared/company'
 import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import {
   type AircraftFlight,
@@ -23,6 +25,7 @@ import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
 import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, writeBackup } from './backup'
+import { CompanyService } from './company'
 import { FlightJournalStore } from './journal'
 import { PlaceStore } from './places'
 import { JourneyService } from './journeys'
@@ -201,14 +204,16 @@ void app.whenReady().then(() => {
     }
     return candidates.sort((a, b) => b.at - a.at)[0] ?? null
   }
+  /** The settings in force. The same as the stored ones in Journeys mode; Company mode forces two of them on. */
+  const settings = () => effectiveSettings(airframes.settings)
   const awayReason = (key: string, lat: number, lon: number) =>
-    airframes.settings.noTeleport ? awayFromHome(homeOf(key), lat, lon) : null
+    settings().noTeleport ? awayFromHome(homeOf(key), lat, lon) : null
 
   let offer: RestoreOffer | null = null
   const tracker = new AirframeTracker(
     sim,
     airframes,
-    () => airframes.settings,
+    settings,
     (next) => {
       offer = next
       if (window.isDestroyed()) return
@@ -219,7 +224,7 @@ void app.whenReady().then(() => {
     awayReason
   )
   const gate = new FlightGate(
-    () => airframes.settings.noTeleport,
+    () => settings().noTeleport,
     (sample) => {
       const key = tracker.currentKey
       return key ? awayReason(key, sample.lat, sample.lon) : null
@@ -313,12 +318,41 @@ void app.whenReady().then(() => {
     .list()
     .then((snapshots) => airframes.importLabSaves(snapshots))
     .catch((error) => console.error('Could not import Restore lab saves:', error))
-  ipcMain.handle('settings:get', () => airframes.settings)
+  // Company mode keeps everything in its own file, which isn't opened or created until the mode is first turned on.
+  let companyService: CompanyService | null = null
+  const company = () => (companyService ??= new CompanyService(join(userData, 'company.db'), journeys.airports))
+  const inCompanyMode = () => airframes.settings.mode === 'company'
+  // The company's clock only runs while Company mode is on. This also puts it right after a restored backup.
+  if (inCompanyMode()) {
+    try {
+      company().setRunning(true)
+    } catch (error) {
+      console.error('Could not open the company:', error)
+    }
+  }
+  app.on('will-quit', () => companyService?.close())
+  ipcMain.handle('company:startingMoney', () => company().startingMoney())
+  ipcMain.handle('company:overview', () => (inCompanyMode() ? company().overview() : null))
+  ipcMain.handle('company:setup', (_event, input: CompanySetupInput) => company().setup(input))
+  ipcMain.handle('company:books', () => company().books())
+
+  ipcMain.handle('settings:get', () => settings())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
     if (changes.descent) checkDescent({ ...airframes.settings.descent, ...changes.descent })
-    const settings = airframes.updateSettings(changes)
+    if (changes.mode !== undefined && changes.mode !== 'journeys' && changes.mode !== 'company') throw new Error('Choose Journeys mode or Company mode.')
+    const wasCompanyMode = inCompanyMode()
+    airframes.updateSettings(changes)
     if ('shareWithAssistants' in changes) await syncAssistantEndpoint()
-    return settings
+    // Leaving Company mode pauses the company's clock, and coming back starts it again. A company that was never
+    // set up, in a file that was never created, is left that way.
+    if (inCompanyMode() !== wasCompanyMode && (inCompanyMode() || companyService)) {
+      try {
+        company().setRunning(inCompanyMode())
+      } catch (error) {
+        console.error('Could not update the company clock:', error)
+      }
+    }
+    return settings()
   })
 
   // Read-only access for AI assistants through the Journeys MCP server, only while the player allows it.

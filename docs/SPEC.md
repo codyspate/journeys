@@ -18,6 +18,9 @@ Rules that follow from this:
 - Continuing is always one click away. Going somewhere else stays available but isn't promoted.
 - No economy, XP, ranks, licenses, streaks or daily quests.
 
+The one deliberate exception is **Company mode**, an optional mode that is off by default and described in
+[COMPANY_MODE.md](COMPANY_MODE.md). Everything in this spec describes Journeys mode, which Company mode never changes.
+
 ## 2. Concepts
 
 | Concept | Meaning |
@@ -156,4 +159,4 @@ Each source is a separate plug-in. Priority order:
 
 ## 11. Out of scope
 
-Economy of any kind, career progression, mid-air resume, Xbox and PlayStation, servers and accounts. Single-flight tooling that Navigraph and SimBrief already cover: routing, charts, and sending legs to the sim.
+Economy of any kind in Journeys mode (see [COMPANY_MODE.md](COMPANY_MODE.md) for the optional Company mode), career progression, mid-air resume, Xbox and PlayStation, servers and accounts. Single-flight tooling that Navigraph and SimBrief already cover: routing, charts, and sending legs to the sim.

@@ -4,7 +4,8 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
-Status: draft. Nothing here is built yet.
+Status: in progress. **C0 is built** (mode switch, setup, `company.db`, ledger, Books). Everything from C0.5 on is still
+a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -57,12 +58,16 @@ export type AppMode = 'journeys' | 'company'
 
 export interface Settings {
   // ...existing
-  mode: AppMode            // default 'journeys'
+  mode?: AppMode           // default 'journeys'. Missing, as in settings saved before this existed, means 'journeys'.
 }
 ```
 
-- **Turning Company mode on** the first time opens company setup: name, home base, difficulty, starting aircraft
-  (rent, lease or buy). Later times go straight to the company.
+The two forced settings below are not written over the player's own. `effectiveSettings()` in
+`src/core/company/mode.ts` gives the settings in force, and the stored choices apply again in Journeys mode.
+
+- **Turning Company mode on** the first time opens company setup: name, callsign, home base and difficulty. Choosing a
+  starting aircraft (rent, lease or buy) joins setup when the fleet exists, in C1. Later times go straight to the
+  company.
 - **While in Company mode:**
   - No teleport is forced on and its setting is hidden. A job only counts if the aircraft flies it from where it is.
   - Save aircraft location is forced on. Company aircraft are where the company left them, including after AI pilots
@@ -73,7 +78,7 @@ export interface Settings {
     that.
 - **Turning it off** pauses the company clock (see 6.4), so nothing is charged while the player is in Journeys mode.
   Flights flown in Journeys mode never count for the company, even in company aircraft.
-- The header always shows which mode is on.
+- The header shows a "Company mode" badge while the mode is on. In Journeys mode the header is exactly as before.
 
 ## 4. Storage
 
@@ -82,6 +87,14 @@ A separate SQLite file, `%APPDATA%\journeys\company.db`, using `node:sqlite` lik
 - Journeys data stays exactly as it is. Deleting `company.db` resets the company and nothing else.
 - **Back up now** includes `company.db`. The backup manifest gains `companies: number`, and older backups without it
   still restore.
+  - A backup that holds a company is written as backup version 2, so a version of Journeys from before Company mode
+    refuses it rather than restoring the logbook and silently dropping the company. A backup with no `company.db` is
+    still version 1 and is otherwise written exactly as before.
+  - Restoring a backup that has no `company.db` leaves the current company where it is. Restoring one that has it sets
+    the current company aside with the rest of the data, never deleting it.
+- The file is not opened or created until Company mode is first turned on.
+- The ledger tables are append-only in the database itself: triggers refuse any update or delete, and a unique index
+  refuses a second entry with the same idempotency key for a company.
 - Schema changes follow the existing rule: cope with older data, never lose it.
 
 ## 5. Data model
@@ -117,7 +130,7 @@ export interface CompanyClock {
 export type AccountKind = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'
 
 export interface Account {
-  code: string                // '1000' Cash, '1500' Aircraft, '2000' Loans, '4000' Job revenue, '5100' Fuel ...
+  code: string                // '1000' Cash, '1500' Aircraft at cost, '2000' Loans payable, '5000' Fuel ... (table below)
   name: string
   kind: AccountKind
 }
@@ -135,7 +148,7 @@ export interface JournalEntry {
 
 export interface EntryLine {
   account: string             // account code
-  amountCents: number         // + debit, - credit
+  amountCents: number         // + debit, - credit, never zero
   aircraftId?: string         // for per-aircraft profit
 }
 
@@ -281,6 +294,14 @@ export interface Loan {
 | 5600 | Depreciation | expense |
 | 5700 | Base costs | expense |
 | 5800 | Penalties | expense |
+
+Revenue and expense accounts are never closed out with entries of their own. The balance sheet shows everything earned
+and spent so far inside Retained earnings, added to whatever has been posted to 3900 directly.
+
+Posting rules, enforced in `ledger.ts`: at least two lines, whole non-zero cents, known accounts, lines summing to zero,
+and a key, memo and time. Posting a key that is already in the books changes nothing and returns the first entry, even
+if the new draft differs. An entry is reversed at most once, and a reversal can't itself be reversed: to put amounts
+back, post a new entry under a new key.
 
 Cash is never stored as a separate number. It is the balance of account 1000. Every screen that shows money reads
 balances from the ledger. Posting a ledger entry, and the change to the record it relates to, happen in the same SQLite
@@ -429,6 +450,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 - `src/main/simconnect.ts`: add a payload data definition and a write method next to the existing restore writes.
 - `src/main/backup.ts`: include `company.db`.
 - `src/renderer/src/App.tsx`: show the Company tab and the mode badge when the mode is on.
+- `src/renderer/src/Settings.tsx`: the Company mode switch, which is the only new thing shown in Journeys mode.
 - `mcp/`: later, add read-only tools (`company_overview`, `job_board`) behind the existing "share with assistants"
   setting.
 
@@ -436,7 +458,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 
 | | Goal | Done when |
 |---|---|---|
-| **C0** | Ledger and mode switch | Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet. |
+| **C0** | Ledger and mode switch | **Built.** Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet, an income statement and the ledger. |
 | **C0.5** | Recorder additions | Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
 | **C1** | Jobs, flown by the player | Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
 | **C2** | Payload lab | Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
@@ -524,3 +546,22 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 - Procedure scoring is a company setting. When it's off, only the fairness checks apply (slew, crash, in-flight refuel,
   unlimited fuel, payload).
 - These additions come before C1 in the milestones.
+
+## 11. Where the build differs from the first draft
+
+| Milestone | Change | Why |
+|---|---|---|
+| C0 | `Settings.mode` is optional, and missing means Journeys mode. | An existing test builds a `Settings` object by hand. A required field would have meant editing it, and existing tests must pass unchanged. |
+| C0 | The mode badge shows only in Company mode. | Sections 3 and 7 disagreed. This way the Journeys-mode header is unchanged. |
+| C0 | Setup has no starting aircraft yet. | There is no fleet or aircraft catalog until C1. |
+| C0 | Setup also asks for a callsign, suggested from the name. | `Company.callsign` is in the data model, and setup didn't list it. |
+| C0 | The starting loan on Hard is saved as a `Loan` record and posted to Loans payable. Its repayments start with C3. | The opening books need the liability from day one. |
+| C0 | The `Account` comment used codes that didn't match the chart of accounts. | The table is right: 5000 is Fuel, and there is no single "Job revenue" account. |
+| C0 | No cash-flow view yet. | Section 2 lists one, and C0 only asks for the balance sheet. It fits better once money moves, in C1. |
+
+Still open after C0:
+
+- **Bush and ferry revenue.** The chart has passenger, cargo and charter revenue only. Decide before C1 whether bush and
+  ferry pay go to one of those or get accounts of their own.
+- **What a pause skips.** `resumeClock` moves `settledThrough` forward by the time the mode was off, so due dates that
+  fell inside the gap are not charged. C4's `advance()` needs to agree with that, or change it.
