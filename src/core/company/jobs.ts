@@ -41,10 +41,10 @@ export function jobPay(job: { kind: JobKind; distanceNm: number; passengers: num
 function loadFor(kind: JobKind, type: AircraftType, r: Rng): { passengers: number; cargoLb: number } {
   const seatsByWeight = Math.min(type.seats, Math.floor(type.maxPayloadLb / T.passengerLb))
   const passengers = () => Math.max(1, Math.round(seatsByWeight * r.between(T.passengerShare[0], T.passengerShare[1])))
-  const cargo = () => Math.max(50, Math.round((type.maxPayloadLb * r.between(T.cargoShare[0], T.cargoShare[1])) / 10) * 10)
+  const cargo = () => Math.max(T.minCargoLb, Math.round((type.maxPayloadLb * r.between(T.cargoShare[0], T.cargoShare[1])) / 10) * 10)
   if (kind === 'ferry') return { passengers: 0, cargoLb: 0 }
   if (kind === 'cargo') return { passengers: 0, cargoLb: cargo() }
-  if (kind === 'bush' && r.chance(0.5)) return { passengers: 0, cargoLb: cargo() }
+  if (kind === 'bush' && r.chance(T.bushCargoChance)) return { passengers: 0, cargoLb: cargo() }
   return { passengers: passengers(), cargoLb: 0 }
 }
 

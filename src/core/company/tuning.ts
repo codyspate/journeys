@@ -77,6 +77,9 @@ export const TUNING = {
     /** Loads are drawn between these shares of what the aircraft type holds. */
     passengerShare: [0.35, 1],
     cargoShare: [0.2, 1],
+    /** The lightest cargo job, and how often bush work is cargo rather than passengers. */
+    minCargoLb: 50,
+    bushCargoChance: 0.5,
     /** Shortest and longest trip for each kind. */
     distanceNm: { passengers: [60, 1800], cargo: [50, 1800], charter: [80, 900], bush: [15, 160], ferry: [100, 900] },
     /** The share of an aircraft's range a job may ask of it, leaving a reserve. */
