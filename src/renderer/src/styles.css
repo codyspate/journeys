@@ -1596,46 +1596,22 @@ tr.skipped td {
   margin: 0;
 }
 
-/* Company mode */
-.mode-badge {
-  margin-left: -12px;
-  padding: 2px 8px;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.company > * {
+/* Passengers and cargo */
+.carry > * {
   max-width: 760px;
 }
 
-.company h3 {
+.carry h3 {
   margin: 28px 0 4px;
 }
 
-.company-setup .difficulty label {
-  text-transform: none;
+.comfort {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
-.company-setup .difficulty {
-  display: block;
-  margin: 4px 0 16px;
-  padding: 0;
-  border: 0;
-}
-
-.company-setup .difficulty legend {
-  margin-bottom: 8px;
-  padding: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.company-setup .difficulty .setting {
-  margin-bottom: 12px;
+.comfort.low {
+  color: var(--bad);
 }
 
 .books-table {
@@ -1703,13 +1679,13 @@ tr.skipped td {
   font-size: 13px;
 }
 
-.home-job {
+.home-carry {
   max-width: 760px;
   margin: 0 auto;
   padding: 16px 24px 0;
 }
 
-.home-job .ledger li {
+.home-carry .ledger li {
   padding: 0;
   border-bottom: 0;
 }

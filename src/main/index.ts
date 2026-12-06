@@ -1,17 +1,16 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { classifyAircraft } from '../core/aircraftClass'
 import { AirframeTracker } from '../core/airframes'
-import { effectiveSettings } from '../core/company/mode'
 import { checkDescent, DescentWatcher } from '../core/descent'
 import { journeySummary } from '../core/journeySummary'
 import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
-import type { CompanySetupInput, HowAcquired, Job } from '../shared/company'
 import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import {
   type AircraftFlight,
@@ -26,8 +25,8 @@ import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
 import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, writeBackup } from './backup'
-import { checkPayload, loadPayload, whyNotLoad } from '../core/company/payload'
-import { CompanyService } from './company'
+import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
+import { CarryService } from './carry'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
 import { PlaceStore } from './places'
@@ -97,8 +96,9 @@ void app.whenReady().then(() => {
     const flight = logbook.flightsByIds([flightId])[0]
     if (!flight) return
     if (flight.status === 'in-progress') throw new Error("This flight is still being recorded. Delete it once it's finished.")
-    // Company mode only: the company's books are built on finished flights, so they stay.
-    if (inCompanyMode() && flight.status === 'complete') throw new Error("Finished flights can't be deleted in Company mode, because the company's books are built on them.")
+    // A flight that carried passengers or cargo stays: their fare and the pilot's name are built on it.
+    const keep = carryIfAny()?.whyKeepFlight(flightId)
+    if (keep) throw new Error(keep)
     // The aircraft's latest flight moved it: without that flight, it's back where it set off from.
     const aircraft = flight.aircraft
     if (aircraft && logbook.flightsFor(aircraft.title, aircraft.livery, 1)[0]?.id === flightId) {
@@ -108,6 +108,7 @@ void app.whenReady().then(() => {
     }
     logbook.deleteFlight(flightId)
     journal.forgetFlight(flightId)
+    carryIfAny()?.forgetFlight(flightId)
     for (const journey of journeys.forgetFlight(flightId)) if (!window.isDestroyed()) window.webContents.send('journey:updated', journey)
   })
   ipcMain.handle('logbook:track', (_event, flightId: string) => logbook.track(flightId))
@@ -209,16 +210,14 @@ void app.whenReady().then(() => {
     }
     return candidates.sort((a, b) => b.at - a.at)[0] ?? null
   }
-  /** The settings in force. The same as the stored ones in Journeys mode; Company mode forces two of them on. */
-  const settings = () => effectiveSettings(airframes.settings)
   const awayReason = (key: string, lat: number, lon: number) =>
-    settings().noTeleport ? awayFromHome(homeOf(key), lat, lon) : null
+    airframes.settings.noTeleport ? awayFromHome(homeOf(key), lat, lon) : null
 
   let offer: RestoreOffer | null = null
   const tracker = new AirframeTracker(
     sim,
     airframes,
-    settings,
+    () => airframes.settings,
     (next) => {
       offer = next
       if (window.isDestroyed()) return
@@ -229,7 +228,7 @@ void app.whenReady().then(() => {
     awayReason
   )
   const gate = new FlightGate(
-    () => settings().noTeleport,
+    () => airframes.settings.noTeleport,
     (sample) => {
       const key = tracker.currentKey
       return key ? awayReason(key, sample.lat, sample.lon) : null
@@ -323,106 +322,83 @@ void app.whenReady().then(() => {
     .list()
     .then((snapshots) => airframes.importLabSaves(snapshots))
     .catch((error) => console.error('Could not import Restore lab saves:', error))
-  // Company mode keeps everything in its own file, which isn't opened or created until the mode is first turned on.
-  let companyService: CompanyService | null = null
-  const company = () =>
-    (companyService ??= new CompanyService(join(userData, 'company.db'), journeys.airports, undefined, undefined, {
+  // Carrying passengers and cargo keeps everything in its own file, which isn't opened or created until the setting is first turned on.
+  let carryService: CarryService | null = null
+  const carrying = () => airframes.settings.carry === true
+  /** Where an aircraft is: where the Hangar has it parked, or failing that where its last flight ended. */
+  const whereIs = (key: string, parked: string | null | undefined): string | null => {
+    if (parked) return parked
+    const last = logbook.flightsFor(...splitAirframeKey(key), 1)[0]
+    return last?.destination ? (journeys.airports.nearest(last.destination.lat, last.destination.lon, AT_AIRPORT_NM)?.ident ?? null) : null
+  }
+  const carry = () =>
+    (carryService ??= new CarryService(join(userData, 'carrying.db'), {
       airports: journeys.airports,
-      airframes: () => airframes.list().map((airframe) => ({ key: airframe.key, name: airframe.nickname ?? splitAirframeKey(airframe.key)[0], location: airframe.location?.ident ?? null })),
+      airframes: () =>
+        airframes.list().map((airframe) => ({ key: airframe.key, name: airframe.nickname ?? splitAirframeKey(airframe.key)[0], location: whereIs(airframe.key, airframe.location?.ident) })),
       flightsFor: (key) => logbook.flightsFor(...splitAirframeKey(key)),
-      samples: (flightId) => logbook.samples(flightId)
+      samples: (flightId) => logbook.samples(flightId),
+      nextStops: () =>
+        journeys
+          .list()
+          .filter((journey) => journey.status === 'active')
+          .flatMap((journey) => {
+            const leg = journey.legs.find((candidate) => candidate.status === 'planned')
+            return leg ? [{ journeyName: journey.name, from: leg.from.ident, to: leg.to }] : []
+          })
     }))
-  const companyChanged = () => !window.isDestroyed() && window.webContents.send('company:changed')
-  const inCompanyMode = () => airframes.settings.mode === 'company'
-  // The company's clock only runs while Company mode is on. This also puts it right after a restored backup.
-  if (inCompanyMode()) {
-    try {
-      company().setRunning(true)
-    } catch (error) {
-      console.error('Could not open the company:', error)
-    }
-  }
-  // Payments, write-downs and the shop come round as company time passes, so the company is brought up to date each minute.
-  const companyTick = setInterval(() => {
-    if (!inCompanyMode()) return
-    try {
-      if (company().tick()) companyChanged()
-    } catch (error) {
-      console.error('Could not bring the company up to date:', error)
-    }
-  }, 60_000)
-  app.on('will-quit', () => {
-    clearInterval(companyTick)
-    companyService?.close()
+  /** For things that must hold even with the setting off, once there is anything recorded. */
+  const carryIfAny = () => (carrying() || existsSync(join(userData, 'carrying.db')) ? carry() : null)
+  const carryChanged = () => !window.isDestroyed() && window.webContents.send('carry:changed')
+  app.on('will-quit', () => carryService?.close())
+  const loadedKey = () => (sim.status.connected ? tracker.currentKey : null)
+  ipcMain.handle('carry:view', (_event, key?: string | null) => (carrying() ? carry().view(key ?? loadedKey()) : null))
+  ipcMain.handle('carry:books', () => carry().books())
+  ipcMain.handle('carry:setType', (_event, key: string, typeId: string) => {
+    carry().setAircraftType(String(key), String(typeId))
+    return carry().view(key)
   })
-  ipcMain.handle('company:startingMoney', () => company().startingMoney())
-  ipcMain.handle('company:overview', () => (inCompanyMode() ? company().overview() : null))
-  ipcMain.handle('company:setup', (_event, input: CompanySetupInput) => company().setup(input))
-  ipcMain.handle('company:books', () => company().books())
-  ipcMain.handle('company:fleet', () => company().fleet())
-  ipcMain.handle('company:acquire', (_event, key: string | null, typeId: string, how: HowAcquired) => company().acquireAircraft(key ?? null, typeId, how))
-  ipcMain.handle('company:staff', () => company().staffView())
-  ipcMain.handle('company:hirePilot', (_event, candidateId: string) => company().hirePilot(candidateId))
-  ipcMain.handle('company:letPilotGo', (_event, pilotId: string) => company().letPilotGo(pilotId))
-  ipcMain.handle('company:assignPilot', (_event, pilotId: string, aircraftId: string | null, takesJobs: boolean) => company().assignPilot(pilotId, aircraftId ?? null, Boolean(takesJobs)))
-  ipcMain.handle('company:bringHome', (_event, aircraftId: string) => company().bringHome(aircraftId))
-  ipcMain.handle('company:maintenance', (_event, aircraftId: string, work: { inspection: boolean; repair: boolean }) =>
-    company().orderMaintenance(aircraftId, { inspection: Boolean(work?.inspection), repair: Boolean(work?.repair) })
-  )
-  ipcMain.handle('company:loans', () => company().loansView())
-  ipcMain.handle('company:takeLoan', (_event, amountCents: number, termMonths: number) => company().takeLoan(Number(amountCents), Number(termMonths)))
-  ipcMain.handle('company:payOffLoan', (_event, loanId: string) => company().payOffLoan(loanId))
-  ipcMain.handle('company:return', (_event, aircraftId: string) => company().returnAircraft(aircraftId))
-  ipcMain.handle('company:jobs', () => (inCompanyMode() && company().company() ? company().jobBoard() : null))
-  ipcMain.handle('company:acceptJob', (_event, jobId: string, aircraftId?: string) => company().acceptJob(jobId, aircraftId))
-  ipcMain.handle('company:abandonJob', (_event, jobId: string) => company().abandonJob(jobId))
-  // Putting the job in hand into the aircraft in the sim, or only reading what is on board.
-  const withJobAircraft = <T>(work: (job: Job) => Promise<T>): Promise<T> => {
-    const inHand = company().jobInHand(sim.status.connected ? tracker.currentKey : null)
-    if (!inHand) throw new Error(company().jobBoard().active.length > 1 ? "The aircraft in the sim isn't one with a job in hand. Load the aircraft the job is on." : 'There is no job in hand to load.')
-    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
-    const reason = whyNotLoad({
-      connected: sim.status.connected,
-      loadedKey: sim.status.connected ? tracker.currentKey : null,
-      aircraftKey: inHand.aircraft.airframeKey,
-      aircraftName: inHand.aircraft.registration,
-      onGround: sample ? Boolean(sample.onGround) : null,
-      gsKts: sample ? sample.gsKts : null
-    })
-    if (reason) throw new Error(reason)
-    return work(inHand.job)
-  }
-  // Trying a load in whatever aircraft the sim has, for checking how an aircraft takes payload writes. No job needed.
-  ipcMain.handle('company:tryLoad', (_event, passengers: number, cargoLb: number, write: boolean) => {
-    const load = { passengers: Math.max(0, Math.round(Number(passengers) || 0)), cargoLb: Math.max(0, Math.round(Number(cargoLb) || 0)) }
-    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
-    const key = sim.status.connected ? tracker.currentKey : null
-    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: key, aircraftKey: key, aircraftName: 'an aircraft', onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
-    if (reason) throw new Error(reason)
-    const pilotLb = company().company()?.pilotLb
-    return write ? loadPayload(payloadPort(sim), load, undefined, pilotLb) : checkPayload(payloadPort(sim), load, pilotLb)
+  ipcMain.handle('carry:take', (_event, jobId: string, key: string) => {
+    carry().take(String(jobId), String(key))
+    return carry().view(key)
   })
-  ipcMain.handle('company:loadJob', () => withJobAircraft((job) => loadPayload(payloadPort(sim), job, undefined, company().company()?.pilotLb)))
-  ipcMain.handle('company:checkLoad', () => withJobAircraft((job) => checkPayload(payloadPort(sim), job, company().company()?.pilotLb)))
-  ipcMain.handle('company:setPilotWeight', (_event, pilotLb: number) => company().setPilotWeight(Number(pilotLb)))
+  ipcMain.handle('carry:letOff', (_event, partyId: string, key?: string | null) => {
+    carry().letOff(String(partyId))
+    return carry().view(key ?? loadedKey())
+  })
+  ipcMain.handle('carry:setPilotWeight', (_event, pilotLb: number, key?: string | null) => {
+    carry().setPilotWeight(Number(pilotLb))
+    return carry().view(key ?? loadedKey())
+  })
+  ipcMain.handle('carry:account', (_event, flightIds: string[]) => (carrying() ? carry().account(Array.isArray(flightIds) ? flightIds.map(String) : []) : null))
+  ipcMain.handle('carry:carriedOn', (_event, flightId: string) => (carrying() ? carry().carriedOn(String(flightId)) : []))
+  // Putting the parties with an aircraft into it in the sim, or only reading what is on board.
+  const withLoad = <T>(key: string, work: (load: { passengers: number; cargoLb: number }) => Promise<T>): Promise<T> => {
+    const load = carry().loadFor(key)
+    if (!load) throw new Error('Nobody is waiting with this aircraft, so there is nothing to load.')
+    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
+    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: loadedKey(), aircraftKey: key, aircraftName: load.name, onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
+    if (reason) throw new Error(reason)
+    return work(load)
+  }
+  ipcMain.handle('carry:load', (_event, key: string) => withLoad(String(key), (load) => loadPayload(payloadPort(sim), load, undefined, carry().carrier().pilotLb)))
+  ipcMain.handle('carry:checkLoad', (_event, key: string) => withLoad(String(key), (load) => checkPayload(payloadPort(sim), load, carry().carrier().pilotLb)))
+  // How the people aboard are finding the flight that is going on now.
+  ipcMain.handle('carry:cabin', () => {
+    if (!carrying()) return null
+    const flight = logbook.listFlights(3).find((candidate) => candidate.status === 'in-progress')
+    if (!flight) return null
+    const origin = flight.startedAirborne || !flight.origin ? null : journeys.airports.nearest(flight.origin.lat, flight.origin.lon, AT_AIRPORT_NM)
+    if (flight.startedAirborne) return null
+    return carry().cabin(loadedKey(), origin?.ident ?? null, logbook.samples(flight.id), flight.landings, flight.extras?.aircraftClass ?? 'unknown')
+  })
 
-  ipcMain.handle('settings:get', () => settings())
+  ipcMain.handle('settings:get', () => airframes.settings)
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
     if (changes.descent) checkDescent({ ...airframes.settings.descent, ...changes.descent })
-    if (changes.mode !== undefined && changes.mode !== 'journeys' && changes.mode !== 'company') throw new Error('Choose Journeys mode or Company mode.')
-    const wasCompanyMode = inCompanyMode()
-    airframes.updateSettings(changes)
+    const settings = airframes.updateSettings(changes)
     if ('shareWithAssistants' in changes) await syncAssistantEndpoint()
-    // Leaving Company mode pauses the company's clock, and coming back starts it again. A company that was never
-    // set up, in a file that was never created, is left that way.
-    if (inCompanyMode() !== wasCompanyMode && (inCompanyMode() || companyService)) {
-      try {
-        company().setRunning(inCompanyMode())
-      } catch (error) {
-        console.error('Could not update the company clock:', error)
-      }
-    }
-    return settings()
+    return settings
   })
 
   // Read-only access for AI assistants through the Journeys MCP server, only while the player allows it.
@@ -535,7 +511,7 @@ void app.whenReady().then(() => {
             logbook.saveFlight(output.flight)
           })
           .catch(() => {})
-        // What kind of aircraft it is, kept with the flight for later checks. Journeys mode never reads it.
+        // What kind of aircraft it is, kept with the flight for later checks. Only carrying passengers and cargo reads it.
         void sim
           .readAircraftKind()
           .then((kind) => {
@@ -553,12 +529,12 @@ void app.whenReady().then(() => {
       attachScreenshots(output.flight)
       const updated = journeys.recordFlight(output.flight)
       if (updated && !window.isDestroyed()) window.webContents.send('journey:updated', updated)
-      // Company mode only: what the flight cost and earned. Never called in Journeys mode.
-      if (inCompanyMode()) {
+      // Only with carrying passengers and cargo turned on: what the flight cost and earned, and who it carried.
+      if (carrying()) {
         try {
-          if (company().recordFlight(output.flight, tracker.currentKey)) companyChanged()
+          if (carry().recordFlight(output.flight, tracker.currentKey)) carryChanged()
         } catch (error) {
-          console.error('Could not settle the flight for the company:', error)
+          console.error('Could not work out the flight for passengers and cargo:', error)
         }
       }
     } else if (output.kind === 'discarded') {

@@ -1,8 +1,8 @@
-import type { PayloadPort } from '../core/company/payload'
-import { TUNING } from '../core/company/tuning'
+import type { PayloadPort } from '../core/carry/payload'
+import { TUNING } from '../core/carry/tuning'
 import type { SimConnection } from './simconnect'
 
-/** Payload station reads and writes through SimConnect, in the shape the company's loading code asks for. */
+/** Payload station reads and writes through SimConnect, in the shape the loading code asks for. */
 export function payloadPort(sim: SimConnection): PayloadPort {
   return {
     readStations: () => sim.readPayloadStations(TUNING.payload.maxStations),

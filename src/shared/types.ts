@@ -1,6 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
-import type { Books, CompanyOverview, CompanySetupInput, FleetView, HowAcquired, JobBoard, LoansView, PayloadReport, StaffView, StartingMoney } from './company'
+import type { Books, CabinReading, CarryView, FlightsAccount, PayloadReport } from './carry'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -20,8 +20,8 @@ export interface BackupManifest {
   flights: number
   journeys: number
   aircraft: number
-  /** Companies from Company mode. 0 in backups made before it existed, or without one. */
-  companies: number
+  /** True when the backup holds passengers and cargo records. Missing from backups made before they existed. */
+  carrying?: boolean
 }
 
 export const CATEGORIES =['position', 'fuel', 'controls', 'electrical', 'lights', 'custom'] as const
@@ -177,50 +177,30 @@ export interface JourneysApi {
   renameAirframeSave(id: string, name: string): Promise<AirframeSave>
   /** Returns the aircraft as it now stands, or null once it has no saves left. */
   deleteAirframeSave(id: string): Promise<AirframeRecord | null>
-  /** What each difficulty starts a company with. */
-  companyStartingMoney(): Promise<StartingMoney[]>
-  /** The player's company. null in Journeys mode, or before the company is set up. */
-  companyOverview(): Promise<CompanyOverview | null>
-  setUpCompany(input: CompanySetupInput): Promise<CompanyOverview>
-  /** The company's balance sheet, income statements and latest ledger entries. */
-  companyBooks(): Promise<Books>
-  /** The company's aircraft, and the Hangar aircraft it could rent. */
-  companyFleet(): Promise<FleetView>
-  /** Adds a company aircraft of the given catalog type: rented, leased or bought. With a Hangar aircraft named, the player flies it as that one. With null, it is kept for hired pilots. */
-  acquireAircraft(airframeKey: string | null, typeId: string, how: HowAcquired): Promise<FleetView>
-  /** The pilots the company has hired, and this week's people to hire. */
-  companyStaff(): Promise<StaffView>
-  hirePilot(candidateId: string): Promise<StaffView>
-  letPilotGo(pilotId: string): Promise<StaffView>
-  /** Gives a pilot an aircraft, or none, and sets whether they find their own work in it. */
-  assignPilot(pilotId: string, aircraftId: string | null, takesJobs: boolean): Promise<StaffView>
-  /** Has an aircraft's pilot fly it to the home base with nothing on board. */
-  bringHome(aircraftId: string): Promise<FleetView>
-  /** Hands back a rental, ends a lease, or sells an aircraft the company owns. */
-  returnAircraft(aircraftId: string): Promise<FleetView>
-  /** Sends an aircraft to the shop where it stands, for an inspection, a repair or both. */
-  orderMaintenance(aircraftId: string, work: { inspection: boolean; repair: boolean }): Promise<FleetView>
-  /** What the company owes and what more it could borrow. */
-  companyLoans(): Promise<LoansView>
-  takeLoan(amountCents: number, termMonths: number): Promise<LoansView>
-  payOffLoan(loanId: string): Promise<LoansView>
-  /** The job in hand, today's offers and recent results. null in Journeys mode, or before the company is set up. */
-  companyJobs(): Promise<JobBoard | null>
-  /** Takes a job for one of the company's aircraft. The aircraft is only needed when several could take it. */
-  acceptJob(jobId: string, aircraftId?: string): Promise<JobBoard>
-  /** Gives up the job in hand. */
-  abandonJob(jobId: string): Promise<JobBoard>
+  /** Everything the Passengers and cargo page shows, for one Hangar aircraft: the one named, or the one in the sim. null with the setting off. */
+  carryView(airframeKey?: string | null): Promise<CarryView | null>
+  /** The ledger behind the balance: statements and the latest entries. */
+  carryBooks(): Promise<Books>
+  /** Says what kind of aircraft a Hangar aircraft is, so the app knows what it can carry. */
+  setCarryType(airframeKey: string, typeId: string): Promise<CarryView>
+  /** Agrees to carry what is on offer, in a Hangar aircraft parked where the offer is. */
+  takeParty(jobId: string, airframeKey: string): Promise<CarryView>
+  /** Lets a party off where they are, or gives up on one never flown. */
+  letPartyOff(partyId: string, airframeKey?: string | null): Promise<CarryView>
   /** What the pilot weighs, used when loading any aircraft and checking any flight's load. */
-  setPilotWeight(pilotLb: number): Promise<CompanyOverview>
-  /** Sets the loaded aircraft's payload stations to match the job in hand, and reports what the sim reads back. */
-  loadJob(): Promise<PayloadReport>
-  /** Reads what is on board and says whether it is enough for the job in hand. Changes nothing. */
-  checkJobLoad(): Promise<PayloadReport>
-  /** Puts a made-up load into whatever aircraft the sim has, or only reads what is there. For trying out an aircraft. */
-  tryLoad(passengers: number, cargoLb: number, write: boolean): Promise<PayloadReport>
-  /** Fires when a flight was settled or company time moved something on, so money, jobs and the fleet may have changed. */
-  onCompanyChanged(listener: () => void): () => void
-  /** The settings in force. In Company mode, No teleport and Save aircraft location always read as on. */
+  setPilotWeight(pilotLb: number, airframeKey?: string | null): Promise<CarryView>
+  /** Sets the loaded aircraft's payload stations to match the parties with it, and reports what the sim reads back. */
+  loadParties(airframeKey: string): Promise<PayloadReport>
+  /** Reads what is on board and says whether it is enough for the parties with the aircraft. Changes nothing. */
+  checkPartyLoad(airframeKey: string): Promise<PayloadReport>
+  /** How the people and cargo aboard are finding the flight going on now. null when nobody is aboard. */
+  cabinReading(): Promise<CabinReading | null>
+  /** What a set of flights earned and cost, for a Journey. null with the setting off. */
+  flightsAccount(flightIds: string[]): Promise<FlightsAccount | null>
+  /** Who a flight carried, a sentence each. Empty with the setting off. */
+  carriedOn(flightId: string): Promise<string[]>
+  /** Fires when a flight was worked out, so money, parties and reputation may have changed. */
+  onCarryChanged(listener: () => void): () => void
   getSettings(): Promise<Settings>
   updateSettings(changes: Partial<Settings>): Promise<Settings>
   getOffer(): Promise<RestoreOffer | null>

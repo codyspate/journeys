@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { AppMode } from '../../shared/airframe'
 import type { SimStatus } from '../../shared/types'
-import { Company } from './company/Company'
-import { HomeJob } from './company/HomeJob'
+import { Carry } from './carry/Carry'
+import { HomeCarry } from './carry/HomeCarry'
 import { DescentBanner } from './DescentBanner'
 import { Hangar } from './Hangar'
 import { Home } from './Home'
@@ -13,7 +12,7 @@ import { Settings } from './Settings'
 import { UntrackedBanner } from './UntrackedBanner'
 import { UpdateBanner } from './Updates'
 
-type View = 'home' | 'company' | 'journeys' | 'logbook' | 'hangar' | 'settings'
+type View = 'home' | 'carry' | 'journeys' | 'logbook' | 'hangar' | 'settings'
 const FLYING_CHECK_MS = 5000
 const VIEWS: { id: View; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -22,8 +21,9 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'hangar', label: 'Hangar' },
   { id: 'settings', label: 'Settings' }
 ]
-/** The Company tab is only there in Company mode, next to Home. */
-const COMPANY_VIEWS: { id: View; label: string }[] = [VIEWS[0], { id: 'company', label: 'Company' }, ...VIEWS.slice(1)]
+
+/** The Passengers & cargo tab is only there with the setting on, next to Home. */
+const CARRY_VIEWS: { id: View; label: string }[] = [VIEWS[0], { id: 'carry', label: 'Passengers & cargo' }, ...VIEWS.slice(1)]
 
 export function App() {
   const [view, setView] = useState<View>('home')
@@ -32,11 +32,11 @@ export function App() {
   const [status, setStatus] = useState<SimStatus>({ connected: false, simName: null })
   // Whether a flight is under way, so any tab can jump back to the flight view.
   const [flying, setFlying] = useState(false)
-  const [mode, setMode] = useState<AppMode>('journeys')
+  const [carrying, setCarrying] = useState(false)
 
   useEffect(() => {
     void window.journeys.getStatus().then(setStatus)
-    void window.journeys.getSettings().then((settings) => setMode(settings.mode ?? 'journeys'))
+    void window.journeys.getSettings().then((settings) => setCarrying(settings.carry === true))
     // Just restored from a backup: open where the restore notice is.
     void window.journeys.restoredFrom?.().then((setAside) => setAside && setView('settings'))
     return window.journeys.onStatus(setStatus)
@@ -56,9 +56,8 @@ export function App() {
       <header>
         <div className="brand">
           <h1>Journeys</h1>
-          {mode === 'company' && <span className="mode-badge">Company mode</span>}
           <nav aria-label="Sections">
-            {(mode === 'company' ? COMPANY_VIEWS : VIEWS).map(({ id, label }) => (
+            {(carrying ? CARRY_VIEWS : VIEWS).map(({ id, label }) => (
               <button key={id} className={view === id ? 'tab active' : 'tab'} onClick={() => setView(id)}>
                 {label}
               </button>
@@ -82,7 +81,7 @@ export function App() {
       <DescentBanner />
       <UntrackedBanner />
       <UpdateBanner />
-      {view === 'home' && mode === 'company' && <HomeJob onOpen={() => setView('company')} />}
+      {view === 'home' && carrying && <HomeCarry onOpen={() => setView('carry')} />}
       {view === 'home' && (
         <Home
           onJourney={(request) => {
@@ -96,16 +95,8 @@ export function App() {
       {view === 'journeys' && <Journeys request={journeyRequest} onHandled={() => setJourneyRequest(null)} />}
       {view === 'logbook' && <Logbook />}
       {view === 'hangar' && <Hangar />}
-      {view === 'company' && mode === 'company' && <Company />}
-      {view === 'settings' && (
-        <Settings
-          onModeChange={(next) => {
-            setMode(next)
-            // Turning Company mode on goes straight to the company, which starts with setup the first time.
-            if (next === 'company') setView('company')
-          }}
-        />
-      )}
+      {view === 'carry' && carrying && <Carry />}
+      {view === 'settings' && <Settings onCarryChange={setCarrying} />}
     </div>
   )
 }

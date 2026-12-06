@@ -106,64 +106,62 @@ describe('backing up before a new version', () => {
   })
 })
 
-describe('the company in backups', () => {
-  const companyIn = (dir: string): string[] => {
-    const db = new DatabaseSync(join(dir, 'company.db'))
-    const names = db.prepare('SELECT id FROM companies ORDER BY id').all().map((row) => String(row.id))
+describe('passengers and cargo records in backups', () => {
+  const carrierIn = (dir: string): string[] => {
+    const db = new DatabaseSync(join(dir, 'carrying.db'))
+    const names = db.prepare('SELECT id FROM carrier ORDER BY id').all().map((row) => String(row.id))
     db.close()
     return names
   }
-  const seedCompany = (dir: string, ids: string[]) => {
-    const db = new DatabaseSync(join(dir, 'company.db'))
-    db.exec('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY)')
-    for (const id of ids) db.prepare('INSERT INTO companies VALUES (?)').run(id)
+  const seedCarrier = (dir: string, ids: string[]) => {
+    const db = new DatabaseSync(join(dir, 'carrying.db'))
+    db.exec('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS carrier (id TEXT PRIMARY KEY)')
+    for (const id of ids) db.prepare('INSERT INTO carrier VALUES (?)').run(id)
     db.close()
   }
 
-  it('leaves the company out, and the backup as it always was, when there is no company file', () => {
+  it('leaves them out, and the backup as it always was, when there is no carrying file', () => {
     const { folder, manifest } = writeBackup(userData, backups, NOW)
-    expect(manifest).toMatchObject({ version: 1, companies: 0 })
+    expect(manifest.version).toBe(1)
+    expect(manifest.carrying).toBeUndefined()
     expect(readdirSync(folder).sort()).toEqual(['journeys-backup.json', 'logbook.db', 'photos'])
   })
 
-  it('includes the company file and counts its companies', () => {
-    seedCompany(userData, ['c1'])
+  it('includes the carrying file and says so', () => {
+    seedCarrier(userData, ['c1'])
     const { folder, manifest } = writeBackup(userData, backups, NOW)
-    expect(manifest).toMatchObject({ version: 2, companies: 1, flights: 2 })
-    expect(companyIn(folder)).toEqual(['c1'])
-    expect(readBackup(folder).companies).toBe(1)
+    expect(manifest).toMatchObject({ version: 2, carrying: true, flights: 2 })
+    expect(carrierIn(folder)).toEqual(['c1'])
+    expect(readBackup(folder).carrying).toBe(true)
   })
 
-  it('restores the company along with everything else, setting the current one aside', () => {
-    seedCompany(userData, ['c1'])
+  it('restores them along with everything else, setting the current ones aside', () => {
+    seedCarrier(userData, ['c1'])
     const { folder } = writeBackup(userData, backups, NOW)
-    seedCompany(userData, ['c2'])
+    seedCarrier(userData, ['c2'])
 
     stageRestore(userData, folder)
     const setAside = applyPendingRestore(userData, NOW)!
-    expect(companyIn(userData)).toEqual(['c1'])
-    expect(companyIn(setAside)).toEqual(['c1', 'c2'])
+    expect(carrierIn(userData)).toEqual(['c1'])
+    expect(carrierIn(setAside)).toEqual(['c1', 'c2'])
     expect(flightsIn(userData)).toEqual(['f1', 'f2'])
   })
 
-  it('still restores a backup made before Company mode, and keeps the current company', () => {
-    // An older backup: no company file, and a description without a companies count.
+  it('still restores a backup made before these records existed, and keeps the current ones', () => {
+    // An older backup: no carrying file.
     const { folder } = writeBackup(userData, backups, NOW)
-    const manifestPath = join(folder, 'journeys-backup.json')
-    const { companies: _companies, ...older } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-    writeFileSync(manifestPath, JSON.stringify(older))
-    expect(readBackup(folder)).toMatchObject({ version: 1, companies: 0, flights: 2 })
+    expect(readBackup(folder)).toMatchObject({ version: 1, flights: 2 })
 
-    seedCompany(userData, ['c1'])
+    seedCarrier(userData, ['c1'])
     const db = new DatabaseSync(join(userData, 'logbook.db'))
     db.prepare('INSERT INTO flights VALUES (?)').run('f3')
     db.close()
 
-    expect(stageRestore(userData, folder).companies).toBe(0)
+    expect(stageRestore(userData, folder).carrying).toBeUndefined()
     const setAside = applyPendingRestore(userData, NOW)!
     expect(flightsIn(userData)).toEqual(['f1', 'f2'])
-    expect(companyIn(userData)).toEqual(['c1'])
-    expect(existsSync(join(setAside, 'company.db'))).toBe(false)
+    expect(carrierIn(userData)).toEqual(['c1'])
+    expect(existsSync(join(setAside, 'carrying.db'))).toBe(false)
   })
 
   it('refuses a backup from a version newer than this one understands', () => {
@@ -173,10 +171,10 @@ describe('the company in backups', () => {
     expect(() => readBackup(folder)).toThrow('newer version of Journeys')
   })
 
-  it('backs the company up before a new version too', () => {
-    seedCompany(userData, ['c1'])
+  it('backs them up before a new version too', () => {
+    seedCarrier(userData, ['c1'])
     backupBeforeNewVersion(userData, '0.1.0', NOW)
     const folder = backupBeforeNewVersion(userData, '0.2.0', NOW)!
-    expect(companyIn(folder)).toEqual(['c1'])
+    expect(carrierIn(folder)).toEqual(['c1'])
   })
 })

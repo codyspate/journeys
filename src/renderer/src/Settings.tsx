@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppMode, Settings as AppSettings } from '../../shared/airframe'
+import type { Settings as AppSettings } from '../../shared/airframe'
 import { errorText } from './errors'
 import { MAP_STYLES, setMapLook } from './mapLook'
 import type { MapStyleId } from '../../shared/airframe'
@@ -11,17 +11,13 @@ function Toggle({
   checked,
   onChange,
   title,
-  hidden = false,
   children
 }: {
   checked: boolean
   onChange: (checked: boolean) => void
   title: string
-  /** Left out entirely, for settings Company mode decides. */
-  hidden?: boolean
   children: React.ReactNode
 }) {
-  if (hidden) return null
   return (
     <label className="setting">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
@@ -86,7 +82,7 @@ function DescentTiming({ settings, onSave }: { settings: AppSettings; onSave: (c
 }
 
 /** Every app-wide setting in one place. Per-Journey options stay with each Journey's route settings. */
-export function Settings({ onModeChange }: { onModeChange?: (mode: AppMode) => void }) {
+export function Settings({ onCarryChange }: { onCarryChange?: (on: boolean) => void }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   useEffect(() => {
     void window.journeys.getSettings().then(setSettings)
@@ -94,37 +90,32 @@ export function Settings({ onModeChange }: { onModeChange?: (mode: AppMode) => v
   const update = async (changes: Partial<AppSettings>) => {
     setSettings(await window.journeys.updateSettings(changes))
   }
-  const companyMode = settings?.mode === 'company'
-  const setMode = async (mode: AppMode) => {
-    await update({ mode })
-    onModeChange?.(mode)
-  }
 
   return (
     <section className="logbook settings-page">
       <h2>Settings</h2>
       {settings && (
         <>
-          <h3>Mode</h3>
-          <Toggle checked={companyMode} onChange={(on) => void setMode(on ? 'company' : 'journeys')} title="Company mode">
+          <h3>Passengers and cargo</h3>
+          <Toggle
+            checked={settings.carry === true}
+            onChange={(on) =>
+              void update({ carry: on }).then(() => onCarryChange?.(on))
+            }
+            title="Carry passengers and cargo"
+          >
             <span className="muted">
-              Run an aviation company on top of Journeys, with money and rules of its own. Unlike the rest of Journeys, a company can say no,
-              and it always says why. Your logbook, aircraft and Journeys keep working as they do now. You can turn this off at any time:
-              your company is set aside, nothing is charged while it's off, and it's there when you come back.
+              Wherever you are parked, see who and what wants to go somewhere, take some along, and be paid by how well you flew them. Fares
+              and what each flight cost are kept as a record. Nothing here ever stops you flying, and with this off Journeys works exactly as
+              it does without it. Turn it off at any time: everything is kept for when you come back.
             </span>
           </Toggle>
 
           <h3>Aircraft</h3>
-          {companyMode && (
-            <p className="note" role="note">
-              In Company mode, Save aircraft location and No teleport are always on, so your company's aircraft are where the company left
-              them. Your own choices for both come back when you turn Company mode off.
-            </p>
-          )}
-          <Toggle checked={settings.saveAircraftLocation} onChange={(on) => void update({ saveAircraftLocation: on })} title="Save aircraft location" hidden={companyMode}>
+          <Toggle checked={settings.saveAircraftLocation} onChange={(on) => void update({ saveAircraftLocation: on })} title="Save aircraft location">
             <span className="muted">Remember where and how you parked each aircraft, and offer to bring it back.</span>
           </Toggle>
-          <Toggle checked={settings.noTeleport} onChange={(on) => void update({ noTeleport: on })} title="No teleport" hidden={companyMode}>
+          <Toggle checked={settings.noTeleport} onChange={(on) => void update({ noTeleport: on })} title="No teleport">
             <span className="muted">
               Only log a flight when the aircraft takes off from where it last landed. Load it anywhere else and Journeys leaves that flight out
               until you bring the aircraft back, for example with Restore.

@@ -42,6 +42,8 @@ export const OPTIONAL_TELEMETRY_FIELDS = [
   ['lightNav', 'LIGHT NAV', 'Bool'],
   ['lightTaxi', 'LIGHT TAXI', 'Bool'],
   ['lightLanding', 'LIGHT LANDING', 'Bool'],
+  /** True while the seatbelt sign is on. Many aircraft have none, or never set it. */
+  ['seatbeltSign', 'CABIN SEATBELTS ALERT SWITCH', 'Bool'],
   ['slew', 'IS SLEW ACTIVE', 'Bool'],
   /** The sim's own reason for a crash. 0 is no crash. */
   ['crashFlag', 'CRASH FLAG', 'Enum'],
@@ -199,8 +201,8 @@ export interface Preflight {
 }
 
 /**
- * Recorded for every flight since Company mode's recorder additions, and missing from flights before them.
- * Nothing in Journeys mode reads these. Every one of them may be missing, which means unknown.
+ * Recorded for every newer flight, and missing from older ones. Only carrying passengers and cargo reads these.
+ * Every one of them may be missing, which means unknown.
  */
 export interface FlightExtras {
   /** null when the flight began in the air, so nothing was seen beforehand. */

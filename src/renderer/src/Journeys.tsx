@@ -12,6 +12,7 @@ import {
 import type { FlightJournal } from '../../shared/logbook'
 import { errorText } from './errors'
 import { JourneyMap } from './JourneyMap'
+import { JourneyAccount } from './carry/JourneyAccount'
 import { JourneySummaryCard, useJourneySummary } from './JourneySummaryCard'
 import { currentJourney, hoursMinutes } from './homeState'
 import { Kneeboard } from './Kneeboard'
@@ -417,6 +418,7 @@ export function Journeys({ request = null, onHandled }: { request?: JourneyReque
 
             <div className="journey-plan">
             {summary && selected.status === 'complete' && <JourneySummaryCard journey={selected} summary={summary} />}
+            <JourneyAccount journey={selected} />
             {canChangeOrigin && (
               <div className="leg">
                 <div>

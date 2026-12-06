@@ -3,7 +3,7 @@ import type { BackupManifest } from '../../shared/types'
 import { errorText } from './errors'
 
 const describe = (manifest: BackupManifest) =>
-  `${manifest.flights} ${manifest.flights === 1 ? 'flight' : 'flights'}, ${manifest.journeys} ${manifest.journeys === 1 ? 'Journey' : 'Journeys'} and ${manifest.aircraft} ${manifest.aircraft === 1 ? 'aircraft' : 'aircraft'}${manifest.companies > 0 ? ', plus your company' : ''}`
+  `${manifest.flights} ${manifest.flights === 1 ? 'flight' : 'flights'}, ${manifest.journeys} ${manifest.journeys === 1 ? 'Journey' : 'Journeys'} and ${manifest.aircraft} ${manifest.aircraft === 1 ? 'aircraft' : 'aircraft'}${manifest.carrying ? ', plus your passengers and cargo records' : ''}`
 
 type Setup = { running: boolean; script: string; node: string; userData: string }
 

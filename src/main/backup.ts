@@ -4,14 +4,14 @@ import { DatabaseSync } from 'node:sqlite'
 import type { BackupManifest } from '../shared/types'
 
 const DATABASE = 'logbook.db'
-/** Company mode's own file. Only there once the player has turned Company mode on. */
-const COMPANY_DATABASE = 'company.db'
+/** Passengers and cargo records, in their own file. Only there once the player has turned carrying on. */
+const CARRY_DATABASE = 'carrying.db'
 const PHOTOS = 'photos'
 const MANIFEST = 'journeys-backup.json'
 const PENDING = 'restore-pending'
 const BACKUP_VERSION = 1
-/** A backup that holds a company. Versions of Journeys from before Company mode refuse it instead of dropping the company. */
-const BACKUP_VERSION_WITH_COMPANY = 2
+/** A backup that holds passengers and cargo records. Versions of Journeys from before them refuse it instead of dropping them. */
+const BACKUP_VERSION_WITH_CARRYING = 2
 
 export type { BackupManifest }
 
@@ -40,15 +40,15 @@ export function writeBackup(userData: string, destination: string, now = new Dat
   const db = new DatabaseSync(join(userData, DATABASE))
   try {
     db.exec(`VACUUM INTO '${join(folder, DATABASE).replace(/'/g, "''")}'`)
-    const companies = backUpCompany(userData, folder)
+    const carrying = backUpCarrying(userData, folder)
     const manifest: BackupManifest = {
       app: 'Journeys',
-      version: companies === null ? BACKUP_VERSION : BACKUP_VERSION_WITH_COMPANY,
+      version: carrying ? BACKUP_VERSION_WITH_CARRYING : BACKUP_VERSION,
       createdAt: now.toISOString(),
       flights: count(db, 'flights'),
       journeys: count(db, 'journeys'),
       aircraft: count(db, 'airframes'),
-      companies: companies ?? 0
+      ...(carrying ? { carrying } : {})
     }
     if (existsSync(join(userData, PHOTOS))) cpSync(join(userData, PHOTOS), join(folder, PHOTOS), { recursive: true })
     writeFileSync(join(folder, MANIFEST), JSON.stringify(manifest, null, 2))
@@ -58,13 +58,13 @@ export function writeBackup(userData: string, destination: string, now = new Dat
   }
 }
 
-/** Copies company.db into the backup, if there is one. Returns how many companies it holds, or null with no file. */
-function backUpCompany(userData: string, folder: string): number | null {
-  if (!existsSync(join(userData, COMPANY_DATABASE))) return null
-  const db = new DatabaseSync(join(userData, COMPANY_DATABASE))
+/** Copies carrying.db into the backup, if there is one. True when it did. */
+function backUpCarrying(userData: string, folder: string): boolean {
+  if (!existsSync(join(userData, CARRY_DATABASE))) return false
+  const db = new DatabaseSync(join(userData, CARRY_DATABASE))
   try {
-    db.exec(`VACUUM INTO '${join(folder, COMPANY_DATABASE).replace(/'/g, "''")}'`)
-    return count(db, 'companies')
+    db.exec(`VACUUM INTO '${join(folder, CARRY_DATABASE).replace(/'/g, "''")}'`)
+    return true
   } finally {
     db.close()
   }
@@ -111,9 +111,8 @@ export function readBackup(folder: string): BackupManifest {
   }
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as BackupManifest
   if (manifest.app !== 'Journeys') throw new Error("That folder isn't a Journeys backup.")
-  if (manifest.version > BACKUP_VERSION_WITH_COMPANY) throw new Error('That backup was made by a newer version of Journeys. Update Journeys first.')
-  // Backups from before Company mode don't say how many companies they hold: none.
-  return { ...manifest, companies: manifest.companies ?? 0 }
+  if (manifest.version > BACKUP_VERSION_WITH_CARRYING) throw new Error('That backup was made by a newer version of Journeys. Update Journeys first.')
+  return manifest
 }
 
 /** Copies a backup next to the live data, to be swapped in the next time the app starts. */
@@ -128,7 +127,7 @@ export function stageRestore(userData: string, folder: string): BackupManifest {
 /**
  * Run at startup, before anything opens the database. Moves the current data into a dated folder,
  * never deleting it, then puts the staged backup in its place. Returns where the old data went.
- * A backup with no company in it, such as one from before Company mode, leaves the current company where it is.
+ * A backup with no passengers and cargo records in it, such as an older one, leaves the current records where they are.
  */
 export function applyPendingRestore(userData: string, now = new Date()): string | null {
   const pending = join(userData, PENDING)
@@ -139,11 +138,11 @@ export function applyPendingRestore(userData: string, now = new Date()): string 
     if (existsSync(join(userData, name))) renameSync(join(userData, name), join(setAside, name))
   }
   renameSync(join(pending, DATABASE), join(userData, DATABASE))
-  if (existsSync(join(pending, COMPANY_DATABASE))) {
-    for (const name of [COMPANY_DATABASE, `${COMPANY_DATABASE}-wal`, `${COMPANY_DATABASE}-shm`]) {
+  if (existsSync(join(pending, CARRY_DATABASE))) {
+    for (const name of [CARRY_DATABASE, `${CARRY_DATABASE}-wal`, `${CARRY_DATABASE}-shm`]) {
       if (existsSync(join(userData, name))) renameSync(join(userData, name), join(setAside, name))
     }
-    renameSync(join(pending, COMPANY_DATABASE), join(userData, COMPANY_DATABASE))
+    renameSync(join(pending, CARRY_DATABASE), join(userData, CARRY_DATABASE))
   }
   if (existsSync(join(pending, PHOTOS))) renameSync(join(pending, PHOTOS), join(userData, PHOTOS))
   rmSync(pending, { recursive: true, force: true })

@@ -30,11 +30,14 @@ function landingSummary(flight: LogbookFlight): string {
 }
 
 /** One flight opened from the table: its map, note and photos. */
-function FlightDetail({ flight, kept, onClose, onDeleted }: { flight: LogbookFlight; kept: boolean; onClose: () => void; onDeleted: () => void }) {
+function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; onClose: () => void; onDeleted: () => void }) {
   const [photos, setPhotos] = useState<FlightPhoto[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Who this flight carried, when carrying passengers and cargo is on. Empty otherwise.
+  const [carried, setCarried] = useState<string[]>([])
+  useEffect(() => void window.journeys.carriedOn(flight.id).then(setCarried, () => setCarried([])), [flight.id])
   const remove = () =>
     window.journeys.deleteFlight(flight.id).then(onDeleted, (e) => setError(errorText(e)))
   const loadPhotos = useCallback(() => void window.journeys.flightPhotos?.(flight.id).then(setPhotos), [flight.id])
@@ -50,8 +53,7 @@ function FlightDetail({ flight, kept, onClose, onDeleted }: { flight: LogbookFli
           {flight.aircraft?.title ?? 'Unknown aircraft'} · {new Date(flight.startedAt).toLocaleString()}
         </strong>
         <span className="banner-actions">
-          {kept && <span className="muted">Finished flights are kept in Company mode</span>}
-          {flight.status !== 'in-progress' && !kept && (
+          {flight.status !== 'in-progress' && (
             <button className="link" onClick={() => setDeleting(true)}>
               Delete flight
             </button>
@@ -78,6 +80,11 @@ function FlightDetail({ flight, kept, onClose, onDeleted }: { flight: LogbookFli
           {error}
         </p>
       )}
+      {carried.map((line, index) => (
+        <p key={index} className="muted">
+          Carried {line}
+        </p>
+      ))}
       <FlightMap flight={flight} photos={photos} onOpenPhoto={(id) => setOpen(photos.findIndex((p) => p.id === id))} />
       <FlightJournalPanel flightId={flight.id} photos={photos} onPhotosChanged={loadPhotos} onOpenPhoto={setOpen} />
       {open !== null && open >= 0 && <Lightbox photos={photos} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
@@ -89,8 +96,6 @@ export function Logbook() {
   const [flights, setFlights] = useState<LogbookFlight[] | null>(null)
   const [journals, setJournals] = useState<Record<string, FlightJournal>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [companyMode, setCompanyMode] = useState(false)
-  useEffect(() => void window.journeys.getSettings().then((settings) => setCompanyMode(settings.mode === 'company')), [])
   const selected = flights?.find((flight) => flight.id === selectedId) ?? null
 
   useEffect(() => {
@@ -120,7 +125,6 @@ export function Logbook() {
         <FlightDetail
           key={selected.id}
           flight={selected}
-          kept={companyMode && selected.status === 'complete'}
           onClose={() => setSelectedId(null)}
           onDeleted={() => {
             setFlights((all) => all?.filter((f) => f.id !== selected.id) ?? null)

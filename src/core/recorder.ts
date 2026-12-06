@@ -208,7 +208,7 @@ export class FlightRecorder {
     this.updateExtras(flight, previous, sample)
   }
 
-  /** The additions Company mode reads. Nothing here changes what the rest of the flight records. */
+  /** The additions that carrying passengers and cargo reads. Nothing here changes what the rest of the flight records. */
   private updateExtras(flight: LogbookFlight, previous: TelemetrySample, sample: TelemetrySample): void {
     const extras = (flight.extras ??= {})
     // A paused sim repeats old values, and can report nonsense while it loads.
