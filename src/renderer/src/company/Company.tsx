@@ -8,12 +8,14 @@ import { CompanySetup } from './CompanySetup'
 import { Fleet } from './Fleet'
 import { Jobs } from './Jobs'
 import { Loans } from './Loans'
+import { Staff } from './Staff'
 
-type Section = 'overview' | 'jobs' | 'fleet' | 'loans' | 'books'
+type Section = 'overview' | 'jobs' | 'fleet' | 'staff' | 'loans' | 'books'
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'fleet', label: 'Fleet' },
+  { id: 'staff', label: 'Staff' },
   { id: 'loans', label: 'Loans' },
   { id: 'books', label: 'Books' }
 ]
@@ -97,6 +99,9 @@ function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; on
           <button className="secondary" onClick={() => onOpen('fleet')}>
             Fleet
           </button>
+          <button className="secondary" onClick={() => onOpen('staff')}>
+            Staff
+          </button>
           <button className="secondary" onClick={() => onOpen('loans')}>
             Loans
           </button>
@@ -107,9 +112,9 @@ function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; on
       </div>
       <PilotWeight overview={overview} onSaved={onSaved} />
       <p className="muted">
-        Company mode is being built in stages. So far you can rent, lease and buy aircraft, borrow, take jobs and fly them yourself. Each
-        flight is charged for fuel, landing and rental or upkeep, and a finished job pays out. Leases, loan payments and the shop run on
-        real time while Company mode is on. Staff and pilots who fly for you come next.
+        Company mode is being built in stages. So far you can rent, lease and buy aircraft, borrow, take jobs and fly them yourself, and
+        hire pilots who fly jobs for you in aircraft kept for them. Each flight is charged for fuel, landing and rental or upkeep, and a
+        finished job pays out. Leases, loans, pay and the shop run on real time while Company mode is on. Bases come next.
       </p>
     </>
   )
@@ -149,6 +154,7 @@ export function Company() {
           {section === 'overview' && <Overview overview={overview} onOpen={setSection} onSaved={setOverview} />}
           {section === 'jobs' && <Jobs onChanged={load} />}
           {section === 'fleet' && <Fleet onChanged={load} />}
+          {section === 'staff' && <Staff onChanged={load} />}
           {section === 'loans' && <Loans onChanged={load} />}
           {section === 'books' && <Books />}
         </>

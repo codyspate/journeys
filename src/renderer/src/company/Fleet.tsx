@@ -15,17 +15,17 @@ function typeFacts(type: AircraftType): string {
 }
 
 /** One Hangar aircraft the company could take on: say what type it is, then rent, lease or buy. */
-function Add({ candidate, types, onAdd }: { candidate: RentalCandidate; types: AircraftType[]; onAdd: (typeId: string, how: HowAcquired) => void }) {
+function Add({ candidate, types, where, onAdd }: { candidate: RentalCandidate; types: AircraftType[]; where?: string; onAdd: (typeId: string, how: HowAcquired) => void }) {
   const [typeId, setTypeId] = useState(candidate.suggestedTypeId ?? '')
   const type = types.find((entry) => entry.id === typeId)
   return (
     <li>
       <div className="history-line">
         <strong>{candidate.name}</strong>
-        <span className="muted">{candidate.location ? `Parked at ${candidate.location}` : 'Not parked at an airport Journeys knows'}</span>
+        <span className="muted">{where ?? (candidate.location ? `Parked at ${candidate.location}` : 'Not parked at an airport Journeys knows')}</span>
       </div>
       <label className="field">
-        <span>Fly it as</span>
+        <span>{where ? 'Type' : 'Fly it as'}</span>
         <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
           <option value="">Choose a type</option>
           {types.map((entry) => (
@@ -127,7 +127,7 @@ function termsText({ aircraft, type, bookValueCents }: FleetAircraft): string {
 
 const quoteText = (quote: MaintenanceQuote) => `${formatMoney(quote.costCents)}, about ${quote.hours} h`
 
-function AircraftCard({ entry, onRelease, onShop }: { entry: FleetAircraft; onRelease: () => void; onShop: (work: { inspection: boolean; repair: boolean }) => void }) {
+function AircraftCard({ entry, onRelease, onShop, onHome }: { entry: FleetAircraft; onRelease: () => void; onShop: (work: { inspection: boolean; repair: boolean }) => void; onHome: () => void }) {
   const { aircraft, type, locationName, release } = entry
   const [confirming, setConfirming] = useState(false)
   const kept = aircraft.ownership.kind !== 'rented'
@@ -143,6 +143,16 @@ function AircraftCard({ entry, onRelease, onShop }: { entry: FleetAircraft; onRe
       <p className="muted">
         {typeFacts(type)}. Flown {aircraft.hours.toFixed(1)} h for the company.
       </p>
+      {aircraft.airframeKey === null && (
+        <p className="muted">{entry.pilot ? `Kept for your pilots, and flown by ${entry.pilot.name}.` : 'Kept for your pilots. Give it a pilot on the Staff page.'}</p>
+      )}
+      {entry.canComeHome && (
+        <div className="card-actions">
+          <button className="secondary" onClick={onHome}>
+            Have {entry.pilot?.name ?? 'its pilot'} bring it home
+          </button>
+        </div>
+      )}
       {kept && entry.hoursToInspection !== null && entry.groundedBelow !== null && (
         <div className="summary-numbers">
           <span>
@@ -265,6 +275,7 @@ export function Fleet({ onChanged }: { onChanged: () => void }) {
           entry={entry}
           onRelease={() => void act(() => window.journeys.returnAircraft(entry.aircraft.id))}
           onShop={(work) => void act(() => window.journeys.orderMaintenance(entry.aircraft.id, work))}
+          onHome={() => void act(() => window.journeys.bringHome(entry.aircraft.id))}
         />
       ))}
 
@@ -283,6 +294,13 @@ export function Fleet({ onChanged }: { onChanged: () => void }) {
           {fleet.candidates.map((candidate) => (
             <Add key={candidate.airframeKey} candidate={candidate} types={fleet.types} onAdd={(typeId, how) => void act(() => window.journeys.acquireAircraft(candidate.airframeKey, typeId, how))} />
           ))}
+          <Add
+            key={`pilots-${fleet.aircraft.length}`}
+            candidate={{ airframeKey: '', name: 'An aircraft for your pilots', location: null, locationName: null, suggestedTypeId: null }}
+            where="Not in your Hangar. It starts at your home base, and hired pilots fly it"
+            types={fleet.types}
+            onAdd={(typeId, how) => void act(() => window.journeys.acquireAircraft(null, typeId, how))}
+          />
         </ul>
       </section>
       <TryLoad />

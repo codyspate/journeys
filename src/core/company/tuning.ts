@@ -195,6 +195,46 @@ export const TUNING = {
     termsMonths: [12, 36, 60],
     minimumCents: 5_000_00
   },
+  /** Hired pilots. */
+  staff: {
+    /** New people to hire come round this often, this many at a time. */
+    offersEveryMs: 7 * 24 * 3_600_000,
+    offers: 4,
+    /** Monthly pay by rating, 1 to 5. */
+    monthlySalaryCents: [2_400_00, 3_200_00, 4_400_00, 6_200_00, 8_800_00],
+    /** A pilot can fly a type whose list price is under the limit for their rating. Rating 5 flies anything. */
+    ratingPriceLimitCents: [250_000_00, 1_000_000_00, 4_000_000_00, 20_000_000_00],
+    /** Hours in the logbook when they apply, by rating: from, to. */
+    hours: [
+      [250, 900],
+      [800, 2500],
+      [2000, 5000],
+      [4500, 9000],
+      [8000, 16000]
+    ]
+  },
+  /** Flights by hired pilots. */
+  ai: {
+    /** Added to distance over cruise speed, for taxi, climb and the approach. */
+    groundHours: 0.3,
+    /** The chance a flight runs long: a base, less for each rating point, more in a worn aircraft. */
+    delayChance: { base: 0.3, perRating: -0.04, wornBelow: 60, worn: 0.1 },
+    /** How much longer a delayed flight takes. */
+    delayFactor: [1.15, 1.6],
+    /** Touchdown rate, fpm, by rating: from, to. Anything over the hard-landing levels wears the aircraft. */
+    touchdownFpm: [
+      [150, 750],
+      [120, 620],
+      [100, 500],
+      [80, 420],
+      [60, 340]
+    ],
+    /** Rest after a flight: this share of its length, at least the minimum. */
+    restShare: 0.5,
+    restMinHours: 1,
+    /** With nothing to do right now, a pilot on the standing rule looks again after this long. */
+    lookEveryHours: 1
+  },
   /** Putting a job's load into the aircraft in the sim. */
   payload: {
     /** A station counts as set when it reads back this close to what was asked. */

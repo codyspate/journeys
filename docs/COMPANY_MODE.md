@@ -4,10 +4,10 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
-Status: in progress. **C0, C0.5, C1 and C3 are built** (mode switch, setup, `company.db`, ledger, Books, recorder
-additions, flight checks, the job board, settling flights, and a fleet that is rented, leased or bought, with wear, the
-shop, depreciation, loans and the company clock). **C2's payload loading is built but not yet checked in the sim.**
-Everything from C4 on is still a draft. Section 11 lists where the build differs from this draft and why.
+Status: in progress. **C0, C0.5, C1, C3 and C4 are built** (mode switch, setup, `company.db`, ledger, Books, recorder
+additions, flight checks, the job board, settling flights, a fleet that is rented, leased or bought, with wear, the
+shop, depreciation, loans and the company clock, and hired pilots who fly jobs in aircraft kept for them). **C2's
+payload loading is built but not yet checked in the sim.** C5 is still a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -258,6 +258,13 @@ export interface StaffPilot {
   hiredAt: number
   status: 'available' | 'flying' | 'resting'
   availableAt: number
+  candidateId: string         // the offer they were hired from, so the same person isn't offered again
+  nextSalaryAt: number
+  salariesPaid: number
+  aircraftId: string | null   // the company aircraft they fly
+  takesJobs: boolean          // the standing rule: when free, take the best job on offer where the aircraft is
+  nextLookAt: number | null   // when they next look for work under the standing rule
+  leftAt?: number             // they stay on record for the books
 }
 
 export interface Base {
@@ -416,6 +423,9 @@ advance(state: CompanyState, now: number, rng: Rng): { state: CompanyState; entr
   coming from the company.
 - An aircraft flown by an AI pilot can't be flown by the player until it is back and available, and the app says so.
 
+Section 6.11 says how this was built in C4. The main difference: hired pilots only fly aircraft kept for them, so
+nothing is written to Journeys data yet.
+
 ### 6.6 Maintenance
 
 - Condition falls with wear and hours. Below a threshold (set by difficulty) the aircraft is grounded until repaired.
@@ -518,7 +528,7 @@ station while the total is right.
 ### 6.10 Fleet, the shop and loans, as built in C3
 
 **The fleet.** Every company aircraft is flown as one of the player's Hangar aircraft, and a Hangar aircraft can be in
-the fleet once. The fleet can be any size. Aircraft with no airframe, for AI pilots only, wait for C4. An aircraft
+the fleet once. The fleet can be any size. Aircraft with no airframe, for hired pilots only, came in C4 (section 6.11). An aircraft
 joins in one of three ways (`fleet.ts`):
 
 | | Paid when it joins | After that | Letting it go |
@@ -579,6 +589,50 @@ airport an aircraft is at, an offer lists which aircraft could take it now, and 
 more than one could. A finished flight counts toward the job its own aircraft holds. "Load the aircraft" loads the job
 held by the aircraft in the sim.
 
+### 6.11 Staff and hired pilots, as built in C4
+
+**Hiring** (`ai.ts`). Four people look for work each week, drawn from the company's seed and the week, so the list
+reads the same all week and is new the next. Each has a made-up name, a rating from 1 to 5 (lower ratings are more
+common), hours to match, and a monthly salary set by the rating. Hiring costs nothing up front. Pay is taken every 30
+days from the day they were hired, to 5400. Letting a pilot go pays them for the part of the month they worked.
+
+**What a pilot can fly.** Every catalog type whose list price is under a limit for their rating; rating 5 flies
+anything. There is no training yet.
+
+**Aircraft for pilots.** The Fleet page can add an aircraft that is not one of the player's Hangar aircraft
+(`airframeKey` is null). It is rented, leased or bought like any other, starts at the home base, and is named from the
+company's callsign and a number. Only hired pilots fly these, and hired pilots fly only these. Each has at most one
+pilot, and each pilot at most one aircraft.
+
+**Sending a pilot.** Two ways:
+
+- From the Jobs page: an offer that a pilot's aircraft could take has a "Send (pilot) in (aircraft)" button. They
+  leave at once.
+- The standing rule, "Finds their own work": when the pilot and aircraft are free, the clock takes the offer where the
+  aircraft stands that pays best for the time it takes, among those the aircraft fits and the company's reputation
+  allows. With nothing to take, they look again at midnight UTC, when the board changes.
+
+**The flight.** It takes distance over the type's cruise speed plus 0.3 h. It may run 15% to 60% longer: the chance is
+30%, less 4 points for each rating point, plus 10 points in an aircraft under 60% condition. When it lands, the clock
+posts the same charges a player's flight gets: fuel at the type's burn for the time flown, at the departure airport's
+price; the landing fee; rental, or upkeep and wear. The touchdown rate is drawn from a range set by the rating, and
+one over the hard-landing levels wears the aircraft like the player's would. The job pays in full, less the usual late
+penalty. There is no smooth-landing bonus, and a hired pilot never crashes or fails a job. The pilot then rests for
+half the flight's length, an hour at least. Every draw comes from the company's seed and the job's id, so working the
+same time out again gives the same result.
+
+**What the player sees.** A job a pilot is flying shows on the Jobs page with when it lands. Its result is stored as a
+`FlightSettlement` with `flownBy` set, so it appears under Recent flights like any other. Home shows only the
+player's own jobs.
+
+**Grounded away from the shop.** A pilot on the standing rule whose aircraft is grounded or due an inspection at an
+airport with no shop flies it to the home base with nothing on board, for the cost of the flight and no pay. The
+player then sends it to the shop. "Bring it home" on the Fleet page does the same on request.
+
+**The clock.** `advance()` now also takes salaries, departures under the standing rule, arrivals and the end of rest,
+and takes a `ClockWorld` for airports and the day's offers. Jobs in hand and staff are part of its state, so time
+with the mode off, or skipped after a long absence, moves flights under way, pay days and rest later too.
+
 ## 7. Code layout
 
 ```
@@ -594,7 +648,7 @@ src/core/company/
   fleet.ts                       rent, lease and buy terms, depreciation, resale, and the entries for each
   loans.ts                       level payments, borrowing room, and the entries for a loan
   clock.ts                       advance(): everything that falls due as company time passes
-  ai.ts                          AI pilot flights
+  ai.ts                          people to hire, salaries, and flights by hired pilots
   payload.ts                     where a job's load goes, writing it through a port, and the read-back report
   rng.ts                         seeded generator
   tuning.ts                      every number in one place
@@ -625,7 +679,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Loans, Staf
 | **C1** | Jobs, flown by the player | **Built (section 6.8).** Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
 | **C2** | Payload lab | **Built, with sim checks still to do (section 6.9).** Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
 | **C3** | Fleet and maintenance | **Built (section 6.10).** Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
-| **C4** | Staff and AI pilots | Hiring, catch-up clock, AI flights moving aircraft. |
+| **C4** | Staff and AI pilots | **Built (section 6.11).** Hiring, catch-up clock, AI flights moving aircraft. |
 | **C5** | Bases, reputation, balancing | Bases, reputation tiers, difficulty presets, a tuning pass from playtests. |
 
 ## 9. Open questions and risks
@@ -805,6 +859,11 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C3 | A flight cut short by anything but a crash (`interrupted` or `ended-early`) is not settled at all. | A power cut, or the sim or PC crashing, shouldn't cost the player. A crash still counts. |
 | C3 | In Company mode a finished flight can't be deleted from the logbook. | The books are built on those flights. Journeys mode is unchanged. |
 | C3 | The Jobs page hides jobs no aircraft in the fleet could carry, unless the player turns that off. | A small aircraft's board was mostly work it couldn't fly. |
+| C4 | Hired pilots fly only aircraft kept for them, never one linked to the player's Hangar. Nothing is written to Journeys data. | Moving a Hangar aircraft means writing a new position into its saved state, which the sim later restores. Getting that wrong could park the player's aircraft somewhere bad, so it waits for a decision. It also means the player and a pilot never want the same aircraft. |
+| C4 | A pilot's type ratings are every type under a price limit for their rating. | The draft left open how a rating maps to types. This needs no per-pilot list to manage. |
+| C4 | Jobs and staff are part of the clock's state, and the clock is given the day's offers. | The standing rule has to pick jobs while time is being worked out. |
+| C4 | A hired pilot's result is stored as a `FlightSettlement` with `flownBy`. | So it shows with the player's own flights, and replaying it posts nothing twice. |
+| C4 | Hired pilots never crash or fail a job; they are only ever late. | A loss the player had no part in isn't fun, and it keeps the first version simple. |
 
 Still open:
 
@@ -816,5 +875,9 @@ Still open:
   consequence yet beyond not being able to buy, lease or use the shop.
 - **Station limits.** The app doesn't know how much each payload station can take, so a load plan can overload one
   station while the total is right.
+- **Pilots flying the player's aircraft.** Section 6.5 has a hired pilot move a Hangar aircraft and update its
+  Journeys save. C4 leaves that out; see section 11.
+- **The shop for pilots' aircraft.** A pilot brings a grounded aircraft home but doesn't book the shop. The player does.
+- **Training.** A pilot can't be trained up to a bigger type.
 - **Tuning.** Every number in `tuning.ts` is a first guess. A tuning pass comes once the mode is feature complete.
   It may take cues from how other company add-ons feel to play, but copies no product's data, formulas or names.

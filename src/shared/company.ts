@@ -271,6 +271,11 @@ export interface Job {
   /** The flight that completed it. */
   flightId?: string
   result?: JobResult
+  /** For a job a hired pilot is flying: when they left and when they land. */
+  departedAt?: number
+  arrivesAt?: number
+  /** A flight with nothing on board and no pay, to bring an aircraft home. */
+  positioning?: boolean
 }
 
 export interface JobResult {
@@ -301,6 +306,61 @@ export interface FlightSettlement {
   jobId: string | null
   jobOutcome: 'completed' | 'continues' | 'not-counted' | null
   notes: string[]
+  /** The hired pilot who flew it. Missing when the player did. */
+  flownBy?: string
+}
+
+// ---- Staff ----
+
+export interface StaffPilot {
+  id: string
+  /** The offer they were hired from, so the same person isn't offered again. */
+  candidateId: string
+  name: string
+  homeBase: string
+  /** 1..5. Sets which types they can fly and how well they fly them. */
+  rating: number
+  /** Catalog type ids. */
+  typeRatings: string[]
+  hours: number
+  monthlySalaryCents: number
+  hiredAt: number
+  status: 'available' | 'flying' | 'resting'
+  availableAt: number
+  nextSalaryAt: number
+  salariesPaid: number
+  /** The company aircraft they fly, if they have been given one. */
+  aircraftId: string | null
+  /** The standing rule: when free, take the best job on offer wherever their aircraft is. */
+  takesJobs: boolean
+  /** When they next look for work under the standing rule. */
+  nextLookAt: number | null
+  /** Set when they left the company. They stay on record for the books. */
+  leftAt?: number
+}
+
+/** Someone the company could hire this week. */
+export interface PilotCandidate {
+  id: string
+  name: string
+  rating: number
+  typeRatings: string[]
+  hours: number
+  monthlySalaryCents: number
+}
+
+export interface StaffView {
+  pilots: {
+    pilot: StaffPilot
+    /** What they are doing right now, in plain words. */
+    doing: string
+    aircraftName: string | null
+    typeNames: string[]
+  }[]
+  candidates: (PilotCandidate & { typeNames: string[] })[]
+  /** The aircraft kept for hired pilots, with who flies each. */
+  aircraft: { id: string; name: string; typeId: string; typeName: string; pilotId: string | null }[]
+  cashCents: number
 }
 
 // ---- What the window asks for: jobs and fleet ----
@@ -332,6 +392,10 @@ export interface FleetAircraft {
   release: { label: string; cents: number; note: string }
   /** For an owned aircraft: what the books say it is worth. */
   bookValueCents: number | null
+  /** The hired pilot who flies it, for an aircraft kept for pilots. */
+  pilot: { id: string; name: string } | null
+  /** True when its pilot could fly it home empty from where it is. */
+  canComeHome: boolean
   /** Everything booked against this aircraft so far. */
   earnedCents: number
   spentCents: number
@@ -370,12 +434,14 @@ export interface BoardJob {
   toName: string
   /** Why it can't be accepted right now, in plain words. Empty when it can. */
   blocked: string[]
-  /** The aircraft that could take it right now. */
-  canFly: { aircraftId: string; name: string }[]
+  /** The aircraft that could take it right now. One with a pilot named is flown by that pilot, not the player. */
+  canFly: { aircraftId: string; name: string; pilotName?: string }[]
   /** Whether any of the company's aircraft could carry it at all: seats, load, range and runways. True with no aircraft. */
   fits: boolean
   /** For a job in hand: the aircraft it is on. */
   aircraftName?: string
+  /** For a job a hired pilot flies or flew: their name. */
+  pilotName?: string
 }
 
 export interface JobBoard {

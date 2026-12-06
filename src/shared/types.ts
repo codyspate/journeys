@@ -1,6 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
-import type { Books, CompanyOverview, CompanySetupInput, FleetView, HowAcquired, JobBoard, LoansView, PayloadReport, StartingMoney } from './company'
+import type { Books, CompanyOverview, CompanySetupInput, FleetView, HowAcquired, JobBoard, LoansView, PayloadReport, StaffView, StartingMoney } from './company'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -186,8 +186,16 @@ export interface JourneysApi {
   companyBooks(): Promise<Books>
   /** The company's aircraft, and the Hangar aircraft it could rent. */
   companyFleet(): Promise<FleetView>
-  /** Adds a company aircraft flown as this Hangar aircraft, as the given catalog type: rented, leased or bought. */
-  acquireAircraft(airframeKey: string, typeId: string, how: HowAcquired): Promise<FleetView>
+  /** Adds a company aircraft of the given catalog type: rented, leased or bought. With a Hangar aircraft named, the player flies it as that one. With null, it is kept for hired pilots. */
+  acquireAircraft(airframeKey: string | null, typeId: string, how: HowAcquired): Promise<FleetView>
+  /** The pilots the company has hired, and this week's people to hire. */
+  companyStaff(): Promise<StaffView>
+  hirePilot(candidateId: string): Promise<StaffView>
+  letPilotGo(pilotId: string): Promise<StaffView>
+  /** Gives a pilot an aircraft, or none, and sets whether they find their own work in it. */
+  assignPilot(pilotId: string, aircraftId: string | null, takesJobs: boolean): Promise<StaffView>
+  /** Has an aircraft's pilot fly it to the home base with nothing on board. */
+  bringHome(aircraftId: string): Promise<FleetView>
   /** Hands back a rental, ends a lease, or sells an aircraft the company owns. */
   returnAircraft(aircraftId: string): Promise<FleetView>
   /** Sends an aircraft to the shop where it stands, for an inspection, a repair or both. */

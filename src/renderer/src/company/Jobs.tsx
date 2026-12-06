@@ -55,7 +55,9 @@ export function Settlement({ settlement }: { settlement: FlightSettlement }) {
   return (
     <li>
       <div className="history-line">
-        <strong>Flight on {new Date(settlement.at).toLocaleString()}</strong>
+        <strong>
+          {settlement.flownBy ? `${settlement.flownBy}'s flight` : 'Flight'} on {new Date(settlement.at).toLocaleString()}
+        </strong>
       </div>
       {settlement.lines.length > 0 && (
         <table className="books-table">
@@ -122,6 +124,23 @@ export function LoadReport({ report }: { report: PayloadReport }) {
           </tbody>
         </table>
       )}
+    </div>
+  )
+}
+
+/** A job a hired pilot is flying. Nothing for the player to do but wait. */
+function AwayJob({ entry }: { entry: BoardJob }) {
+  const { job } = entry
+  return (
+    <div className="card job-card">
+      <p className="eyebrow">
+        {entry.pilotName ?? 'A pilot'} is flying {entry.aircraftName ?? 'it'}
+      </p>
+      <Route entry={entry} />
+      <p>
+        {job.positioning ? 'Nothing on board: bringing the aircraft home.' : `${loadText(job)}.`}
+        {job.arrivesAt !== undefined ? ` Lands ${untilText(job.arrivesAt)}.` : ''}
+      </p>
     </div>
   )
 }
@@ -233,7 +252,14 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
       )}
       <p className="muted">Reputation {board.reputation} out of 100. It rises with jobs finished on time, and opens up work in bigger aircraft.</p>
 
-      {board.active.map((active) => (
+      {board.active
+        .filter((active) => active.job.flownBy !== 'player')
+        .map((active) => (
+          <AwayJob key={active.job.id} entry={active} />
+        ))}
+      {board.active
+        .filter((active) => active.job.flownBy === 'player')
+        .map((active) => (
         <div key={active.job.id}>
           <ActiveJob entry={active} onGiveUp={confirming === active.job.id ? undefined : () => setConfirming(active.job.id)} />
           {confirming === active.job.id && (
@@ -298,7 +324,7 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
                   <div className="card-actions">
                     {entry.canFly.map((option, index) => (
                       <button key={option.aircraftId} className={index > 0 ? 'secondary' : undefined} onClick={() => void act(() => window.journeys.acceptJob(entry.job.id, option.aircraftId))}>
-                        {entry.canFly.length > 1 || fleetSize > 1 ? `Accept for ${option.name}` : 'Accept'}
+                        {option.pilotName ? `Send ${option.pilotName} in ${option.name}` : entry.canFly.length > 1 || fleetSize > 1 ? `Accept for ${option.name}` : 'Accept'}
                       </button>
                     ))}
                   </div>
@@ -334,7 +360,7 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
               <li key={entry.job.id}>
                 <Route entry={entry} />
                 <p>
-                  {STATUS[entry.job.status]}
+                  {entry.job.positioning ? 'Brought home' : STATUS[entry.job.status]}
                   {entry.job.result ? `: paid ${formatMoney(entry.job.result.payoutCents)}.` : '.'}
                 </p>
                 {entry.job.result?.notes.map((note, index) => (

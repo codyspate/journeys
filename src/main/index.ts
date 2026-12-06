@@ -360,7 +360,12 @@ void app.whenReady().then(() => {
   ipcMain.handle('company:setup', (_event, input: CompanySetupInput) => company().setup(input))
   ipcMain.handle('company:books', () => company().books())
   ipcMain.handle('company:fleet', () => company().fleet())
-  ipcMain.handle('company:acquire', (_event, key: string, typeId: string, how: HowAcquired) => company().acquireAircraft(key, typeId, how))
+  ipcMain.handle('company:acquire', (_event, key: string | null, typeId: string, how: HowAcquired) => company().acquireAircraft(key ?? null, typeId, how))
+  ipcMain.handle('company:staff', () => company().staffView())
+  ipcMain.handle('company:hirePilot', (_event, candidateId: string) => company().hirePilot(candidateId))
+  ipcMain.handle('company:letPilotGo', (_event, pilotId: string) => company().letPilotGo(pilotId))
+  ipcMain.handle('company:assignPilot', (_event, pilotId: string, aircraftId: string | null, takesJobs: boolean) => company().assignPilot(pilotId, aircraftId ?? null, Boolean(takesJobs)))
+  ipcMain.handle('company:bringHome', (_event, aircraftId: string) => company().bringHome(aircraftId))
   ipcMain.handle('company:maintenance', (_event, aircraftId: string, work: { inspection: boolean; repair: boolean }) =>
     company().orderMaintenance(aircraftId, { inspection: Boolean(work?.inspection), repair: Boolean(work?.repair) })
   )

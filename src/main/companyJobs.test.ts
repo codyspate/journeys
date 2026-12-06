@@ -440,12 +440,12 @@ describe('older company files', () => {
   it('opens a company saved before jobs existed and adds what is missing', () => {
     service.setup(SETUP)
     service.close()
-    raw((db) => db.exec('DROP TABLE aircraft; DROP TABLE jobs; DROP TABLE settlements; DROP TABLE boards; PRAGMA user_version = 1'))
+    raw((db) => db.exec('DROP TABLE aircraft; DROP TABLE jobs; DROP TABLE settlements; DROP TABLE boards; DROP TABLE staff; PRAGMA user_version = 1'))
     service = open()
     expect(service.overview()!.company.name).toBe('Coastline Air')
     expect(service.fleet().aircraft).toEqual([])
     expect(service.jobBoard().airports[0].jobs.length).toBeGreaterThan(0)
-    expect(raw((db) => Number(db.prepare('PRAGMA user_version').get()?.user_version))).toBe(2)
+    expect(raw((db) => Number(db.prepare('PRAGMA user_version').get()?.user_version))).toBe(3)
   })
 })
 
@@ -814,5 +814,182 @@ describe('loans', () => {
     passTime(START + 6 * MONTH - 7 * DAY + HOUR)
     expect(service.loansView().loans[0].paymentsMade).toBe(1)
     expect(cash()).toBe(before - 1_216_59 - 576_00)
+  })
+})
+
+describe('staff and hired pilots', () => {
+  const MONTH = TUNING.clock.monthMs
+  const cash = () => service.overview()!.cashCents
+
+  /** A company with one hired pilot and a rented 172 kept for pilots, at home. */
+  function withPilot(takesJobs = false) {
+    service.setup(SETUP)
+    const pilotId = service.hirePilot(service.staffView().candidates[0].id).pilots[0].pilot.id
+    const aircraftId = service.acquireAircraft(null, 'c172', 'rented').aircraft[0].aircraft.id
+    service.assignPilot(pilotId, aircraftId, takesJobs)
+    return { pilotId, aircraftId }
+  }
+  /** The first job on offer the pilot's aircraft could take, moving on a day at a time until one comes up. */
+  function offerFor(aircraftId: string) {
+    for (let tries = 0; tries < 30; tries++) {
+      const offer = service.jobBoard().airports.flatMap((a) => a.jobs).find((j) => j.canFly.some((option) => option.aircraftId === aircraftId))
+      if (offer) return offer
+      now += DAY
+    }
+    throw new Error('No job came up')
+  }
+
+  it('offers people to hire each week, and hires one', () => {
+    service.setup(SETUP)
+    const offered = service.staffView()
+    expect(offered.pilots).toEqual([])
+    expect(offered.candidates).toHaveLength(TUNING.staff.offers)
+    expect(offered.candidates[0].typeNames).toContain('Cessna 172')
+    const view = service.hirePilot(offered.candidates[0].id)
+    expect(view.pilots).toHaveLength(1)
+    expect(view.pilots[0]).toMatchObject({ pilot: { name: offered.candidates[0].name, status: 'available', hiredAt: START, nextSalaryAt: START + MONTH }, doing: 'Waiting to be given an aircraft.', aircraftName: null })
+    expect(view.candidates.map((c) => c.id)).not.toContain(offered.candidates[0].id)
+    expect(() => service.hirePilot(offered.candidates[0].id)).toThrow("That pilot isn't looking for work any more.")
+    expect(cash()).toBe(75_000_00)
+    now += TUNING.staff.offersEveryMs
+    expect(service.staffView().candidates.map((c) => c.id)).not.toEqual(offered.candidates.map((c) => c.id))
+    expect(() => service.hirePilot(offered.candidates[1].id)).toThrow("That pilot isn't looking for work any more.")
+  })
+
+  it('pays a pilot each month, and their last part-month when they are let go', () => {
+    service.setup(SETUP)
+    const { pilot } = service.hirePilot(service.staffView().candidates[0].id).pilots[0]
+    passTime(START + MONTH + HOUR)
+    expect(cash()).toBe(75_000_00 - pilot.monthlySalaryCents)
+    expect(service.books().sinceStart.expenses).toEqual([{ code: ACCOUNT.salaries, name: 'Salaries', amountCents: pilot.monthlySalaryCents }])
+    passTime(START + MONTH + 15 * DAY)
+    const view = service.letPilotGo(pilot.id)
+    expect(view.pilots).toEqual([])
+    expect(cash()).toBe(75_000_00 - pilot.monthlySalaryCents - Math.round(pilot.monthlySalaryCents / 2))
+    expect(() => service.letPilotGo(pilot.id)).toThrow("That pilot doesn't work for the company any more.")
+    passTime(now + 2 * MONTH)
+    expect(cash()).toBe(75_000_00 - pilot.monthlySalaryCents - Math.round(pilot.monthlySalaryCents / 2))
+    expect(count('staff')).toBe(1)
+  })
+
+  it('keeps aircraft for pilots apart from the ones the player flies', () => {
+    service.setup(SETUP)
+    const pilotId = service.hirePilot(service.staffView().candidates[0].id).pilots[0].pilot.id
+    const mine = service.rentAircraft(KEY, 'c172').aircraft[0].aircraft.id
+    const fleet = service.acquireAircraft(null, 'c172', 'rented')
+    expect(fleet.aircraft[1]).toMatchObject({ aircraft: { airframeKey: null, registration: 'COASTLINE 1', location: 'KSAN' }, pilot: null, canComeHome: false })
+    expect(service.acquireAircraft(null, 'c152', 'rented').aircraft[2].aircraft.registration).toBe('COASTLINE 2')
+    expect(fleet.candidates.map((c) => c.airframeKey)).toEqual(['Mystery Machine|White'])
+    const theirs = fleet.aircraft[1].aircraft.id
+    expect(() => service.assignPilot(pilotId, mine, false)).toThrow('Old Blue is one you fly yourself. Pilots fly aircraft added for them on the Fleet page.')
+    expect(() => service.assignPilot(pilotId, 'nothing', false)).toThrow("That aircraft isn't in the fleet.")
+
+    for (const offer of service.jobBoard().airports[0].jobs) expect(offer.canFly.map((o) => o.name)).not.toContain('COASTLINE 1')
+    const view = service.assignPilot(pilotId, theirs, false)
+    expect(view.pilots[0]).toMatchObject({ aircraftName: 'COASTLINE 1', doing: 'Standing by with COASTLINE 1. Send them on a job from the Jobs page.' })
+    expect(view.aircraft.map((a) => [a.name, a.pilotId])).toEqual([['COASTLINE 1', pilotId], ['COASTLINE 2', null]])
+    expect(service.fleet().aircraft[1].pilot).toEqual({ id: pilotId, name: view.pilots[0].pilot.name })
+    expect(service.assignPilot(pilotId, null, true).pilots[0]).toMatchObject({ pilot: { aircraftId: null, takesJobs: false }, aircraftName: null })
+  })
+
+  it("won't give a pilot an aircraft they aren't rated for, or one another pilot flies", () => {
+    service.setup(SETUP)
+    let novice = service.staffView().candidates.find((c) => c.rating < 3)
+    for (let weeks = 0; !novice && weeks < 20; weeks++) {
+      now += TUNING.staff.offersEveryMs
+      novice = service.staffView().candidates.find((c) => c.rating < 3)
+    }
+    const first = service.hirePilot(novice!.id).pilots[0].pilot
+    const caravan = service.acquireAircraft(null, 'c208', 'rented').aircraft[0].aircraft.id
+    expect(() => service.assignPilot(first.id, caravan, true)).toThrow(`${first.name} isn't rated to fly the Cessna 208 Caravan.`)
+    const skyhawk = service.acquireAircraft(null, 'c172', 'rented').aircraft[1].aircraft.id
+    service.assignPilot(first.id, skyhawk, false)
+    const second = service.hirePilot(service.staffView().candidates[0].id).pilots[1].pilot
+    expect(() => service.assignPilot(second.id, skyhawk, false)).toThrow(`COASTLINE 2 is flown by ${first.name}.`)
+  })
+
+  it('sends a pilot on a job from the board: they leave at once, and the job is settled when they land', () => {
+    const { pilotId, aircraftId } = withPilot()
+    const offer = offerFor(aircraftId)
+    const name = service.staffView().pilots[0].pilot.name
+    expect(offer.canFly).toEqual([{ aircraftId, name: 'COASTLINE 1', pilotName: name }])
+    const before = cash()
+    const board = service.acceptJob(offer.job.id, aircraftId)
+    expect(board.active[0]).toMatchObject({ job: { id: offer.job.id, status: 'in-progress', flownBy: pilotId, departedAt: now }, aircraftName: 'COASTLINE 1', pilotName: name })
+    expect(service.jobInHand()).toBeNull()
+    expect(() => service.abandonJob(offer.job.id)).toThrow('A pilot is already flying this job. It will be finished when they land.')
+    expect(() => service.letPilotGo(pilotId)).toThrow(`${name} is in the air. They can go once they have landed.`)
+    expect(() => service.returnAircraft(aircraftId)).toThrow('This aircraft has a job in hand')
+    expect(service.staffView().pilots[0]).toMatchObject({ pilot: { status: 'flying' }, doing: `Flying a job from ${offer.job.from} to ${offer.job.to} in COASTLINE 1.` })
+    expect(service.fleet().aircraft[0].unavailable).toEqual([`${name} is flying it to ${offer.job.to}.`])
+    for (const other of board.airports.flatMap((a) => a.jobs)) expect(other.blocked[0]).toBe('COASTLINE 1 is out on a job with a pilot.')
+
+    // It is still under way after a restart, and lands on time.
+    service.close()
+    service = open()
+    const arrivesAt = service.jobBoard().active[0].job.arrivesAt!
+    passTime(arrivesAt - 60_000)
+    expect(service.jobBoard().active).toHaveLength(1)
+    passTime(arrivesAt + 60_000)
+    const after = service.jobBoard()
+    expect(after.active).toEqual([])
+    expect(after.history[0]).toMatchObject({ job: { id: offer.job.id, status: 'completed', result: { onTime: true, payoutCents: offer.job.payCents } }, pilotName: name })
+    const settlement = after.settlements[0]
+    expect(settlement).toMatchObject({ flightId: `ai:${offer.job.id}`, flownBy: name, jobOutcome: 'completed' })
+    expect(settlement.lines.map((l) => l.label.split(':')[0])).toEqual(['Fuel', `Landing fee at ${offer.job.to}`, 'Rental', 'Job pay'])
+    expect(cash()).toBe(before + settlement.lines.reduce((sum, line) => sum + line.amountCents, 0))
+    expect(after.reputation).toBe(TUNING.setup.startingReputation + 1)
+    expect(service.fleet().aircraft[0].aircraft).toMatchObject({ location: offer.job.to, status: 'available', busyUntil: null })
+    expect(service.staffView().pilots[0]).toMatchObject({ pilot: { status: 'resting' }, doing: 'Resting after a flight.' })
+    const resting = service.jobBoard().airports.find((a) => a.ident === offer.job.to)?.jobs[0]
+    if (resting) expect(resting.blocked[0]).toBe(`${name} is resting and can't fly COASTLINE 1 yet.`)
+    passTime(now + 3 * HOUR)
+    expect(service.staffView().pilots[0].pilot.status).toBe('available')
+  })
+
+  it('lets a pilot on the standing rule find their own work while the player is away', () => {
+    const { aircraftId } = withPilot(true)
+    expect(service.staffView().pilots[0].doing).toBe('Looking for work from KSAN.')
+    const before = cash()
+    passTime(START + 5 * DAY)
+    const board = service.jobBoard()
+    const flown = board.history.filter((entry) => entry.job.status === 'completed')
+    expect(flown.length).toBeGreaterThan(2)
+    for (const entry of flown) expect(entry.job.flownBy).not.toBe('player')
+    const aircraft = service.fleet().aircraft.find((a) => a.aircraft.id === aircraftId)!
+    expect(aircraft.aircraft.hours).toBeGreaterThan(2)
+    expect(aircraft.earnedCents).toBeGreaterThan(0)
+    expect(cash()).toBe(before + aircraft.earnedCents - aircraft.spentCents)
+    expect(board.reputation).toBeGreaterThan(TUNING.setup.startingReputation)
+    // The same history gives the same result.
+    const total = count('ledger_entries')
+    service.tick()
+    expect(count('ledger_entries')).toBe(total)
+  })
+
+  it('has a pilot bring an aircraft home with nothing on board', () => {
+    const { aircraftId } = withPilot()
+    expect(() => service.bringHome(aircraftId)).toThrow('COASTLINE 1 is already at KSAN.')
+    wearDown(aircraftId, { location: 'A42100' })
+    expect(service.fleet().aircraft[0].canComeHome).toBe(true)
+    const fleet = service.bringHome(aircraftId)
+    expect(fleet.aircraft[0]).toMatchObject({ aircraft: { status: 'on-job' }, canComeHome: false })
+    expect(service.staffView().pilots[0].doing).toBe('Bringing COASTLINE 1 to KSAN.')
+    expect(() => service.bringHome(aircraftId)).toThrow("isn't free to fly yet")
+    const before = cash()
+    passTime(now + 6 * HOUR)
+    expect(service.fleet().aircraft[0].aircraft).toMatchObject({ location: 'KSAN', status: 'available' })
+    const settlement = service.jobBoard().settlements[0]
+    expect(settlement.notes).toContain('COASTLINE 1 was brought to KSAN with nothing on board.')
+    expect(cash()).toBeLessThan(before)
+    expect(service.books().sinceStart.totalRevenueCents).toBe(0)
+  })
+
+  it('takes a pilot off an aircraft that leaves the fleet', () => {
+    const { aircraftId } = withPilot(true)
+    service.returnAircraft(aircraftId)
+    expect(service.staffView().pilots[0]).toMatchObject({ pilot: { aircraftId: null, nextLookAt: null }, doing: 'Waiting to be given an aircraft.' })
+    passTime(now + 2 * DAY)
+    expect(service.jobBoard().history).toEqual([])
   })
 })
