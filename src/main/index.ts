@@ -97,6 +97,8 @@ void app.whenReady().then(() => {
     const flight = logbook.flightsByIds([flightId])[0]
     if (!flight) return
     if (flight.status === 'in-progress') throw new Error("This flight is still being recorded. Delete it once it's finished.")
+    // Company mode only: the company's books are built on finished flights, so they stay.
+    if (inCompanyMode() && flight.status === 'complete') throw new Error("Finished flights can't be deleted in Company mode, because the company's books are built on them.")
     // The aircraft's latest flight moved it: without that flight, it's back where it set off from.
     const aircraft = flight.aircraft
     if (aircraft && logbook.flightsFor(aircraft.title, aircraft.livery, 1)[0]?.id === flightId) {

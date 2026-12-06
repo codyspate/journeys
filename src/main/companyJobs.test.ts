@@ -348,6 +348,20 @@ describe('settling a flight', () => {
     expect(service.recordFlight(fly('f5', 'KSAN', 'A42100'))).not.toBeNull()
   })
 
+  it('treats a flight cut short as never flown, unless it ended in a crash', () => {
+    const job = withJob()
+    const cash = service.overview()!.cashCents
+    now += 2 * HOUR
+    expect(service.recordFlight(fly('f1', job.from, job.to, { status: 'interrupted' }))).toBeNull()
+    expect(service.recordFlight(fly('f2', job.from, job.to, { status: 'ended-early' }))).toBeNull()
+    expect(service.overview()!.cashCents).toBe(cash)
+    expect(service.fleet().aircraft[0].aircraft).toMatchObject({ location: job.from, hours: 0, status: 'on-job' })
+    expect(service.jobBoard().active[0].job.status).toBe('accepted')
+    const crashed = service.recordFlight(fly('f3', job.from, job.to, { status: 'ended-early', extras: { aircraftClass: 'piston', emptyWeightLb: EMPTY_LB, preflight: null, crashedAt: now - 60_000 } as LogbookFlight['extras'] }))
+    expect(crashed).not.toBeNull()
+    expect(crashed!.jobOutcome).not.toBe('completed')
+  })
+
   it('uses the aircraft the sim had loaded when the flight has no aircraft recorded', () => {
     service.setup(SETUP)
     service.rentAircraft(KEY, 'c172')
@@ -586,6 +600,40 @@ describe('wear and the shop', () => {
     expect(() => service.orderMaintenance(id, { inspection: false, repair: true })).toThrow("There isn't enough wear to repair.")
   })
 
+  it('cancels shop work when the aircraft flies before it is done: the money comes back and the aircraft is as it was', () => {
+    const id = owned()
+    wearDown(id, { condition: 60, hoursSinceInspection: 80 })
+    const before = service.overview()!.cashCents
+    service.orderMaintenance(id, { inspection: true, repair: true })
+    now += 2 * HOUR
+    const settlement = service.recordFlight(fly('f1', 'KSAN', 'KSAN'))!
+    expect(settlement.notes).toContain('Old Blue flew before its inspection and repair was done, so the work was cancelled and $1,118.00 came back. It is as it was before it went in.')
+    const after = service.fleet().aircraft[0]
+    expect(after.aircraft).toMatchObject({ status: 'available', busyUntil: null, hoursSinceInspection: 81 })
+    expect(after.aircraft.condition).toBeCloseTo(59.95, 5)
+    expect(after.aircraft.work).toBeUndefined()
+    expect(after.aircraft.shop).toBeUndefined()
+    const flightCost = settlement.lines.reduce((sum, line) => sum + line.amountCents, 0)
+    expect(service.overview()!.cashCents).toBe(before + flightCost)
+    expect(service.books().entries.some((entry) => entry.reverses !== undefined)).toBe(true)
+  })
+
+  it('cancels the work too when the flight began before it was done and ended after', () => {
+    const id = owned()
+    wearDown(id, { hoursSinceInspection: 80 })
+    service.orderMaintenance(id, { inspection: true, repair: false })
+    passTime(now + 24 * HOUR + 30 * 60_000)
+    expect(service.fleet().aircraft[0].aircraft).toMatchObject({ status: 'available', hoursSinceInspection: 0 })
+    // This flight started an hour ago, half an hour before the shop was finished.
+    expect(service.recordFlight(fly('f1', 'KSAN', 'KSAN'))!.notes.join(' ')).toContain('the work was cancelled')
+    expect(service.fleet().aircraft[0].aircraft.hoursSinceInspection).toBe(81)
+    // A flight after the work was done leaves it alone.
+    service.orderMaintenance(id, { inspection: true, repair: false })
+    passTime(now + 30 * HOUR)
+    expect(service.recordFlight(fly('f2', 'KSAN', 'KSAN'))!.notes.join(' ')).not.toContain('cancelled')
+    expect(service.fleet().aircraft[0].aircraft.hoursSinceInspection).toBe(1)
+  })
+
   it('grounds a worn aircraft, and one past its inspection, until the shop has seen it', () => {
     const id = owned()
     wearDown(id, { condition: 30.4, hoursSinceInspection: 101.5 })
@@ -673,6 +721,23 @@ describe('jobs with several aircraft', () => {
     const board = service.jobBoard()
     expect(board.airports.map((a) => a.ident)).toEqual(['KSAN', 'A42100'])
     for (const offer of board.airports[1].jobs) expect(offer.canFly.map((option) => option.name)).not.toContain('Old Blue')
+  })
+
+  it('marks the jobs some aircraft in the fleet could carry, wherever it is', () => {
+    service.setup(SETUP)
+    for (const offer of service.jobBoard().airports[0].jobs) expect(offer.fits).toBe(true)
+    hangar[0].location = 'A42100'
+    service.rentAircraft(KEY, 'c152')
+    const seen: boolean[] = []
+    for (let d = 0; d < 20; d++) {
+      for (const offer of service.jobBoard().airports.find((a) => a.ident === 'KSAN')!.jobs) {
+        seen.push(offer.fits)
+        expect(offer.fits).toBe(!offer.blocked.some((reason) => reason.includes('the Cessna 152')))
+      }
+      now += DAY
+    }
+    expect(seen).toContain(true)
+    expect(seen).toContain(false)
   })
 })
 

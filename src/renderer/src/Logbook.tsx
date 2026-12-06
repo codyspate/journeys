@@ -30,7 +30,7 @@ function landingSummary(flight: LogbookFlight): string {
 }
 
 /** One flight opened from the table: its map, note and photos. */
-function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; onClose: () => void; onDeleted: () => void }) {
+function FlightDetail({ flight, kept, onClose, onDeleted }: { flight: LogbookFlight; kept: boolean; onClose: () => void; onDeleted: () => void }) {
   const [photos, setPhotos] = useState<FlightPhoto[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -50,7 +50,8 @@ function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; o
           {flight.aircraft?.title ?? 'Unknown aircraft'} · {new Date(flight.startedAt).toLocaleString()}
         </strong>
         <span className="banner-actions">
-          {flight.status !== 'in-progress' && (
+          {kept && <span className="muted">Finished flights are kept in Company mode</span>}
+          {flight.status !== 'in-progress' && !kept && (
             <button className="link" onClick={() => setDeleting(true)}>
               Delete flight
             </button>
@@ -88,6 +89,8 @@ export function Logbook() {
   const [flights, setFlights] = useState<LogbookFlight[] | null>(null)
   const [journals, setJournals] = useState<Record<string, FlightJournal>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [companyMode, setCompanyMode] = useState(false)
+  useEffect(() => void window.journeys.getSettings().then((settings) => setCompanyMode(settings.mode === 'company')), [])
   const selected = flights?.find((flight) => flight.id === selectedId) ?? null
 
   useEffect(() => {
@@ -117,6 +120,7 @@ export function Logbook() {
         <FlightDetail
           key={selected.id}
           flight={selected}
+          kept={companyMode && selected.status === 'complete'}
           onClose={() => setSelectedId(null)}
           onDeleted={() => {
             setFlights((all) => all?.filter((f) => f.id !== selected.id) ?? null)

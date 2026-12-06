@@ -61,7 +61,7 @@ function nextDue(state: CompanyState): Due | null {
         at: aircraft.busyUntil,
         run: (s) => {
           const { work: _work, ...rest } = aircraft
-          const back: CompanyAircraft = { ...rest, status: 'available', busyUntil: null }
+          const back: CompanyAircraft = { ...rest, status: 'available', busyUntil: null, ...(rest.shop ? { shop: { ...rest.shop, doneAt: aircraft.busyUntil! } } : {}) }
           return { state: { ...s, aircraft: replace(s.aircraft, back) }, text: `${aircraft.registration} came out of the shop.` }
         }
       })

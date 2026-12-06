@@ -553,7 +553,9 @@ jobs, and the board says why. The player can still fly it; the company only stop
 until bases arrive in C5. An inspection costs 25 hours of the type's hourly maintenance and takes 24 hours. A repair
 puts condition back to 100% for 0.04% of list price a point, and takes half an hour a point, four hours at least. The
 work is paid for when it is ordered; the aircraft is `in-maintenance` and can't take jobs or be let go until
-`busyUntil`, when the clock makes it available again.
+`busyUntil`, when the clock makes it available again. If the aircraft flies before then, the work is cancelled: the
+payment is reversed in the ledger and the aircraft goes back to the condition and inspection hours it went in with,
+before the flight's own wear. The flight's result says so.
 
 **Loans** (`loans.ts`). The company can owe up to a limit by difficulty ($500,000, $300,000, $200,000) plus 60% of
 the book value of the aircraft it owns. A loan is at least $5,000, at 6%, 8% or 10% a year by difficulty, over 12, 36
@@ -800,14 +802,12 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C3 | Each aircraft is one of the player's Hangar aircraft. | Aircraft that only AI pilots fly need C4. |
 | C3 | `Ownership` and `Loan` carry their own schedules (`nextPaymentAt`, `nextDepreciationAt`, `paymentsMade`). | The clock needs to know what is due next without re-reading the ledger. |
 
+| C3 | A flight cut short by anything but a crash (`interrupted` or `ended-early`) is not settled at all. | A power cut, or the sim or PC crashing, shouldn't cost the player. A crash still counts. |
+| C3 | In Company mode a finished flight can't be deleted from the logbook. | The books are built on those flights. Journeys mode is unchanged. |
+| C3 | The Jobs page hides jobs no aircraft in the fleet could carry, unless the player turns that off. | A small aircraft's board was mostly work it couldn't fly. |
+
 Still open:
 
-- **Deleting a settled flight.** Deleting a flight from the logbook leaves its charges and its job result in the
-  books. It could post reversals instead.
-- **Flights cut short by the app or sim closing.** They are closed at the next start, outside the recorder, so they
-  are never settled and cost nothing.
-- **Jobs the aircraft can't take.** Every board is mixed, so a small aircraft sees work it can't fly. That shows what
-  a bigger aircraft would earn, but the board might want a filter.
 - **Lights on aircraft that don't have them.** A missing beacon or landing light reads the same as one switched off.
   Until the aircraft catalog can say which lights a type has, those findings will be wrong for such aircraft.
 - **Logbook size.** Each sample carries about twenty more numbers, so the logbook grows roughly twice as fast per hour
@@ -816,5 +816,5 @@ Still open:
   consequence yet beyond not being able to buy, lease or use the shop.
 - **Station limits.** The app doesn't know how much each payload station can take, so a load plan can overload one
   station while the total is right.
-- **The shop doesn't know the aircraft is away.** The player can fly an aircraft that is in the shop. The flight is
-  settled as usual and the aircraft still comes out of the shop on time.
+- **Tuning.** Every number in `tuning.ts` is a first guess. A tuning pass comes once the mode is feature complete.
+  It may take cues from how other company add-ons feel to play, but copies no product's data, formulas or names.

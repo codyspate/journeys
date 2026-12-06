@@ -194,11 +194,14 @@ export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () 
   )
 }
 
+const FITS_ONLY = 'company.jobs.fitsOnly'
+
 /** The Jobs page: the jobs in hand, today's offers and what recent flights came to. */
 export function Jobs({ onChanged }: { onChanged: () => void }) {
   const [board, setBoard] = useState<JobBoard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [fitsOnly, setFitsOnly] = useState(() => localStorage.getItem(FITS_ONLY) !== 'no')
 
   const load = useCallback(() => {
     window.journeys.companyJobs().then((next) => next && setBoard(next), (e) => setError(errorText(e)))
@@ -254,14 +257,33 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
         </div>
       ))}
 
-      {board.airports.map((airport) => (
+      <label className="setting">
+        <input
+          type="checkbox"
+          checked={fitsOnly}
+          onChange={(e) => {
+            setFitsOnly(e.target.checked)
+            localStorage.setItem(FITS_ONLY, e.target.checked ? 'yes' : 'no')
+          }}
+        />
+        <span>
+          <strong>Only jobs my aircraft can carry</strong>
+          Hides work that needs more seats, load, range or runway than any aircraft in your fleet has.
+        </span>
+      </label>
+
+      {board.airports.map((airport) => {
+        const shown = fitsOnly ? airport.jobs.filter((entry) => entry.fits) : airport.jobs
+        const hidden = airport.jobs.length - shown.length
+        return (
         <section key={airport.ident} aria-label={`Jobs from ${airport.ident}`}>
           <h3>
             Jobs from {airport.ident} <span className="muted">{airport.name}</span>
           </h3>
           {airport.jobs.length === 0 && <p className="muted">Nothing more on offer here today. The board changes at midnight UTC.</p>}
+          {airport.jobs.length > 0 && shown.length === 0 && <p className="muted">Nothing here today that your aircraft can carry.</p>}
           <ul className="ledger job-list">
-            {airport.jobs.map((entry) => (
+            {shown.map((entry) => (
               <li key={entry.job.id}>
                 <Route entry={entry} />
                 <p>
@@ -284,8 +306,14 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
               </li>
             ))}
           </ul>
+          {hidden > 0 && (
+            <p className="muted">
+              {hidden} more {hidden === 1 ? 'job needs' : 'jobs need'} a different aircraft.
+            </p>
+          )}
         </section>
-      ))}
+        )
+      })}
 
       {board.settlements.length > 0 && (
         <section aria-label="Recent flights">

@@ -218,6 +218,18 @@ export interface CompanyAircraft {
   busyUntil: number | null
   /** What the shop is doing while it is in maintenance. */
   work?: 'inspection' | 'repair' | 'inspection and repair'
+  /** The latest visit to the shop, kept so a flight that began before the work was done can cancel it. */
+  shop?: {
+    orderedAt: number
+    /** Set once the work is finished. */
+    doneAt?: number
+    work: 'inspection' | 'repair' | 'inspection and repair'
+    /** The ledger entry that paid for it, reversed if the work is cancelled. */
+    entryId: string
+    costCents: number
+    /** How the aircraft stood before it went in. */
+    before: { condition: number; hoursSinceInspection: number }
+  }
   joinedAt: number
   /** Set when the aircraft left the fleet: handed back, lease ended, or sold. It stays on record for the books. */
   returnedAt?: number
@@ -360,6 +372,8 @@ export interface BoardJob {
   blocked: string[]
   /** The aircraft that could take it right now. */
   canFly: { aircraftId: string; name: string }[]
+  /** Whether any of the company's aircraft could carry it at all: seats, load, range and runways. True with no aircraft. */
+  fits: boolean
   /** For a job in hand: the aircraft it is on. */
   aircraftName?: string
 }

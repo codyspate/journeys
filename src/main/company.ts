@@ -463,16 +463,20 @@ export class CompanyService {
         { account: ACCOUNT.cash, amountCents: -costCents, aircraftId: aircraft.id }
       ]
     }
-    this.post(draft, () =>
+    const ledger = this.ledger(company)
+    this.transaction(() => {
+      const { entry, posted } = post(ledger, draft, this.newId)
+      if (!posted) return
       this.saveAircraft(company, {
         ...aircraft,
         status: 'in-maintenance',
         work: name,
+        shop: { orderedAt: now, work: name, entryId: entry.id, costCents, before: { condition: aircraft.condition, hoursSinceInspection: aircraft.hoursSinceInspection } },
         busyUntil: now + ((inspection?.hours ?? 0) + (repair?.hours ?? 0)) * HOUR_MS,
         hoursSinceInspection: inspection ? 0 : aircraft.hoursSinceInspection,
         condition: repair ? 100 : aircraft.condition
       })
-    )
+    })
     return this.fleet()
   }
 
@@ -532,6 +536,7 @@ export class CompanyService {
       toName: name(job.to),
       blocked: [],
       canFly: [],
+      fits: true,
       ...(job.aircraftId ? { aircraftName: this.aircraft(company).find((aircraft) => aircraft.id === job.aircraftId)?.registration } : {})
     })
 
@@ -613,15 +618,27 @@ export class CompanyService {
     const aircraft = flown ? this.fleetOf(company).find((candidate) => candidate.airframeKey === flown) : undefined
     if (!aircraft || !flown || flight.startedAt < aircraft.joinedAt) return null
     if (flight.status === 'in-progress' || (flight.takeoffAt === null && !flight.startedAirborne)) return null
+    // A flight cut short by anything but a crash, such as a power cut or the sim closing, is treated as never flown.
+    if (flight.status !== 'complete' && flight.extras?.crashedAt === undefined) return null
     const settled = this.db.prepare('SELECT data FROM settlements WHERE company_id = ? AND flight_id = ?').get(company.id, flight.id)
     if (settled) return JSON.parse(String(settled.data)) as FlightSettlement
+
+    // An aircraft that flies before the shop has finished with it never had the work: it is as it was, and the money comes back.
+    const shop = aircraft.shop
+    const cancelled = shop && (shop.doneAt === undefined ? (flight.endedAt ?? flight.startedAt) > shop.orderedAt : flight.startedAt < shop.doneAt) ? shop : null
+    const asFlown = (): CompanyAircraft => {
+      if (!cancelled) return aircraft
+      const { shop: _shop, work: _work, ...rest } = aircraft
+      const inShop = aircraft.status === 'in-maintenance'
+      return { ...rest, ...cancelled.before, status: inShop ? 'available' : aircraft.status, busyUntil: inShop ? null : aircraft.busyUntil }
+    }
 
     const world = this.world
     const earlier = world.flightsFor(flown).find((other) => other.id !== flight.id && other.startedAt < flight.startedAt)
     const result = settleFlight({
       flight,
       samples: world.samples(flight.id),
-      aircraft,
+      aircraft: asFlown(),
       type: this.typeOf(aircraft),
       job: this.jobs(company).find((job) => isOpen(job) && job.aircraftId === aircraft.id) ?? null,
       difficulty: company.difficulty,
@@ -630,17 +647,27 @@ export class CompanyService {
       airportAt: (point) => (point ? world.airports.nearest(point.lat, point.lon, TUNING.settlement.atAirportNm) : null),
       airport: (ident) => world.airports.get(ident)
     })
+    const settlement: FlightSettlement = cancelled
+      ? {
+          ...result.settlement,
+          notes: [
+            ...result.settlement.notes,
+            `${aircraft.registration} flew before its ${cancelled.work} was done, so the work was cancelled and ${formatMoney(cancelled.costCents)} came back. It is as it was before it went in.`
+          ]
+        }
+      : result.settlement
     const ledger = this.ledger(company)
     this.transaction(() => {
+      if (cancelled) reverse(ledger, cancelled.entryId, { postedAt: flight.endedAt ?? this.now(), memo: `Cancelled the ${cancelled.work} of ${aircraft.registration}: it flew before the work was done` }, this.newId)
       for (const entry of result.entries) post(ledger, entry, this.newId)
       this.saveAircraft(company, result.aircraft)
       if (result.job) this.saveJob(company, result.job)
       if (result.reputationDelta !== 0) this.saveCompany({ ...company, reputation: clampReputation(company.reputation + result.reputationDelta) })
       this.db
         .prepare('INSERT INTO settlements (company_id, flight_id, at, data) VALUES (?, ?, ?, ?)')
-        .run(company.id, flight.id, result.settlement.at, JSON.stringify(result.settlement))
+        .run(company.id, flight.id, settlement.at, JSON.stringify(settlement))
     })
-    return result.settlement
+    return settlement
   }
 
   close(): void {
@@ -658,8 +685,8 @@ export class CompanyService {
    * Which aircraft could take a job right now, and when none can, why not: the reasons for the aircraft best placed
    * to take it, in plain words.
    */
-  private whoCanFly(company: Company, job: Job, fleet: CompanyAircraft[], open: Job[]): { blocked: string[]; canFly: { aircraftId: string; name: string }[] } {
-    if (fleet.length === 0) return { blocked: ['Rent, lease or buy an aircraft on the Fleet page to take jobs.'], canFly: [] }
+  private whoCanFly(company: Company, job: Job, fleet: CompanyAircraft[], open: Job[]): { blocked: string[]; canFly: { aircraftId: string; name: string }[]; fits: boolean } {
+    if (fleet.length === 0) return { blocked: ['Rent, lease or buy an aircraft on the Fleet page to take jobs.'], canFly: [], fits: true }
     const airports = this.requireWorld().airports
     const now = this.now()
     const reasons = fleet.map((aircraft) => {
@@ -671,13 +698,15 @@ export class CompanyService {
         list.push(aircraft.location ? `${aircraft.registration} is at ${aircraft.location}, and this job starts at ${job.from}.` : `${aircraft.registration} isn't parked at ${job.from}, where this job starts.`)
       }
       if (company.reputation < job.minReputation) list.push(`Needs a reputation of ${job.minReputation}. Yours is ${company.reputation}.`)
-      list.push(...fitProblems(job, type, airports.get(job.from), airports.get(job.to)).map((problem) => problem.message))
-      return { aircraft, list }
+      const problems = fitProblems(job, type, airports.get(job.from), airports.get(job.to))
+      list.push(...problems.map((problem) => problem.message))
+      return { aircraft, list, fits: problems.length === 0 }
     })
     const canFly = reasons.filter((entry) => entry.list.length === 0).map((entry) => ({ aircraftId: entry.aircraft.id, name: entry.aircraft.registration }))
-    if (canFly.length > 0) return { blocked: [], canFly }
+    const fits = reasons.some((entry) => entry.fits)
+    if (canFly.length > 0) return { blocked: [], canFly, fits }
     const there = reasons.find((entry) => entry.aircraft.location === job.from) ?? (fleet.length === 1 ? reasons[0] : null)
-    return { blocked: there ? there.list : [`None of your aircraft is at ${job.from}, where this job starts.`], canFly: [] }
+    return { blocked: there ? there.list : [`None of your aircraft is at ${job.from}, where this job starts.`], canFly: [], fits }
   }
 
   /** An airport's offers for one day. Kept once worked out, so the board reads the same all day. */
