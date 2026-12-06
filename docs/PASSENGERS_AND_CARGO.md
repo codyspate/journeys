@@ -71,6 +71,15 @@ never goes below zero.
 
 Journeys already records nearly all of this. The new work is scoring it as the flight goes and explaining it well.
 
+**Procedure lines.** The report also has a line for each thing done or missed that the recorder can tell: lights for
+the phase of flight, flaps and gear inside their speed limits, speed under 10,000 ft, the seatbelt sign, and so on.
+
+- **Only what applies to that aircraft counts.** A light aircraft with no seatbelt sign is never marked down for one,
+  and fixed gear is never marked down for gear speed.
+- **When the app can't tell whether the aircraft has something, it doesn't count.** A light that reads as off on an
+  aircraft that may not have one is left out of the report, not held against the pilot.
+- Each check says what it looked at, so a line the player disagrees with can be understood.
+
 ## 6. When it goes wrong
 
 | What happened | Fare | Reputation |
@@ -127,13 +136,16 @@ Each step ends with a report, as before.
 | | Goal | Done when |
 |---|---|---|
 | **P1** | Carry and be paid, inside Journeys | The setting, "Who's going where" on any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. Company mode's screens are hidden. |
-| **P2** | Comfort | A live comfort score per party, the kinds of traveller and cargo, and the line-by-line report. |
+| **P2** | Comfort and procedures | A live comfort score per party, the kinds of traveller and cargo, procedure lines for what applies to the aircraft, and the line-by-line report. |
 | **P3** | Demand and reputation | Offers drawn from likely travel and shipping, part-way rides, and reputation by place. |
 | **P4** | Story | Each party's reason for travelling, and who was carried written into the logbook and the Journey. |
 | **P5** | Tuning | A pass over every number, from play. |
+| Later | Cabin sound | Reactions tied to comfort and the landing. Waits on finding audio that can be used. |
 
 ## 11. Open questions
 
+- **How the app knows what an aircraft has,** such as a seatbelt sign, retractable gear or each light. Some can be
+  read from the sim; the rest need the aircraft catalog, and anything unknown doesn't count.
 - **How the app knows an aircraft's seats and payload.** Company mode asks the player to say what type it is. It could
   instead read the payload stations and weights from the sim.
 - **Whether reputation should also have one overall figure,** for showing on Home.
