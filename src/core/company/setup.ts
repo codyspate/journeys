@@ -3,6 +3,7 @@ import { DIFFICULTIES } from '../../shared/company'
 import { formatMoney } from '../../shared/money'
 import { ACCOUNT } from './accounts'
 import type { EntryDraft } from './ledger'
+import { withSchedule } from './loans'
 import { TUNING } from './tuning'
 
 /** What each difficulty starts a company with, for the setup screen. */
@@ -71,7 +72,7 @@ export function startCompany(input: CompanySetupInput, now: number, ids: { compa
   ]
   let loan: Loan | null = null
   if (starting.loan) {
-    loan = { id: ids.loan, ...starting.loan, takenAt: now, balanceCents: starting.loan.principalCents }
+    loan = withSchedule({ id: ids.loan, ...starting.loan, takenAt: now, balanceCents: starting.loan.principalCents }, now)
     entries.push({
       postedAt: now,
       idempotencyKey: `loan:${loan.id}:drawdown`,

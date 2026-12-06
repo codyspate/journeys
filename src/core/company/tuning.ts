@@ -122,6 +122,79 @@ export const TUNING = {
     /** A job still unfinished this long after it was due has failed. */
     failAfterDueHours: 48
   },
+  /** Company time. */
+  clock: {
+    /** Payments, leases and depreciation come round every 30 days of company time. */
+    monthMs: 30 * 24 * 3_600_000,
+    /** After longer away than this, the rest of the time is skipped, so a long break doesn't sink the company. */
+    catchUpDays: { relaxed: 3, standard: 7, hard: 14 }
+  },
+  /** Buying, leasing and selling aircraft. */
+  fleet: {
+    /** A lease costs this share of the list price each month, for at least this many months. */
+    leaseMonthlyShare: 0.012,
+    leaseTermMonths: 12,
+    /** Ending a lease inside its term costs this many months' payments. */
+    leaseEarlyEndMonths: 1,
+    /** What a dealer pays for an aircraft in perfect condition, as a share of list price. */
+    resaleShare: 0.85,
+    /** The share of that kept by an aircraft at zero condition. Condition in between is pro rata. */
+    resaleWornShare: 0.4,
+    /** Resale falls by this share for each 1,000 hours flown for the company, down to a floor. */
+    resalePerThousandHours: 0.1,
+    resaleHoursFloor: 0.5,
+    /** The books write an aircraft down to this share of its price, evenly over this many months. */
+    residualShare: 0.3,
+    depreciationMonths: 120
+  },
+  /** How flying wears an owned or leased aircraft. Amounts are points of condition, out of 100. */
+  wear: {
+    perHour: 0.05,
+    /** Touchdowns harder than each rate. The hardest one that applies counts. */
+    hardLanding: [
+      { overFpm: 900, points: 8 },
+      { overFpm: 600, points: 3 },
+      { overFpm: 400, points: 1 }
+    ],
+    perBounce: 0.5,
+    /** Peak G above each level. The highest one that applies counts. */
+    highG: [
+      { overG: 3.5, points: 4 },
+      { overG: 2.5, points: 1 }
+    ],
+    perOverspeed: 1,
+    perStall: 0.3,
+    /** Stall warnings past this many on one flight add nothing more. */
+    stallsCounted: 5,
+    crash: 40,
+    difficulty: { relaxed: 0.6, standard: 1, hard: 1.5 }
+  },
+  /** The shop. */
+  maintenance: {
+    /** Below this condition an aircraft is grounded until repaired. */
+    groundedBelow: { relaxed: 20, standard: 35, hard: 50 },
+    /** An inspection costs this many hours of the type's hourly maintenance, and takes this long. */
+    inspectionHoursOfCost: 25,
+    inspectionHours: 24,
+    /** Repair costs this share of list price for each point of condition put back, and takes this long a point. */
+    repairSharePerPoint: 0.0004,
+    repairHoursPerPoint: 0.5,
+    repairMinHours: 4,
+    /** Less wear than this isn't worth a repair. */
+    repairMinPoints: 1,
+    /** Away from the home base, a large airport's shop charges this much more. */
+    awayFactor: 1.5
+  },
+  /** Borrowing. */
+  loans: {
+    /** The most the company can owe in total, before anything it owns is counted. */
+    baseLimitCents: { relaxed: 500_000_00, standard: 300_000_00, hard: 200_000_00 },
+    /** On top of that, this share of what its owned aircraft are worth in the books. */
+    limitShareOfFleet: 0.6,
+    annualRateBps: { relaxed: 600, standard: 800, hard: 1000 },
+    termsMonths: [12, 36, 60],
+    minimumCents: 5_000_00
+  },
   /** Putting a job's load into the aircraft in the sim. */
   payload: {
     /** A station counts as set when it reads back this close to what was asked. */

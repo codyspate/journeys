@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AirportIndex } from '../core/airports'
+import { ACCOUNT } from '../core/company/accounts'
 import { TUNING } from '../core/company/tuning'
 import type { CompanySetupInput, Job } from '../shared/company'
 import type { Airport } from '../shared/journey'
@@ -81,10 +82,26 @@ function withJob(): Job {
   service.rentAircraft(KEY, 'c172')
   for (let tries = 0; tries < 30; tries++) {
     const offer = service.jobBoard().airports.flatMap((a) => a.jobs).find((j) => j.blocked.length === 0)
-    if (offer) return service.acceptJob(offer.job.id).active!.job
+    if (offer) return service.acceptJob(offer.job.id).active[0].job
     now += DAY
   }
   throw new Error('No job a 172 could take came up in a month')
+}
+
+/** Lets company time run to a moment, a day at a time, the way the app does while it is open. */
+function passTime(until: number): void {
+  while (now < until) {
+    now = Math.min(until, now + DAY)
+    service.tick()
+  }
+}
+
+/** Changes a saved aircraft directly, to stand in for a lot of flying. */
+function wearDown(id: string, change: Record<string, unknown>): void {
+  raw((db) => {
+    const row = db.prepare('SELECT data FROM aircraft WHERE id = ?').get(id)!
+    db.prepare('UPDATE aircraft SET data = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(String(row.data)), ...change }), id)
+  })
 }
 
 beforeEach(() => {
@@ -127,12 +144,13 @@ describe('the fleet', () => {
     expect(service.books().entries).toHaveLength(before)
   })
 
-  it('allows one aircraft at a time, and needs a known type and a Hangar aircraft', () => {
+  it('needs a known type and a Hangar aircraft, and takes each Hangar aircraft once', () => {
     service.setup(SETUP)
     expect(() => service.rentAircraft(KEY, 'zeppelin')).toThrow('Choose what type of aircraft this is.')
     expect(() => service.rentAircraft('Gone|Away', 'c172')).toThrow("isn't in your Hangar any more")
     service.rentAircraft(KEY, 'c172')
-    expect(() => service.rentAircraft('Mystery Machine|White', 'c152')).toThrow('The company can have one aircraft for now. Hand back Old Blue first.')
+    expect(() => service.rentAircraft(KEY, 'c152')).toThrow('Old Blue is already in the fleet.')
+    expect(service.rentAircraft('Mystery Machine|White', 'c152').aircraft).toHaveLength(2)
   })
 
   it('hands an aircraft back, keeps it on record, and lets another be rented', () => {
@@ -156,10 +174,10 @@ describe('the job board', () => {
   it('shows jobs at the home base before there is an aircraft, and says what is needed', () => {
     service.setup(SETUP)
     const board = service.jobBoard()
-    expect(board.active).toBeNull()
+    expect(board.active).toEqual([])
     expect(board.airports.map((a) => a.ident)).toEqual(['KSAN'])
     expect(board.airports[0].jobs.length).toBeGreaterThan(0)
-    for (const offer of board.airports[0].jobs) expect(offer.blocked).toEqual(['Rent an aircraft on the Fleet page to take jobs.'])
+    for (const offer of board.airports[0].jobs) expect(offer.blocked).toEqual(['Rent, lease or buy an aircraft on the Fleet page to take jobs.'])
     expect(board.reputation).toBe(TUNING.setup.startingReputation)
   })
 
@@ -204,9 +222,9 @@ describe('the job board', () => {
     const job = withJob()
     expect(job).toMatchObject({ status: 'accepted', acceptedAt: now, flownBy: 'player', from: 'KSAN' })
     const board = service.jobBoard()
-    expect(board.active?.job.id).toBe(job.id)
+    expect(board.active[0]?.job.id).toBe(job.id)
     expect(board.airports.flatMap((a) => a.jobs).map((o) => o.job.id)).not.toContain(job.id)
-    for (const offer of board.airports.flatMap((a) => a.jobs)) expect(offer.blocked).toContain('You have a job in hand. Finish it or give it up to take another.')
+    for (const offer of board.airports.flatMap((a) => a.jobs)) expect(offer.blocked).toContain('Old Blue has a job in hand. Finish it or give it up to take another.')
     expect(service.fleet().aircraft[0].aircraft).toMatchObject({ status: 'on-job', assignedTo: 'player' })
   })
 
@@ -223,13 +241,13 @@ describe('the job board', () => {
     expect(() => service.acceptJob(job.id)).toThrow("That job isn't on offer any more.")
     expect(() => service.acceptJob('KSAN-1-0')).toThrow("That job isn't on offer any more.")
     const other = service.jobBoard().airports[0].jobs[0]
-    expect(() => service.acceptJob(other.job.id)).toThrow('You have a job in hand')
+    expect(() => service.acceptJob(other.job.id)).toThrow('Old Blue has a job in hand')
   })
 
   it('gives up a job for some reputation, and frees the aircraft', () => {
     const job = withJob()
     const board = service.abandonJob(job.id)
-    expect(board.active).toBeNull()
+    expect(board.active).toEqual([])
     expect(board.history[0].job).toMatchObject({ id: job.id, status: 'abandoned' })
     expect(board.reputation).toBe(TUNING.setup.startingReputation + TUNING.settlement.reputation.abandoned)
     expect(service.fleet().aircraft[0].aircraft.status).toBe('available')
@@ -239,11 +257,11 @@ describe('the job board', () => {
 
   it('fails a job left unfinished long after it was due', () => {
     const job = withJob()
-    now = job.dueBy + TUNING.jobs.failAfterDueHours * HOUR - 1000
-    expect(service.jobBoard().active?.job.id).toBe(job.id)
+    passTime(job.dueBy + TUNING.jobs.failAfterDueHours * HOUR - 1000)
+    expect(service.jobBoard().active[0]?.job.id).toBe(job.id)
     now += 2000
     const board = service.jobBoard()
-    expect(board.active).toBeNull()
+    expect(board.active).toEqual([])
     expect(board.history[0].job.status).toBe('failed')
     expect(board.reputation).toBe(TUNING.setup.startingReputation + TUNING.settlement.reputation.failed)
     expect(service.fleet().aircraft[0].aircraft.status).toBe('available')
@@ -254,7 +272,7 @@ describe('the job board', () => {
     service.setRunning(false)
     now += 5 * DAY
     service.setRunning(true)
-    expect(service.jobBoard().active?.job.dueBy).toBe(job.dueBy + 5 * DAY)
+    expect(service.jobBoard().active[0]?.job.dueBy).toBe(job.dueBy + 5 * DAY)
   })
 })
 
@@ -271,7 +289,7 @@ describe('settling a flight', () => {
     expect(service.overview()!.company.reputation).toBe(TUNING.setup.startingReputation + 1)
 
     const board = service.jobBoard()
-    expect(board.active).toBeNull()
+    expect(board.active).toEqual([])
     expect(board.history[0].job).toMatchObject({ id: job.id, status: 'completed', flightId: 'f1', result: { onTime: true, payoutCents: job.payCents } })
     expect(board.settlements).toEqual([settlement])
     expect(board.airports.map((a) => a.ident)).toEqual([job.to, 'KSAN'])
@@ -344,7 +362,7 @@ describe('settling a flight', () => {
     const stop = all.find((a) => a.ident !== job.from && a.ident !== job.to)!.ident
     now += 2 * HOUR
     expect(service.recordFlight(fly('f1', job.from, stop))).toMatchObject({ jobOutcome: 'continues' })
-    expect(service.jobBoard().active?.job.status).toBe('in-progress')
+    expect(service.jobBoard().active[0]?.job.status).toBe('in-progress')
     now += 2 * HOUR
     expect(service.recordFlight(fly('f2', stop, job.to))).toMatchObject({ jobOutcome: 'completed' })
     expect(service.jobBoard().history[0].job).toMatchObject({ status: 'completed', flightId: 'f2' })
@@ -358,7 +376,7 @@ describe('settling a flight', () => {
     const settlement = service.recordFlight(flight)!
     expect(settlement.jobOutcome).toBe('not-counted')
     expect(settlement.lines.map((l) => l.label)).toEqual([`Landing fee at ${job.to}`, 'Rental: 1.0 h at $70.00 an hour'])
-    expect(service.jobBoard().active?.job.status).toBe('accepted')
+    expect(service.jobBoard().active[0]?.job.status).toBe('accepted')
     expect(service.books().sinceStart.totalRevenueCents).toBe(0)
   })
 
@@ -377,7 +395,7 @@ describe('settling a flight', () => {
     expect(count('ledger_entries')).toBe(entries)
     expect(count('settlements')).toBe(0)
     expect(service.overview()!.cashCents).toBe(cash)
-    expect(service.jobBoard().active?.job.status).toBe('accepted')
+    expect(service.jobBoard().active[0]?.job.status).toBe('accepted')
     expect(service.fleet().aircraft[0].aircraft).toMatchObject({ location: 'KSAN', hours: 0, status: 'on-job' })
   })
 })
@@ -414,5 +432,322 @@ describe('older company files', () => {
     expect(service.fleet().aircraft).toEqual([])
     expect(service.jobBoard().airports[0].jobs.length).toBeGreaterThan(0)
     expect(raw((db) => Number(db.prepare('PRAGMA user_version').get()?.user_version))).toBe(2)
+  })
+})
+
+describe('buying, leasing and selling', () => {
+  const MONTH = TUNING.clock.monthMs
+  const cash = () => service.overview()!.cashCents
+
+  it('buys an aircraft outright: cash becomes an aircraft in the books', () => {
+    service.setup(SETUP)
+    const fleet = service.acquireAircraft(KEY, 'c152', 'owned')
+    expect(fleet.aircraft[0]).toMatchObject({
+      aircraft: { typeId: 'c152', ownership: { kind: 'owned', priceCents: 48_000_00, depreciatedCents: 0, nextDepreciationAt: START + MONTH }, condition: 100 },
+      bookValueCents: 48_000_00,
+      hoursToInspection: 100,
+      groundedBelow: 35,
+      unavailable: [],
+      release: { label: 'Sell it', cents: 40_800_00 }
+    })
+    expect(fleet.cashCents).toBe(27_000_00)
+    const sheet = service.books().balanceSheet
+    expect(sheet.totalAssetsCents).toBe(75_000_00)
+    expect(sheet.assets.find((line) => line.code === ACCOUNT.aircraft)?.amountCents).toBe(48_000_00)
+  })
+
+  it("won't buy what the company can't pay for, and changes nothing", () => {
+    service.setup(SETUP)
+    const entries = count('ledger_entries')
+    expect(() => service.acquireAircraft(KEY, 'c172', 'owned')).toThrow('That takes $150,000.00 now, and the company has $75,000.00. A loan could cover the difference.')
+    expect(() => service.acquireAircraft(KEY, 'c172', 'borrowed' as never)).toThrow('Choose to rent, lease or buy.')
+    expect(count('aircraft')).toBe(0)
+    expect(count('ledger_entries')).toBe(entries)
+  })
+
+  it('leases an aircraft: the first month now, then one each month', () => {
+    service.setup(SETUP)
+    const leased = service.acquireAircraft(KEY, 'c172', 'leased').aircraft[0]
+    expect(leased.aircraft.ownership).toEqual({ kind: 'leased', monthlyCents: 1_800_00, endsAt: START + 12 * MONTH, nextPaymentAt: START + MONTH, paymentsMade: 1 })
+    expect(leased.release).toMatchObject({ label: 'End the lease', cents: -1_800_00 })
+    expect(cash()).toBe(73_200_00)
+    passTime(START + MONTH - HOUR)
+    expect(cash()).toBe(73_200_00)
+    passTime(START + 2 * MONTH + HOUR)
+    expect(cash()).toBe(69_600_00)
+    expect(service.fleet().aircraft[0].aircraft.ownership).toMatchObject({ paymentsMade: 3, nextPaymentAt: START + 3 * MONTH })
+    expect(service.fleet().aircraft[0].spentCents).toBe(5_400_00)
+  })
+
+  it('ends a lease early for one more payment, and for nothing once the term is over', () => {
+    service.setup(SETUP)
+    const early = service.acquireAircraft(KEY, 'c152', 'leased').aircraft[0].aircraft.id
+    expect(service.returnAircraft(early).aircraft).toEqual([])
+    expect(cash()).toBe(75_000_00 - 2 * 576_00)
+
+    const later = service.acquireAircraft(KEY, 'c152', 'leased').aircraft[0].aircraft.id
+    passTime(now + 12 * MONTH + HOUR)
+    const before = cash()
+    expect(service.fleet().aircraft[0].release).toMatchObject({ cents: 0 })
+    service.returnAircraft(later)
+    expect(cash()).toBe(before)
+  })
+
+  it('writes an owned aircraft down each month, and books the loss when it is sold', () => {
+    service.setup(SETUP)
+    const id = service.acquireAircraft(KEY, 'c152', 'owned').aircraft[0].aircraft.id
+    passTime(START + 2 * MONTH + HOUR)
+    expect(cash()).toBe(27_000_00)
+    expect(service.fleet().aircraft[0]).toMatchObject({ bookValueCents: 47_440_00, aircraft: { ownership: { depreciatedCents: 560_00 } } })
+    expect(service.books().sinceStart.expenses).toEqual([{ code: ACCOUNT.depreciation, name: 'Depreciation', amountCents: 560_00 }])
+
+    const fleet = service.returnAircraft(id)
+    expect(fleet.aircraft).toEqual([])
+    expect(fleet.candidates.map((c) => c.airframeKey)).toContain(KEY)
+    expect(cash()).toBe(67_800_00)
+    const books = service.books()
+    // The aircraft and its write-downs are off the books: cash is all the company has.
+    expect(books.balanceSheet.totalAssetsCents).toBe(67_800_00)
+    expect(books.sinceStart.revenue).toEqual([{ code: ACCOUNT.aircraftSaleGainOrLoss, name: 'Gain or loss on aircraft sale', amountCents: -6_640_00 }])
+    passTime(now + 2 * MONTH)
+    expect(service.books().sinceStart.totalExpensesCents).toBe(560_00)
+  })
+})
+
+describe('wear and the shop', () => {
+  const owned = () => {
+    service.setup(SETUP)
+    return service.acquireAircraft(KEY, 'c152', 'owned').aircraft[0].aircraft.id
+  }
+  const hardAt = (ident: string): Partial<LogbookFlight> => {
+    const { lat, lon } = index.get(ident)!
+    return { landings: [{ t: now, lat, lon, touchdownFpm: -700, maxG: 1.8, iasKts: 60, gsKts: 58, headwindKts: 0, crosswindKts: 0, bounces: 0 }] }
+  }
+
+  it('charges upkeep by the hour and wears the aircraft on a flight in one the company owns', () => {
+    owned()
+    now += 2 * HOUR
+    const settlement = service.recordFlight(fly('f1', 'KSAN', 'A42100', hardAt('A42100')))!
+    expect(settlement.lines.map((l) => l.label)).toEqual(['Landing fee at A42100', 'Upkeep: 1.0 h at $14.00 an hour'])
+    expect(settlement.notes).toContain('Hard landing at 700 fpm: condition −3.0%')
+    const after = service.fleet().aircraft[0]
+    expect(after.aircraft.condition).toBeCloseTo(96.95, 5)
+    expect(after.aircraft).toMatchObject({ hours: 1, hoursSinceInspection: 1 })
+    expect(after.hoursToInspection).toBe(99)
+  })
+
+  it('leaves a rented aircraft to its owner: no upkeep, no wear, no shop', () => {
+    service.setup(SETUP)
+    const id = service.rentAircraft(KEY, 'c152').aircraft[0].aircraft.id
+    now += 2 * HOUR
+    const settlement = service.recordFlight(fly('f1', 'KSAN', 'KSAN', hardAt('KSAN')))!
+    expect(settlement.lines.map((l) => l.label)).toEqual(['Landing fee at KSAN', 'Rental: 1.0 h at $45.00 an hour'])
+    expect(service.fleet().aircraft[0]).toMatchObject({ aircraft: { condition: 100 }, hoursToInspection: null, groundedBelow: null, inspection: null, repair: null, noShop: null, bookValueCents: null })
+    wearDown(id, { condition: 5, hoursSinceInspection: 500 })
+    expect(service.fleet().aircraft[0].unavailable).toEqual([])
+    expect(() => service.orderMaintenance(id, { inspection: true, repair: true })).toThrow('A rented aircraft is looked after by its owner.')
+  })
+
+  it('has a shop at the home base and nowhere small', () => {
+    const id = owned()
+    now += 2 * HOUR
+    service.recordFlight(fly('f1', 'KSAN', 'A42100', hardAt('A42100')))
+    const away = service.fleet().aircraft[0]
+    expect(away).toMatchObject({ inspection: null, repair: null, noShop: 'The shop is at your home base, KSAN, and at any large airport.' })
+    expect(() => service.orderMaintenance(id, { inspection: true, repair: false })).toThrow('There is no shop where Old Blue is. Fly it to KSAN or to a large airport.')
+    now += 2 * HOUR
+    service.recordFlight(fly('f2', 'A42100', 'KSAN'))
+    const home = service.fleet().aircraft[0]
+    expect(home.noShop).toBeNull()
+    expect(home.inspection).toEqual({ costCents: 350_00, hours: 24 })
+    expect(home.repair).toEqual({ costCents: 60_00, hours: 4 })
+  })
+
+  it('takes an aircraft into the shop: paid now, back when the work is done', () => {
+    const id = owned()
+    wearDown(id, { condition: 60, hoursSinceInspection: 80 })
+    const before = service.overview()!.cashCents
+    expect(() => service.orderMaintenance(id, { inspection: false, repair: false })).toThrow('Choose an inspection, a repair or both.')
+    const inShop = service.orderMaintenance(id, { inspection: true, repair: true }).aircraft[0]
+    // Repair: 40 points at 0.04% of $48,000 a point. Inspection: 25 hours of upkeep.
+    expect(service.overview()!.cashCents).toBe(before - 768_00 - 350_00)
+    expect(inShop.aircraft).toMatchObject({ status: 'in-maintenance', work: 'inspection and repair', condition: 100, hoursSinceInspection: 0, busyUntil: now + 44 * HOUR })
+    expect(inShop.unavailable).toEqual(['Old Blue is in the shop for inspection and repair, for about 44 more hours.'])
+    expect(inShop.spentCents).toBe(1_118_00)
+    expect(() => service.orderMaintenance(id, { inspection: true, repair: false })).toThrow('This aircraft is already in the shop.')
+    expect(() => service.returnAircraft(id)).toThrow('This aircraft is in the shop. It can go once the work is done.')
+    for (const offer of service.jobBoard().airports[0].jobs) expect(offer.blocked[0]).toContain('is in the shop')
+
+    passTime(now + 45 * HOUR)
+    const back = service.fleet().aircraft[0]
+    expect(back.aircraft).toMatchObject({ status: 'available', busyUntil: null })
+    expect(back.aircraft.work).toBeUndefined()
+    expect(back.unavailable).toEqual([])
+    expect(() => service.orderMaintenance(id, { inspection: false, repair: true })).toThrow("There isn't enough wear to repair.")
+  })
+
+  it('grounds a worn aircraft, and one past its inspection, until the shop has seen it', () => {
+    const id = owned()
+    wearDown(id, { condition: 30.4, hoursSinceInspection: 101.5 })
+    const reasons = service.fleet().aircraft[0].unavailable
+    expect(reasons).toEqual([
+      'Old Blue is grounded: its condition is 30%, and it needs 35% to fly jobs. A repair puts that right.',
+      "Old Blue is 1.5 h past its inspection, and can't take jobs until it has one."
+    ])
+    const offers = service.jobBoard().airports[0].jobs
+    for (const offer of offers) {
+      expect(offer.canFly).toEqual([])
+      expect(offer.blocked.slice(0, 2)).toEqual(reasons)
+    }
+    expect(() => service.acceptJob(offers[0].job.id)).toThrow('Old Blue is grounded')
+    // Flying it is still allowed: the company only stops giving it jobs.
+    now += 2 * HOUR
+    expect(service.recordFlight(fly('f1', 'KSAN', 'KSAN'))).not.toBeNull()
+  })
+
+  it("won't send an aircraft to the shop when the company can't pay", () => {
+    service.setup(SETUP)
+    // $75,000 and a $109,000 loan, less a 172 bought and a month's lease on a Caravan, leaves $5,200.
+    service.takeLoan(109_000_00, 60)
+    const id = service.acquireAircraft(KEY, 'c172', 'owned').aircraft[0].aircraft.id
+    service.acquireAircraft('Mystery Machine|White', 'c208', 'leased')
+    wearDown(id, { condition: 0 })
+    expect(() => service.orderMaintenance(id, { inspection: false, repair: true })).toThrow('That costs $6,000.00, and the company has $5,200.00.')
+    expect(service.fleet().aircraft[0].aircraft).toMatchObject({ status: 'available', condition: 0 })
+  })
+})
+
+describe('jobs with several aircraft', () => {
+  const SECOND = 'Cessna 172 Skyhawk|Red'
+
+  /** Two rented 172s at home, on a day with at least two jobs either could take. */
+  function twoAircraft() {
+    service.setup(SETUP)
+    hangar.push({ key: SECOND, name: 'Red Two', location: 'KSAN' })
+    service.rentAircraft(KEY, 'c172')
+    const second = service.rentAircraft(SECOND, 'c172').aircraft[1].aircraft.id
+    for (let tries = 0; tries < 90; tries++) {
+      const offers = service.jobBoard().airports.flatMap((a) => a.jobs).filter((offer) => offer.canFly.length === 2)
+      if (offers.length >= 2) return { second, offers }
+      now += DAY
+    }
+    throw new Error('No day with two jobs a 172 could take came up')
+  }
+
+  it('asks which aircraft takes a job when more than one could', () => {
+    const { second, offers } = twoAircraft()
+    expect(offers[0].canFly.map((option) => option.name)).toEqual(['Old Blue', 'Red Two'])
+    expect(() => service.acceptJob(offers[0].job.id)).toThrow('Choose which aircraft takes this job.')
+    expect(() => service.acceptJob(offers[0].job.id, 'nothing')).toThrow("That aircraft can't take this job right now.")
+    const board = service.acceptJob(offers[0].job.id, second)
+    expect(board.active).toHaveLength(1)
+    expect(board.active[0]).toMatchObject({ job: { aircraftId: second }, aircraftName: 'Red Two' })
+    expect(service.fleet().aircraft.map((a) => a.aircraft.status)).toEqual(['available', 'on-job'])
+  })
+
+  it('lets each aircraft have a job of its own, and knows which is which', () => {
+    const { second, offers } = twoAircraft()
+    service.acceptJob(offers[0].job.id, second)
+    const next = service.jobBoard().airports.flatMap((a) => a.jobs).find((offer) => offer.job.id === offers[1].job.id)!
+    expect(next.canFly.map((option) => option.name)).toEqual(['Old Blue'])
+    const board = service.acceptJob(next.job.id)
+    expect(board.active).toHaveLength(2)
+    for (const offer of board.airports.flatMap((a) => a.jobs)) expect(offer.canFly).toEqual([])
+
+    expect(service.jobInHand()).toBeNull()
+    expect(service.jobInHand(KEY)?.job.id).toBe(offers[1].job.id)
+    expect(service.jobInHand(SECOND)?.job.id).toBe(offers[0].job.id)
+    expect(service.jobInHand('Something|Else')).toBeNull()
+
+    now += 2 * HOUR
+    const settlement = service.recordFlight(fly('f1', offers[1].job.from, offers[1].job.to))!
+    expect(settlement).toMatchObject({ jobId: offers[1].job.id, jobOutcome: 'completed' })
+    expect(service.jobBoard().active.map((a) => a.job.id)).toEqual([offers[0].job.id])
+  })
+
+  it('shows the board for every airport an aircraft is at', () => {
+    service.setup(SETUP)
+    hangar.push({ key: SECOND, name: 'Red Two', location: 'A42100' })
+    service.rentAircraft(KEY, 'c172')
+    service.rentAircraft(SECOND, 'c172')
+    const board = service.jobBoard()
+    expect(board.airports.map((a) => a.ident)).toEqual(['KSAN', 'A42100'])
+    for (const offer of board.airports[1].jobs) expect(offer.canFly.map((option) => option.name)).not.toContain('Old Blue')
+  })
+})
+
+describe('loans', () => {
+  const MONTH = TUNING.clock.monthMs
+  const cash = () => service.overview()!.cashCents
+
+  it('lends up to a limit, over a term the player picks', () => {
+    service.setup(SETUP)
+    expect(service.loansView()).toEqual({ loans: [], availableCents: 300_000_00, annualRateBps: 800, termsMonths: [12, 36, 60], minimumCents: 5_000_00, cashCents: 75_000_00 })
+    expect(() => service.takeLoan(1_000_00, 12)).toThrow('The smallest loan is $5,000.00.')
+    expect(() => service.takeLoan(400_000_00, 12)).toThrow('The most the company can borrow now is $300,000.00.')
+    expect(() => service.takeLoan(60_000_00, 7)).toThrow('Choose how long to repay it over.')
+    const view = service.takeLoan(60_000_00, 60)
+    expect(view).toMatchObject({ availableCents: 240_000_00, cashCents: 135_000_00 })
+    expect(view.loans[0]).toMatchObject({ principalCents: 60_000_00, balanceCents: 60_000_00, annualRateBps: 800, monthlyPaymentCents: 1_216_59, nextPaymentAt: START + MONTH, paymentsMade: 0 })
+    expect(service.books().balanceSheet.totalLiabilitiesCents).toBe(60_000_00)
+  })
+
+  it('takes a payment each month: interest on what is owed, and the rest off the loan', () => {
+    service.setup(SETUP)
+    service.takeLoan(60_000_00, 60)
+    passTime(START + MONTH - HOUR)
+    expect(cash()).toBe(135_000_00)
+    passTime(START + MONTH + HOUR)
+    expect(cash()).toBe(135_000_00 - 1_216_59)
+    expect(service.loansView().loans[0]).toMatchObject({ balanceCents: 60_000_00 - 816_59, paymentsMade: 1, nextPaymentAt: START + 2 * MONTH })
+    expect(service.books().sinceStart.expenses).toEqual([{ code: ACCOUNT.interest, name: 'Interest', amountCents: 400_00 }])
+    service.close()
+    service = open()
+    expect(cash()).toBe(135_000_00 - 1_216_59)
+  })
+
+  it('lends more against aircraft the company owns, and can be paid off early when there is the cash', () => {
+    service.setup(SETUP)
+    const loan = service.takeLoan(100_000_00, 36).loans[0]
+    service.acquireAircraft(KEY, 'c172', 'owned')
+    expect(service.loansView()).toMatchObject({ availableCents: 300_000_00 + 90_000_00 - 100_000_00, cashCents: 25_000_00 })
+    expect(() => service.payOffLoan(loan.id)).toThrow('Paying it off takes $100,000.00, and the company has $25,000.00.')
+    service.returnAircraft(service.fleet().aircraft[0].aircraft.id)
+    const view = service.payOffLoan(loan.id)
+    expect(view.loans).toEqual([])
+    expect(view.cashCents).toBe(25_000_00 + 127_500_00 - 100_000_00)
+    expect(service.overview()!.loans).toEqual([])
+    expect(() => service.payOffLoan(loan.id)).toThrow("That loan isn't owed any more.")
+    passTime(now + 2 * MONTH)
+    expect(cash()).toBe(view.cashCents)
+  })
+
+  it('starts repayments on the loan a hard company opens with', () => {
+    service.setup({ ...SETUP, difficulty: 'hard' })
+    expect(cash()).toBe(80_000_00)
+    passTime(START + MONTH + HOUR)
+    expect(service.loansView().loans[0]).toMatchObject({ paymentsMade: 1, balanceCents: 60_000_00 - 816_59 })
+    expect(cash()).toBe(80_000_00 - 1_216_59)
+  })
+
+  it('charges nothing for time with Company mode off, or for a long time away', () => {
+    service.setup(SETUP)
+    service.takeLoan(60_000_00, 60)
+    service.acquireAircraft(KEY, 'c152', 'leased')
+    const before = cash()
+    service.setRunning(false)
+    now += 3 * MONTH
+    service.setRunning(true)
+    expect(cash()).toBe(before)
+    expect(service.loansView().loans[0]).toMatchObject({ paymentsMade: 0, nextPaymentAt: START + 4 * MONTH })
+    expect(service.fleet().aircraft[0].aircraft.ownership).toMatchObject({ paymentsMade: 1, nextPaymentAt: START + 4 * MONTH, endsAt: START + 15 * MONTH })
+
+    // Away for two months with the mode on: a week of it counts, the rest is skipped.
+    now += 2 * MONTH
+    expect(cash()).toBe(before)
+    expect(service.loansView().loans[0]).toMatchObject({ paymentsMade: 0, nextPaymentAt: START + 6 * MONTH - 7 * DAY })
+    passTime(START + 6 * MONTH - 7 * DAY + HOUR)
+    expect(service.loansView().loans[0].paymentsMade).toBe(1)
+    expect(cash()).toBe(before - 1_216_59 - 576_00)
   })
 })

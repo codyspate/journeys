@@ -66,6 +66,8 @@ const aircraft = (extra: Partial<CompanyAircraft> = {}): CompanyAircraft => ({
   hoursSinceInspection: 10, condition: 100, status: 'on-job', assignedTo: 'player', busyUntil: null, joinedAt: T0 - 10 * HOUR, ...extra
 })
 
+const OWNED = { kind: 'owned' as const, boughtAt: T0, priceCents: 150_000_00, depreciatedCents: 0, nextDepreciationAt: T0 + 30 * 24 * HOUR }
+
 const settle = (extra: Partial<SettleInput> = {}) =>
   settleFlight({
     flight: flightFor(AAA, BBB), samples: samplesFor(AAA, BBB), aircraft: aircraft(), type: c172, job: job(), difficulty: 'standard', previousFuelEndGal: 22,
@@ -292,7 +294,29 @@ describe('settleFlight', () => {
   })
 
   it('charges no rental on an aircraft that is not rented', () => {
-    const result = settle({ aircraft: aircraft({ ownership: { kind: 'owned', boughtAt: T0, priceCents: 1 } }) })
+    const result = settle({ aircraft: aircraft({ ownership: OWNED }) })
     expect(result.entries.map((e) => e.idempotencyKey)).not.toContain('flight:f1:rental')
+  })
+
+  it('charges upkeep by the hour on an owned or leased aircraft, and wears it', () => {
+    const result = settle({ aircraft: aircraft({ ownership: OWNED }) })
+    expect(result.entries.map((e) => e.idempotencyKey)).toEqual(['flight:f1:fuel', 'flight:f1:landing', 'flight:f1:maintenance', 'job:AAA-1-0:payout'])
+    expect(result.settlement.lines).toContainEqual({ label: 'Upkeep: 1.0 h at $20.00 an hour', amountCents: -20_00 })
+    expect(result.entries[2].lines[0]).toEqual({ account: ACCOUNT.maintenance, amountCents: 20_00, aircraftId: 'ac1' })
+    expect(result.aircraft.condition).toBeCloseTo(100 - TUNING.wear.perHour)
+  })
+
+  it('wears an aircraft more for a hard landing, and says so on the card', () => {
+    const hard = flightFor(AAA, BBB)
+    hard.landings[0].touchdownFpm = -700
+    const result = settle({ flight: hard, aircraft: aircraft({ ownership: OWNED }) })
+    expect(result.aircraft.condition).toBeCloseTo(100 - TUNING.wear.perHour - 3)
+    expect(result.settlement.notes).toContain('Hard landing at 700 fpm: condition −3.0%')
+  })
+
+  it('leaves the condition of a rented aircraft alone', () => {
+    const hard = flightFor(AAA, BBB)
+    hard.landings[0].touchdownFpm = -1200
+    expect(settle({ flight: hard }).aircraft.condition).toBe(100)
   })
 })

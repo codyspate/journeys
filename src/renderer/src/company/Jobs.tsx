@@ -148,7 +148,10 @@ export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () 
   }
   return (
     <div className="card job-card">
-      <p className="eyebrow">{job.status === 'in-progress' ? 'Job under way' : 'Job in hand'}</p>
+      <p className="eyebrow">
+        {job.status === 'in-progress' ? 'Job under way' : 'Job in hand'}
+        {entry.aircraftName ? ` for ${entry.aircraftName}` : ''}
+      </p>
       <Route entry={entry} />
       <p>
         {loadText(job)}. {late ? `Was due ${untilText(job.dueBy)}.` : `Due ${untilText(job.dueBy)}.`}
@@ -156,7 +159,7 @@ export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () 
       <p className="muted">
         {job.status === 'in-progress'
           ? `Fly on to ${job.to} and park there to finish it.`
-          : `Load the aircraft, take off from ${job.from}, then land and park at ${job.to}. A stop on the way is fine.`}
+          : `Load ${entry.aircraftName ?? 'the aircraft'}, take off from ${job.from}, then land and park at ${job.to}. A stop on the way is fine.`}
       </p>
       {hasLoad && (
         <p className="muted">
@@ -191,11 +194,11 @@ export function ActiveJob({ entry, onGiveUp }: { entry: BoardJob; onGiveUp?: () 
   )
 }
 
-/** The Jobs page: the job in hand, today's offers and what recent flights came to. */
+/** The Jobs page: the jobs in hand, today's offers and what recent flights came to. */
 export function Jobs({ onChanged }: { onChanged: () => void }) {
   const [board, setBoard] = useState<JobBoard | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<string | null>(null)
 
   const load = useCallback(() => {
     window.journeys.companyJobs().then((next) => next && setBoard(next), (e) => setError(errorText(e)))
@@ -216,7 +219,8 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
   }
 
   if (!board) return error ? <p className="error" role="alert">{error}</p> : null
-  const active = board.active
+  // With more than one aircraft about, the button says which one takes the job.
+  const fleetSize = new Set([...board.active.map((entry) => entry.job.aircraftId), ...board.airports.flatMap((airport) => airport.jobs.flatMap((entry) => entry.canFly.map((option) => option.aircraftId)))]).size
   return (
     <div className="jobs">
       {error && (
@@ -226,29 +230,29 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
       )}
       <p className="muted">Reputation {board.reputation} out of 100. It rises with jobs finished on time, and opens up work in bigger aircraft.</p>
 
-      {active && (
-        <>
-          <ActiveJob entry={active} onGiveUp={confirming ? undefined : () => setConfirming(true)} />
-          {confirming && (
+      {board.active.map((active) => (
+        <div key={active.job.id}>
+          <ActiveJob entry={active} onGiveUp={confirming === active.job.id ? undefined : () => setConfirming(active.job.id)} />
+          {confirming === active.job.id && (
             <div className="card">
               <p>Give up this job? Nothing is charged, and the company loses a little reputation.</p>
               <div className="card-actions">
                 <button
                   onClick={() => {
-                    setConfirming(false)
+                    setConfirming(null)
                     void act(() => window.journeys.abandonJob(active.job.id))
                   }}
                 >
                   Give it up
                 </button>
-                <button className="secondary" onClick={() => setConfirming(false)}>
+                <button className="secondary" onClick={() => setConfirming(null)}>
                   Keep it
                 </button>
               </div>
             </div>
           )}
-        </>
-      )}
+        </div>
+      ))}
 
       {board.airports.map((airport) => (
         <section key={airport.ident} aria-label={`Jobs from ${airport.ident}`}>
@@ -268,9 +272,13 @@ export function Jobs({ onChanged }: { onChanged: () => void }) {
                     {reason}
                   </p>
                 ))}
-                {entry.blocked.length === 0 && (
+                {entry.canFly.length > 0 && (
                   <div className="card-actions">
-                    <button onClick={() => void act(() => window.journeys.acceptJob(entry.job.id))}>Accept</button>
+                    {entry.canFly.map((option, index) => (
+                      <button key={option.aircraftId} className={index > 0 ? 'secondary' : undefined} onClick={() => void act(() => window.journeys.acceptJob(entry.job.id, option.aircraftId))}>
+                        {entry.canFly.length > 1 || fleetSize > 1 ? `Accept for ${option.name}` : 'Accept'}
+                      </button>
+                    ))}
                   </div>
                 )}
               </li>

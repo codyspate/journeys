@@ -18,7 +18,7 @@ export function HomeJob({ onOpen }: { onOpen: () => void }) {
   if (!board) return null
   const latest = board.settlements[0]
   const fresh = latest && Date.now() - latest.at < RESULT_SHOWN_MS ? latest : null
-  if (!board.active && !fresh) return null
+  if (board.active.length === 0 && !fresh) return null
   return (
     <section className="home-job">
       {fresh && (
@@ -34,7 +34,9 @@ export function HomeJob({ onOpen }: { onOpen: () => void }) {
           </div>
         </div>
       )}
-      {board.active && <ActiveJob entry={board.active} />}
+      {board.active.map((entry) => (
+        <ActiveJob key={entry.job.id} entry={entry} />
+      ))}
     </section>
   )
 }

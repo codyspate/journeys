@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AircraftType, FleetView, PayloadReport, RentalCandidate } from '../../../shared/company'
+import type { AircraftType, FleetAircraft, FleetView, HowAcquired, MaintenanceQuote, PayloadReport, RentalCandidate } from '../../../shared/company'
 import { formatMoney } from '../../../shared/money'
+import { leaseMonthlyCents } from '../../../core/company/fleet'
+import { TUNING } from '../../../core/company/tuning'
 import { errorText } from '../errors'
 import { LoadReport } from './Jobs'
 
 const n = (value: number) => value.toLocaleString('en-US')
+const day = (time: number) => new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 function typeFacts(type: AircraftType): string {
   const seats = type.seats === 1 ? '1 passenger seat' : `${type.seats} passenger seats`
   return `${seats}, carries ${n(type.maxPayloadLb)} lb, goes ${n(type.rangeNm)} nm at ${type.cruiseKts} kt, needs ${n(type.minRunwayFt)} ft of ${type.needsHardRunway ? 'paved runway' : 'runway'}`
 }
 
-function Rent({ candidate, types, onRent }: { candidate: RentalCandidate; types: AircraftType[]; onRent: (typeId: string) => void }) {
+/** One Hangar aircraft the company could take on: say what type it is, then rent, lease or buy. */
+function Add({ candidate, types, onAdd }: { candidate: RentalCandidate; types: AircraftType[]; onAdd: (typeId: string, how: HowAcquired) => void }) {
   const [typeId, setTypeId] = useState(candidate.suggestedTypeId ?? '')
   const type = types.find((entry) => entry.id === typeId)
   return (
@@ -26,17 +30,25 @@ function Rent({ candidate, types, onRent }: { candidate: RentalCandidate; types:
           <option value="">Choose a type</option>
           {types.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.name}: {formatMoney(entry.hourlyRentCents)} an hour
+              {entry.name}: {formatMoney(entry.listPriceCents)}
             </option>
           ))}
         </select>
       </label>
-      {type && <p className="muted">{typeFacts(type)}.</p>}
-      <div className="card-actions">
-        <button disabled={!type} onClick={() => onRent(typeId)}>
-          Rent{type ? ` for ${formatMoney(type.hourlyRentCents)} an hour` : ''}
-        </button>
-      </div>
+      {type && (
+        <>
+          <p className="muted">{typeFacts(type)}.</p>
+          <div className="card-actions">
+            <button onClick={() => onAdd(type.id, 'rented')}>Rent for {formatMoney(type.hourlyRentCents)} an hour</button>
+            <button className="secondary" onClick={() => onAdd(type.id, 'leased')}>
+              Lease for {formatMoney(leaseMonthlyCents(type))} a month
+            </button>
+            <button className="secondary" onClick={() => onAdd(type.id, 'owned')}>
+              Buy for {formatMoney(type.listPriceCents)}
+            </button>
+          </div>
+        </>
+      )}
     </li>
   )
 }
@@ -95,7 +107,128 @@ function TryLoad() {
   )
 }
 
-/** The Fleet page: the company's aircraft, and renting one from the Hangar. */
+function statusText(entry: FleetAircraft): string {
+  const { aircraft } = entry
+  if (aircraft.status === 'in-maintenance') return 'In the shop'
+  if (aircraft.status === 'on-job') return 'On a job'
+  return entry.unavailable.length > 0 ? 'Grounded' : 'Available'
+}
+
+/** How the company holds an aircraft and what that costs, in a sentence or two. */
+function termsText({ aircraft, type, bookValueCents }: FleetAircraft): string {
+  const o = aircraft.ownership
+  if (o.kind === 'rented') return `${type.name}, rented at ${formatMoney(o.hourlyCents)} for each hour it flies, from first movement to parked. Sitting on the ground costs nothing.`
+  if (o.kind === 'leased') {
+    const term = o.endsAt > Date.now() ? `The agreed term runs to ${day(o.endsAt)}.` : 'The agreed term is over, and the lease carries on month to month.'
+    return `${type.name}, leased at ${formatMoney(o.monthlyCents)} a month. The next payment is on ${day(o.nextPaymentAt)}. ${term}`
+  }
+  return `${type.name}, owned. Bought for ${formatMoney(o.priceCents)} on ${day(o.boughtAt)}, and worth ${formatMoney(bookValueCents ?? 0)} in the books.`
+}
+
+const quoteText = (quote: MaintenanceQuote) => `${formatMoney(quote.costCents)}, about ${quote.hours} h`
+
+function AircraftCard({ entry, onRelease, onShop }: { entry: FleetAircraft; onRelease: () => void; onShop: (work: { inspection: boolean; repair: boolean }) => void }) {
+  const { aircraft, type, locationName, release } = entry
+  const [confirming, setConfirming] = useState(false)
+  const kept = aircraft.ownership.kind !== 'rented'
+  const inShop = aircraft.status === 'in-maintenance'
+  const releaseLabel = release.cents > 0 ? `${release.label} for ${formatMoney(release.cents)}` : release.cents < 0 ? `${release.label}: costs ${formatMoney(-release.cents)}` : release.label
+  return (
+    <div className="card">
+      <p className="eyebrow">{statusText(entry)}</p>
+      <h2>{aircraft.registration}</h2>
+      <p>
+        {termsText(entry)} {aircraft.location ? `At ${aircraft.location}${locationName ? `, ${locationName}` : ''}.` : 'Not at an airport Journeys knows.'}
+      </p>
+      <p className="muted">
+        {typeFacts(type)}. Flown {aircraft.hours.toFixed(1)} h for the company.
+      </p>
+      {kept && entry.hoursToInspection !== null && entry.groundedBelow !== null && (
+        <div className="summary-numbers">
+          <span>
+            <strong>{Math.floor(aircraft.condition)}%</strong>
+            <span className="muted">Condition. Grounded below {entry.groundedBelow}%</span>
+          </span>
+          <span>
+            <strong>{entry.hoursToInspection > 0 ? `${entry.hoursToInspection.toFixed(1)} h` : 'Due now'}</strong>
+            <span className="muted">Until its next inspection</span>
+          </span>
+          <span>
+            <strong>{formatMoney(entry.earnedCents - entry.spentCents)}</strong>
+            <span className="muted">
+              Earned {formatMoney(entry.earnedCents)}, cost {formatMoney(entry.spentCents)}
+            </span>
+          </span>
+        </div>
+      )}
+      {!kept && (entry.earnedCents !== 0 || entry.spentCents !== 0) && (
+        <p className="muted">
+          Earned {formatMoney(entry.earnedCents)} and cost {formatMoney(entry.spentCents)} so far.
+        </p>
+      )}
+      {entry.unavailable.map((reason, index) => (
+        <p key={index}>{reason}</p>
+      ))}
+      {kept && !inShop && (
+        <>
+          {entry.noShop && <p className="muted">{entry.noShop}</p>}
+          {entry.inspection && (
+            <p className="muted">
+              The shop here can take it now. It is paid for when it goes in, and the aircraft can't take jobs until the work is done.
+              {type.hourlyMaintenanceCents > 0 ? ` Day-to-day upkeep is charged at ${formatMoney(type.hourlyMaintenanceCents)} for each hour it flies.` : ''}
+            </p>
+          )}
+          <div className="card-actions">
+            {entry.inspection && (
+              <button className="secondary" onClick={() => onShop({ inspection: true, repair: false })}>
+                Inspection: {quoteText(entry.inspection)}
+              </button>
+            )}
+            {entry.repair && (
+              <button className="secondary" onClick={() => onShop({ inspection: false, repair: true })}>
+                Repair to 100%: {quoteText(entry.repair)}
+              </button>
+            )}
+            {entry.inspection && entry.repair && (
+              <button className="secondary" onClick={() => onShop({ inspection: true, repair: true })}>
+                Both: {formatMoney(entry.inspection.costCents + entry.repair.costCents)}, about {entry.inspection.hours + entry.repair.hours} h
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {!confirming && !inShop && (
+        <div className="card-actions">
+          <button className="secondary" onClick={() => (aircraft.ownership.kind === 'rented' ? onRelease() : setConfirming(true))}>
+            {releaseLabel}
+          </button>
+        </div>
+      )}
+      {confirming && (
+        <>
+          <p>
+            {releaseLabel}? {release.note} It stays in your Hangar either way.
+          </p>
+          <div className="card-actions">
+            <button
+              onClick={() => {
+                setConfirming(false)
+                onRelease()
+              }}
+            >
+              {release.label}
+            </button>
+            <button className="secondary" onClick={() => setConfirming(false)}>
+              Keep it
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The Fleet page: the company's aircraft, the shop, and taking on more aircraft from the Hangar. */
 export function Fleet({ onChanged }: { onChanged: () => void }) {
   const [fleet, setFleet] = useState<FleetView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -126,41 +259,32 @@ export function Fleet({ onChanged }: { onChanged: () => void }) {
           {error}
         </p>
       )}
-      {fleet.aircraft.map(({ aircraft, type, locationName }) => (
-        <div key={aircraft.id} className="card">
-          <p className="eyebrow">{aircraft.status === 'on-job' ? 'On a job' : 'Available'}</p>
-          <h2>{aircraft.registration}</h2>
-          <p>
-            {type.name}, rented at {aircraft.ownership.kind === 'rented' ? formatMoney(aircraft.ownership.hourlyCents) : ''} an hour.{' '}
-            {aircraft.location ? `At ${aircraft.location}${locationName ? `, ${locationName}` : ''}.` : "Not at an airport Journeys knows."}
-          </p>
-          <p className="muted">
-            {typeFacts(type)}. Flown {aircraft.hours.toFixed(1)} h for the company.
-          </p>
-          <p className="muted">Rent is charged for each hour it flies, from first movement to parked. Sitting on the ground costs nothing.</p>
-          <div className="card-actions">
-            <button className="secondary" onClick={() => void act(() => window.journeys.returnAircraft(aircraft.id))}>
-              Hand it back
-            </button>
-          </div>
-        </div>
+      {fleet.aircraft.map((entry) => (
+        <AircraftCard
+          key={entry.aircraft.id}
+          entry={entry}
+          onRelease={() => void act(() => window.journeys.returnAircraft(entry.aircraft.id))}
+          onShop={(work) => void act(() => window.journeys.orderMaintenance(entry.aircraft.id, work))}
+        />
       ))}
 
-      {fleet.aircraft.length === 0 && (
-        <section aria-label="Rent an aircraft">
-          <h3>Rent an aircraft</h3>
-          <p className="muted">
-            The company flies one of the aircraft in your Hangar. Pick one, and say what type it is so jobs can be matched to its seats, load, range
-            and runway needs. Prices are game prices.
-          </p>
-          {fleet.candidates.length === 0 && <p>Your Hangar is empty. Fly any aircraft once in the sim and it will appear here.</p>}
-          <ul className="ledger">
-            {fleet.candidates.map((candidate) => (
-              <Rent key={candidate.airframeKey} candidate={candidate} types={fleet.types} onRent={(typeId) => void act(() => window.journeys.rentAircraft(candidate.airframeKey, typeId))} />
-            ))}
-          </ul>
-        </section>
-      )}
+      <section aria-label="Add an aircraft">
+        <h3>Add an aircraft</h3>
+        <p className="muted">
+          The company flies aircraft from your Hangar. Pick one, and say what type it is so jobs can be matched to its seats, load, range and
+          runway needs. Renting costs nothing until it flies. A lease is paid each month for at least {TUNING.fleet.leaseTermMonths} months,
+          and buying takes the whole price now; leased and bought aircraft wear with use and need the shop. The company has{' '}
+          {formatMoney(fleet.cashCents)}. Prices are game prices.
+        </p>
+        {fleet.candidates.length === 0 && (
+          <p>{fleet.aircraft.length === 0 ? 'Your Hangar is empty. Fly any aircraft once in the sim and it will appear here.' : 'Every aircraft in your Hangar is in the fleet. Fly another in the sim and it will appear here.'}</p>
+        )}
+        <ul className="ledger">
+          {fleet.candidates.map((candidate) => (
+            <Add key={candidate.airframeKey} candidate={candidate} types={fleet.types} onAdd={(typeId, how) => void act(() => window.journeys.acquireAircraft(candidate.airframeKey, typeId, how))} />
+          ))}
+        </ul>
+      </section>
       <TryLoad />
     </div>
   )

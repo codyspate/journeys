@@ -68,7 +68,7 @@ export interface EntryLine {
 export type EntrySource =
   | { kind: 'job'; jobId: string; flightId: string | null }
   | { kind: 'flight'; flightId: string }
-  | { kind: 'purchase' | 'sale' | 'lease' | 'maintenance'; aircraftId: string }
+  | { kind: 'purchase' | 'sale' | 'lease' | 'maintenance' | 'depreciation'; aircraftId: string }
   | { kind: 'salary'; staffId: string }
   | { kind: 'loan'; loanId: string }
   | { kind: 'base'; ident: string }
@@ -82,6 +82,12 @@ export interface Loan {
   takenAt: number
   /** Worked out by amortization. Each payment posts on its due date when the clock passes it. */
   balanceCents: number
+  /** The same every month, except the last, which clears what is left. Missing on loans from before repayments existed. */
+  monthlyPaymentCents?: number
+  /** When the next payment is taken. Moves later by any time Company mode is off. */
+  nextPaymentAt?: number
+  paymentsMade?: number
+  paidOffAt?: number
 }
 
 // ---- Statements ----
@@ -173,9 +179,25 @@ export interface AircraftType {
 }
 
 export type Ownership =
-  | { kind: 'owned'; boughtAt: number; priceCents: number }
-  | { kind: 'leased'; monthlyCents: number; endsAt: number }
+  | {
+      kind: 'owned'
+      boughtAt: number
+      priceCents: number
+      /** How much of the price has been written off so far, a month at a time. */
+      depreciatedCents: number
+      nextDepreciationAt: number
+    }
+  | {
+      kind: 'leased'
+      monthlyCents: number
+      /** The end of the term agreed. The lease carries on month to month after it; ending it sooner costs a fee. */
+      endsAt: number
+      nextPaymentAt: number
+      paymentsMade: number
+    }
   | { kind: 'rented'; hourlyCents: number }
+
+export type HowAcquired = Ownership['kind']
 
 export interface CompanyAircraft {
   id: string
@@ -194,8 +216,10 @@ export interface CompanyAircraft {
   /** Staff id or 'player'. */
   assignedTo: string | null
   busyUntil: number | null
+  /** What the shop is doing while it is in maintenance. */
+  work?: 'inspection' | 'repair' | 'inspection and repair'
   joinedAt: number
-  /** Set when a rented aircraft was handed back. It stays on record for the books. */
+  /** Set when the aircraft left the fleet: handed back, lease ended, or sold. It stays on record for the books. */
   returnedAt?: number
 }
 
@@ -269,12 +293,36 @@ export interface FlightSettlement {
 
 // ---- What the window asks for: jobs and fleet ----
 
+/** What a visit to the shop would cost and how long it would take. */
+export interface MaintenanceQuote {
+  costCents: number
+  hours: number
+}
+
 export interface FleetAircraft {
   aircraft: CompanyAircraft
   type: AircraftType
   /** The player's name for the linked airframe, or its title. */
   airframeName: string | null
   locationName: string | null
+  /** Why it can't take jobs right now, in plain words. Empty when it can. */
+  unavailable: string[]
+  /** Hours left before its next inspection is due. Negative when overdue. null for a rented aircraft. */
+  hoursToInspection: number | null
+  /** Below this condition it is grounded. null for a rented aircraft. */
+  groundedBelow: number | null
+  /** What the shop offers where it is now. Both null where there is no shop, and for a rented aircraft. */
+  inspection: MaintenanceQuote | null
+  repair: MaintenanceQuote | null
+  /** Why the shop can't take it here, when it can't. */
+  noShop: string | null
+  /** What letting it go would bring in (positive) or cost (negative), and what that is called. */
+  release: { label: string; cents: number; note: string }
+  /** For an owned aircraft: what the books say it is worth. */
+  bookValueCents: number | null
+  /** Everything booked against this aircraft so far. */
+  earnedCents: number
+  spentCents: number
 }
 
 /** A Hangar aircraft the company could rent a copy of, with the catalog type its title suggests. */
@@ -290,6 +338,18 @@ export interface FleetView {
   aircraft: FleetAircraft[]
   types: AircraftType[]
   candidates: RentalCandidate[]
+  cashCents: number
+}
+
+/** What the company owes and what more it could borrow. */
+export interface LoansView {
+  loans: Loan[]
+  /** The most that can still be borrowed. */
+  availableCents: number
+  annualRateBps: number
+  termsMonths: number[]
+  minimumCents: number
+  cashCents: number
 }
 
 export interface BoardJob {
@@ -298,11 +358,15 @@ export interface BoardJob {
   toName: string
   /** Why it can't be accepted right now, in plain words. Empty when it can. */
   blocked: string[]
+  /** The aircraft that could take it right now. */
+  canFly: { aircraftId: string; name: string }[]
+  /** For a job in hand: the aircraft it is on. */
+  aircraftName?: string
 }
 
 export interface JobBoard {
-  /** The job accepted or under way, if any. */
-  active: BoardJob | null
+  /** The jobs accepted or under way, one per aircraft at most. */
+  active: BoardJob[]
   /** One list per airport the company has a reason to look at. */
   airports: { ident: string; name: string; jobs: BoardJob[] }[]
   /** Finished, failed and abandoned jobs, newest first. */

@@ -7,12 +7,14 @@ import { Books } from './Books'
 import { CompanySetup } from './CompanySetup'
 import { Fleet } from './Fleet'
 import { Jobs } from './Jobs'
+import { Loans } from './Loans'
 
-type Section = 'overview' | 'jobs' | 'fleet' | 'books'
+type Section = 'overview' | 'jobs' | 'fleet' | 'loans' | 'books'
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'fleet', label: 'Fleet' },
+  { id: 'loans', label: 'Loans' },
   { id: 'books', label: 'Books' }
 ]
 
@@ -80,7 +82,8 @@ function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; on
         </div>
         {overview.loans.map((loan) => (
           <p key={loan.id}>
-            You owe {formatMoney(loan.balanceCents)} on a loan at {formatRate(loan.annualRateBps)} a year.
+            You owe {formatMoney(loan.balanceCents)} on a loan at {formatRate(loan.annualRateBps)} a year
+            {loan.monthlyPaymentCents !== undefined ? `, paid at ${formatMoney(loan.monthlyPaymentCents)} a month` : ''}.
           </p>
         ))}
         <div className="summary-numbers">
@@ -94,6 +97,9 @@ function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; on
           <button className="secondary" onClick={() => onOpen('fleet')}>
             Fleet
           </button>
+          <button className="secondary" onClick={() => onOpen('loans')}>
+            Loans
+          </button>
           <button className="secondary" onClick={() => onOpen('books')}>
             Books
           </button>
@@ -101,8 +107,9 @@ function Overview({ overview, onOpen, onSaved }: { overview: CompanyOverview; on
       </div>
       <PilotWeight overview={overview} onSaved={onSaved} />
       <p className="muted">
-        Company mode is being built in stages. So far you can rent one aircraft, take jobs and fly them yourself: each flight is charged for
-        fuel, landing and rental, and a finished job pays out. Buying aircraft, maintenance and staff come next.
+        Company mode is being built in stages. So far you can rent, lease and buy aircraft, borrow, take jobs and fly them yourself. Each
+        flight is charged for fuel, landing and rental or upkeep, and a finished job pays out. Leases, loan payments and the shop run on
+        real time while Company mode is on. Staff and pilots who fly for you come next.
       </p>
     </>
   )
@@ -142,6 +149,7 @@ export function Company() {
           {section === 'overview' && <Overview overview={overview} onOpen={setSection} onSaved={setOverview} />}
           {section === 'jobs' && <Jobs onChanged={load} />}
           {section === 'fleet' && <Fleet onChanged={load} />}
+          {section === 'loans' && <Loans onChanged={load} />}
           {section === 'books' && <Books />}
         </>
       )}

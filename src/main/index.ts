@@ -11,7 +11,7 @@ import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
-import type { CompanySetupInput, Job } from '../shared/company'
+import type { CompanySetupInput, HowAcquired, Job } from '../shared/company'
 import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import {
   type AircraftFlight,
@@ -340,21 +340,39 @@ void app.whenReady().then(() => {
       console.error('Could not open the company:', error)
     }
   }
-  app.on('will-quit', () => companyService?.close())
+  // Payments, write-downs and the shop come round as company time passes, so the company is brought up to date each minute.
+  const companyTick = setInterval(() => {
+    if (!inCompanyMode()) return
+    try {
+      if (company().tick()) companyChanged()
+    } catch (error) {
+      console.error('Could not bring the company up to date:', error)
+    }
+  }, 60_000)
+  app.on('will-quit', () => {
+    clearInterval(companyTick)
+    companyService?.close()
+  })
   ipcMain.handle('company:startingMoney', () => company().startingMoney())
   ipcMain.handle('company:overview', () => (inCompanyMode() ? company().overview() : null))
   ipcMain.handle('company:setup', (_event, input: CompanySetupInput) => company().setup(input))
   ipcMain.handle('company:books', () => company().books())
   ipcMain.handle('company:fleet', () => company().fleet())
-  ipcMain.handle('company:rent', (_event, key: string, typeId: string) => company().rentAircraft(key, typeId))
+  ipcMain.handle('company:acquire', (_event, key: string, typeId: string, how: HowAcquired) => company().acquireAircraft(key, typeId, how))
+  ipcMain.handle('company:maintenance', (_event, aircraftId: string, work: { inspection: boolean; repair: boolean }) =>
+    company().orderMaintenance(aircraftId, { inspection: Boolean(work?.inspection), repair: Boolean(work?.repair) })
+  )
+  ipcMain.handle('company:loans', () => company().loansView())
+  ipcMain.handle('company:takeLoan', (_event, amountCents: number, termMonths: number) => company().takeLoan(Number(amountCents), Number(termMonths)))
+  ipcMain.handle('company:payOffLoan', (_event, loanId: string) => company().payOffLoan(loanId))
   ipcMain.handle('company:return', (_event, aircraftId: string) => company().returnAircraft(aircraftId))
   ipcMain.handle('company:jobs', () => (inCompanyMode() && company().company() ? company().jobBoard() : null))
-  ipcMain.handle('company:acceptJob', (_event, jobId: string) => company().acceptJob(jobId))
+  ipcMain.handle('company:acceptJob', (_event, jobId: string, aircraftId?: string) => company().acceptJob(jobId, aircraftId))
   ipcMain.handle('company:abandonJob', (_event, jobId: string) => company().abandonJob(jobId))
   // Putting the job in hand into the aircraft in the sim, or only reading what is on board.
   const withJobAircraft = <T>(work: (job: Job) => Promise<T>): Promise<T> => {
-    const inHand = company().jobInHand()
-    if (!inHand) throw new Error('There is no job in hand to load.')
+    const inHand = company().jobInHand(sim.status.connected ? tracker.currentKey : null)
+    if (!inHand) throw new Error(company().jobBoard().active.length > 1 ? "The aircraft in the sim isn't one with a job in hand. Load the aircraft the job is on." : 'There is no job in hand to load.')
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
     const reason = whyNotLoad({
       connected: sim.status.connected,

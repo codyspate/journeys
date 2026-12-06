@@ -1,6 +1,6 @@
 import type { LegBrief } from './brief'
 import type { JourneySummary } from './summary'
-import type { Books, CompanyOverview, CompanySetupInput, FleetView, JobBoard, PayloadReport, StartingMoney } from './company'
+import type { Books, CompanyOverview, CompanySetupInput, FleetView, HowAcquired, JobBoard, LoansView, PayloadReport, StartingMoney } from './company'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
@@ -186,12 +186,20 @@ export interface JourneysApi {
   companyBooks(): Promise<Books>
   /** The company's aircraft, and the Hangar aircraft it could rent. */
   companyFleet(): Promise<FleetView>
-  /** Rents a company aircraft flown as this Hangar aircraft, as the given catalog type. */
-  rentAircraft(airframeKey: string, typeId: string): Promise<FleetView>
+  /** Adds a company aircraft flown as this Hangar aircraft, as the given catalog type: rented, leased or bought. */
+  acquireAircraft(airframeKey: string, typeId: string, how: HowAcquired): Promise<FleetView>
+  /** Hands back a rental, ends a lease, or sells an aircraft the company owns. */
   returnAircraft(aircraftId: string): Promise<FleetView>
+  /** Sends an aircraft to the shop where it stands, for an inspection, a repair or both. */
+  orderMaintenance(aircraftId: string, work: { inspection: boolean; repair: boolean }): Promise<FleetView>
+  /** What the company owes and what more it could borrow. */
+  companyLoans(): Promise<LoansView>
+  takeLoan(amountCents: number, termMonths: number): Promise<LoansView>
+  payOffLoan(loanId: string): Promise<LoansView>
   /** The job in hand, today's offers and recent results. null in Journeys mode, or before the company is set up. */
   companyJobs(): Promise<JobBoard | null>
-  acceptJob(jobId: string): Promise<JobBoard>
+  /** Takes a job for one of the company's aircraft. The aircraft is only needed when several could take it. */
+  acceptJob(jobId: string, aircraftId?: string): Promise<JobBoard>
   /** Gives up the job in hand. */
   abandonJob(jobId: string): Promise<JobBoard>
   /** What the pilot weighs, used when loading any aircraft and checking any flight's load. */
@@ -202,7 +210,7 @@ export interface JourneysApi {
   checkJobLoad(): Promise<PayloadReport>
   /** Puts a made-up load into whatever aircraft the sim has, or only reads what is there. For trying out an aircraft. */
   tryLoad(passengers: number, cargoLb: number, write: boolean): Promise<PayloadReport>
-  /** Fires when a flight was settled, so money, jobs and the fleet may have changed. */
+  /** Fires when a flight was settled or company time moved something on, so money, jobs and the fleet may have changed. */
   onCompanyChanged(listener: () => void): () => void
   /** The settings in force. In Company mode, No teleport and Save aircraft location always read as on. */
   getSettings(): Promise<Settings>

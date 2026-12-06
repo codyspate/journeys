@@ -87,7 +87,7 @@ describe('starting a company', () => {
   it('adds a starting loan on hard', () => {
     const { ledger, loan } = open('hard')
     const { capitalCents, loan: terms } = TUNING.setup.starting.hard
-    expect(loan).toEqual({ id: 'l1', ...terms, takenAt: NOW, balanceCents: terms.principalCents })
+    expect(loan).toEqual({ id: 'l1', ...terms, takenAt: NOW, balanceCents: terms.principalCents, monthlyPaymentCents: 1_216_59, nextPaymentAt: NOW + TUNING.clock.monthMs, paymentsMade: 0 })
     expect(cashCents(ledger.entries())).toBe(capitalCents + terms.principalCents)
     expect(balanceOf(ledger.entries(), ACCOUNT.loansPayable)).toBe(terms.principalCents)
     expect(ledger.entries().map((entry) => entry.source)).toEqual([{ kind: 'setup' }, { kind: 'loan', loanId: 'l1' }])

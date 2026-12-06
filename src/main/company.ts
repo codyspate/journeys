@@ -2,15 +2,20 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { ACCOUNTS } from '../core/company/accounts'
+import { ACCOUNT, ACCOUNTS } from '../core/company/accounts'
 import { AIRCRAFT_TYPES, aircraftType, typeForTitle } from '../core/company/catalog'
+import { advance, shiftSchedules } from '../core/company/clock'
 import { fitProblems } from '../core/company/fit'
+import { acquire, bookValueCents, release } from '../core/company/fleet'
 import { dayOf, generateJobs } from '../core/company/jobs'
-import { balanceSheet, cashCents, type EntryDraft, incomeStatement, type LedgerStore, post, reverse } from '../core/company/ledger'
+import { balanceSheet, balances, cashCents, type EntryDraft, incomeStatement, type LedgerStore, post, reverse } from '../core/company/ledger'
+import { borrowingRoom, isOwed, payOff, takeLoan } from '../core/company/loans'
 import { pauseClock, resumeClock } from '../core/company/mode'
 import { settleFlight } from '../core/company/settle'
 import { checkSetup, startCompany, startingMoney } from '../core/company/setup'
 import { TUNING } from '../core/company/tuning'
+import { groundedBelow, hoursToInspection, inspectionQuote, repairQuote, shopFactor, whyUnavailable } from '../core/company/wear'
+import { formatMoney } from '../shared/money'
 import { airframeKey, splitAirframeKey } from '../shared/airframe'
 import type {
   AircraftType,
@@ -21,12 +26,15 @@ import type {
   CompanyOverview,
   CompanySetupInput,
   EntryLine,
+  FleetAircraft,
   FleetView,
   FlightSettlement,
+  HowAcquired,
   Job,
   JobBoard,
   JournalEntry,
   Loan,
+  LoansView,
   StartingMoney
 } from '../shared/company'
 import type { Airport } from '../shared/journey'
@@ -210,13 +218,13 @@ export class CompanyService {
   }
 
   overview(): CompanyOverview | null {
-    const company = this.company()
-    if (!company) return null
+    if (!this.company()) return null
+    const company = this.current()
     return {
       company,
       homeBaseName: this.airports.get(company.homeBase)?.name ?? null,
       cashCents: cashCents(this.ledger(company).entries()),
-      loans: this.loans(company)
+      loans: this.loans(company).filter(isOwed)
     }
   }
 
@@ -235,7 +243,7 @@ export class CompanyService {
   }
 
   books(): Books {
-    const company = this.requireCompany()
+    const company = this.current()
     const entries = this.ledger(company).entries()
     const now = this.now()
     const today = new Date(now)
@@ -293,25 +301,60 @@ export class CompanyService {
     const skipped = running && company.clock.pausedAt !== null ? Math.max(0, now - company.clock.pausedAt) : 0
     this.transaction(() => {
       this.saveCompany({ ...company, clock })
-      if (skipped > 0) for (const job of this.jobs(company).filter(isOpen)) this.saveJob(company, { ...job, dueBy: job.dueBy + skipped })
+      if (skipped > 0) {
+        for (const job of this.jobs(company).filter(isOpen)) this.saveJob(company, { ...job, dueBy: job.dueBy + skipped })
+        const shifted = shiftSchedules({ company, loans: this.loans(company), aircraft: this.aircraft(company) }, skipped)
+        for (const loan of shifted.loans) this.saveLoan(company, loan)
+        for (const aircraft of shifted.aircraft) this.saveAircraft(company, aircraft)
+      }
     })
   }
+
+  /** Brings the company up to date. The app calls this every minute while Company mode is on. True if anything happened. */
+  tick(): boolean {
+    if (!this.company()) return false
+    this.happened = false
+    this.current()
+    return this.happened
+  }
+
+  private happened = false
 
   // ---- Fleet ----
 
   fleet(): FleetView {
-    const company = this.requireCompany()
+    const company = this.current()
     const world = this.requireWorld()
     const hangar = world.airframes()
-    const fleet = this.aircraft(company).filter((aircraft) => aircraft.returnedAt === undefined)
+    const now = this.now()
+    const entries = this.ledger(company).entries()
+    const fleet = this.fleetOf(company)
     const taken = new Set(fleet.map((aircraft) => aircraft.airframeKey))
     return {
-      aircraft: fleet.map((aircraft) => ({
-        aircraft,
-        type: this.typeOf(aircraft),
-        airframeName: hangar.find((airframe) => airframe.key === aircraft.airframeKey)?.name ?? null,
-        locationName: world.airports.get(aircraft.location)?.name ?? null
-      })),
+      aircraft: fleet.map((aircraft): FleetAircraft => {
+        const type = this.typeOf(aircraft)
+        const owned = aircraft.ownership.kind !== 'rented'
+        const factor = owned ? shopFactor(world.airports.get(aircraft.location), company.homeBase) : null
+        const letGo = release(aircraft, type, now)
+        const booked = balances(entries, { aircraftId: aircraft.id })
+        const sum = (kind: 'revenue' | 'expense') => ACCOUNTS.filter((account) => account.kind === kind).reduce((total, account) => total + (booked.get(account.code) ?? 0), 0)
+        return {
+          aircraft,
+          type,
+          airframeName: hangar.find((airframe) => airframe.key === aircraft.airframeKey)?.name ?? null,
+          locationName: world.airports.get(aircraft.location)?.name ?? null,
+          unavailable: whyUnavailable(aircraft, type, company.difficulty, now),
+          hoursToInspection: owned ? hoursToInspection(aircraft, type) : null,
+          groundedBelow: owned ? groundedBelow(company.difficulty) : null,
+          inspection: factor === null ? null : inspectionQuote(type, factor),
+          repair: factor === null ? null : repairQuote(aircraft, type, factor),
+          noShop: owned && factor === null ? `The shop is at your home base, ${company.homeBase}, and at any large airport.` : null,
+          release: { label: letGo.label, cents: letGo.cents, note: letGo.note },
+          bookValueCents: aircraft.ownership.kind === 'owned' ? bookValueCents(aircraft.ownership) : null,
+          earnedCents: -sum('revenue'),
+          spentCents: sum('expense')
+        }
+      }),
       types: [...AIRCRAFT_TYPES],
       candidates: hangar
         .filter((airframe) => !taken.has(airframe.key))
@@ -321,27 +364,36 @@ export class CompanyService {
           location: airframe.location,
           locationName: airframe.location ? (world.airports.get(airframe.location)?.name ?? null) : null,
           suggestedTypeId: typeForTitle(splitAirframeKey(airframe.key)[0])?.id ?? null
-        }))
+        })),
+      cashCents: cashCents(entries)
     }
   }
 
-  /** Rents a company aircraft that the player flies as one of their Hangar aircraft. It costs nothing until it flies. */
-  rentAircraft(key: string, typeId: string): FleetView {
-    const company = this.requireCompany()
+  /**
+   * Adds a company aircraft that the player flies as one of their Hangar aircraft: rented by the hour, leased by the
+   * month, or bought outright. What is due now is paid, and the aircraft joins, together or not at all.
+   */
+  acquireAircraft(key: string, typeId: string, how: HowAcquired): FleetView {
+    const company = this.current()
     const type = aircraftType(typeId)
     if (!type) throw new Error('Choose what type of aircraft this is.')
+    if (how !== 'rented' && how !== 'leased' && how !== 'owned') throw new Error('Choose to rent, lease or buy.')
     const airframe = this.requireWorld()
       .airframes()
       .find((candidate) => candidate.key === key)
     if (!airframe) throw new Error("That aircraft isn't in your Hangar any more.")
-    const current = this.aircraft(company).find((aircraft) => aircraft.returnedAt === undefined)
-    if (current) throw new Error(`The company can have one aircraft for now. Hand back ${current.registration} first.`)
+    if (this.fleetOf(company).some((aircraft) => aircraft.airframeKey === key)) throw new Error(`${airframe.name} is already in the fleet.`)
+    const id = this.newId()
+    const now = this.now()
+    const terms = acquire(how, type, id, now)
+    const cash = cashCents(this.ledger(company).entries())
+    if (terms.costNowCents > cash) throw new Error(`That takes ${formatMoney(terms.costNowCents)} now, and the company has ${formatMoney(cash)}. A loan could cover the difference.`)
     const aircraft: CompanyAircraft = {
-      id: this.newId(),
+      id,
       typeId: type.id,
       airframeKey: key,
       registration: airframe.name,
-      ownership: { kind: 'rented', hourlyCents: type.hourlyRentCents },
+      ownership: terms.ownership,
       location: airframe.location ?? '',
       hours: 0,
       hoursSinceInspection: 0,
@@ -349,50 +401,153 @@ export class CompanyService {
       status: 'available',
       assignedTo: null,
       busyUntil: null,
-      joinedAt: this.now()
+      joinedAt: now
     }
-    this.saveAircraft(company, aircraft)
+    const ledger = this.ledger(company)
+    this.transaction(() => {
+      for (const entry of terms.entries) post(ledger, entry, this.newId)
+      this.saveAircraft(company, aircraft)
+    })
     return this.fleet()
   }
 
-  /** Hands a rented aircraft back. Its flights and costs stay in the books. */
+  rentAircraft(key: string, typeId: string): FleetView {
+    return this.acquireAircraft(key, typeId, 'rented')
+  }
+
+  /** Lets an aircraft go: hands back a rental, ends a lease, or sells one the company owns. It stays in the books. */
   returnAircraft(aircraftId: string): FleetView {
-    const company = this.requireCompany()
-    const aircraft = this.aircraft(company).find((candidate) => candidate.id === aircraftId && candidate.returnedAt === undefined)
+    const company = this.current()
+    const aircraft = this.fleetOf(company).find((candidate) => candidate.id === aircraftId)
     if (!aircraft) throw new Error("That aircraft isn't in the fleet.")
-    if (aircraft.ownership.kind !== 'rented') throw new Error('Only a rented aircraft can be handed back.')
     if (this.jobs(company).some((job) => isOpen(job) && job.aircraftId === aircraft.id)) throw new Error('This aircraft has a job in hand. Finish it or give it up first.')
-    this.saveAircraft(company, { ...aircraft, status: 'available', assignedTo: null, returnedAt: this.now() })
+    if (aircraft.status === 'in-maintenance') throw new Error('This aircraft is in the shop. It can go once the work is done.')
+    const now = this.now()
+    const terms = release(aircraft, this.typeOf(aircraft), now)
+    const cash = cashCents(this.ledger(company).entries())
+    if (terms.cents < 0 && -terms.cents > cash) throw new Error(`That costs ${formatMoney(-terms.cents)}, and the company has ${formatMoney(cash)}.`)
+    const ledger = this.ledger(company)
+    this.transaction(() => {
+      for (const entry of terms.entries) post(ledger, entry, this.newId)
+      this.saveAircraft(company, { ...aircraft, status: 'available', assignedTo: null, returnedAt: now })
+    })
     return this.fleet()
+  }
+
+  /** Sends an owned or leased aircraft to the shop where it stands. It is paid for now and back when the work is done. */
+  orderMaintenance(aircraftId: string, work: { inspection: boolean; repair: boolean }): FleetView {
+    const company = this.current()
+    const aircraft = this.fleetOf(company).find((candidate) => candidate.id === aircraftId)
+    if (!aircraft) throw new Error("That aircraft isn't in the fleet.")
+    if (aircraft.ownership.kind === 'rented') throw new Error('A rented aircraft is looked after by its owner.')
+    if (aircraft.status === 'in-maintenance') throw new Error('This aircraft is already in the shop.')
+    if (this.jobs(company).some((job) => isOpen(job) && job.aircraftId === aircraft.id)) throw new Error('This aircraft has a job in hand. Finish it or give it up first.')
+    const type = this.typeOf(aircraft)
+    const factor = shopFactor(this.requireWorld().airports.get(aircraft.location), company.homeBase)
+    if (factor === null) throw new Error(`There is no shop where ${aircraft.registration} is. Fly it to ${company.homeBase} or to a large airport.`)
+    const inspection = work.inspection ? inspectionQuote(type, factor) : null
+    const repair = work.repair ? repairQuote(aircraft, type, factor) : null
+    if (!inspection && !repair) throw new Error(work.repair ? "There isn't enough wear to repair." : 'Choose an inspection, a repair or both.')
+    const costCents = (inspection?.costCents ?? 0) + (repair?.costCents ?? 0)
+    const cash = cashCents(this.ledger(company).entries())
+    if (costCents > cash) throw new Error(`That costs ${formatMoney(costCents)}, and the company has ${formatMoney(cash)}.`)
+    const now = this.now()
+    const name = inspection && repair ? 'inspection and repair' : inspection ? 'inspection' : 'repair'
+    const draft: EntryDraft = {
+      postedAt: now,
+      idempotencyKey: `maintenance:${aircraft.id}:${now}`,
+      memo: `${name[0].toUpperCase()}${name.slice(1)} of ${aircraft.registration} at ${aircraft.location}`,
+      source: { kind: 'maintenance', aircraftId: aircraft.id },
+      lines: [
+        { account: ACCOUNT.maintenance, amountCents: costCents, aircraftId: aircraft.id },
+        { account: ACCOUNT.cash, amountCents: -costCents, aircraftId: aircraft.id }
+      ]
+    }
+    this.post(draft, () =>
+      this.saveAircraft(company, {
+        ...aircraft,
+        status: 'in-maintenance',
+        work: name,
+        busyUntil: now + ((inspection?.hours ?? 0) + (repair?.hours ?? 0)) * HOUR_MS,
+        hoursSinceInspection: inspection ? 0 : aircraft.hoursSinceInspection,
+        condition: repair ? 100 : aircraft.condition
+      })
+    )
+    return this.fleet()
+  }
+
+  // ---- Loans ----
+
+  loansView(): LoansView {
+    const company = this.current()
+    const loans = this.loans(company)
+    const owned = this.fleetOf(company).reduce((sum, aircraft) => sum + bookValueCents(aircraft.ownership), 0)
+    return {
+      loans: loans.filter(isOwed),
+      availableCents: borrowingRoom(company.difficulty, loans, owned),
+      annualRateBps: TUNING.loans.annualRateBps[company.difficulty],
+      termsMonths: [...TUNING.loans.termsMonths],
+      minimumCents: TUNING.loans.minimumCents,
+      cashCents: cashCents(this.ledger(company).entries())
+    }
+  }
+
+  takeLoan(amountCents: number, termMonths: number): LoansView {
+    const company = this.current()
+    const view = this.loansView()
+    if (!Number.isInteger(amountCents) || amountCents < view.minimumCents) throw new Error(`The smallest loan is ${formatMoney(view.minimumCents)}.`)
+    if (amountCents > view.availableCents) throw new Error(`The most the company can borrow now is ${formatMoney(view.availableCents)}.`)
+    if (!view.termsMonths.includes(termMonths)) throw new Error('Choose how long to repay it over.')
+    const taken = takeLoan({ id: this.newId(), amountCents, termMonths, difficulty: company.difficulty, now: this.now() })
+    this.post(taken.entry, () => this.saveLoan(company, taken.loan))
+    return this.loansView()
+  }
+
+  payOffLoan(loanId: string): LoansView {
+    const company = this.current()
+    const loan = this.loans(company).find((candidate) => candidate.id === loanId && isOwed(candidate))
+    if (!loan) throw new Error("That loan isn't owed any more.")
+    const cash = cashCents(this.ledger(company).entries())
+    if (loan.balanceCents > cash) throw new Error(`Paying it off takes ${formatMoney(loan.balanceCents)}, and the company has ${formatMoney(cash)}.`)
+    const paid = payOff(loan, this.now())
+    this.post(paid.entry, () => this.saveLoan(company, paid.loan))
+    return this.loansView()
   }
 
   // ---- Jobs ----
 
   jobBoard(): JobBoard {
-    let company = this.requireCompany()
+    let company = this.current()
     if (this.failOverdueJobs(company)) company = this.requireCompany()
     const world = this.requireWorld()
     const now = this.now()
     const jobs = this.jobs(company)
-    const aircraft = this.activeAircraft(company)
-    const open = jobs.find(isOpen) ?? null
+    const fleet = this.fleetOf(company)
+    const open = jobs.filter(isOpen)
     const known = new Set(jobs.map((job) => job.id))
     const name = (ident: string) => world.airports.get(ident)?.name ?? ident
-    const show = (job: Job, blocked: string[] = []): BoardJob => ({ job, fromName: name(job.from), toName: name(job.to), blocked })
+    const show = (job: Job): BoardJob => ({
+      job,
+      fromName: name(job.from),
+      toName: name(job.to),
+      blocked: [],
+      canFly: [],
+      ...(job.aircraftId ? { aircraftName: this.aircraft(company).find((aircraft) => aircraft.id === job.aircraftId)?.registration } : {})
+    })
 
-    const idents = [...new Set([aircraft?.location ?? '', company.homeBase].filter((ident) => ident !== ''))]
+    const idents = [...new Set([...fleet.map((aircraft) => aircraft.location), company.homeBase].filter((ident) => ident !== ''))]
     return {
-      active: open ? show(open) : null,
+      active: open.map(show),
       airports: idents.flatMap((ident) => {
         const airport = world.airports.get(ident)
         if (!airport) return []
         const offers = this.board(company, airport, dayOf(now)).filter((job) => job.expiresAt > now && !known.has(job.id))
-        return [{ ident: airport.ident, name: airport.name, jobs: offers.map((job) => show(job, this.blocked(company, job, aircraft, open))) }]
+        return [{ ident: airport.ident, name: airport.name, jobs: offers.map((job) => ({ ...show(job), ...this.whoCanFly(company, job, fleet, open) })) }]
       }),
       history: jobs
         .filter((job) => !isOpen(job))
         .slice(0, HISTORY_SHOWN)
-        .map((job) => show(job)),
+        .map(show),
       settlements: this.db
         .prepare('SELECT data FROM settlements WHERE company_id = ? ORDER BY at DESC LIMIT ?')
         .all(company.id, SETTLEMENTS_SHOWN)
@@ -401,27 +556,35 @@ export class CompanyService {
     }
   }
 
-  /** The job accepted or under way, with the aircraft it is on. null when there is none. */
-  jobInHand(): { job: Job; aircraft: CompanyAircraft } | null {
+  /** The job an aircraft has accepted or under way. With no aircraft named, the only job in hand, if there is just one. */
+  jobInHand(loadedKey?: string | null): { job: Job; aircraft: CompanyAircraft } | null {
     const company = this.company()
     if (!company) return null
-    const job = this.jobs(company).find(isOpen)
-    const aircraft = job && this.aircraft(company).find((candidate) => candidate.id === job.aircraftId)
-    return job && aircraft ? { job, aircraft } : null
+    const open = this.jobs(company).filter(isOpen)
+    const fleet = this.aircraft(company)
+    const pairs = open.flatMap((job) => {
+      const aircraft = fleet.find((candidate) => candidate.id === job.aircraftId)
+      return aircraft ? [{ job, aircraft }] : []
+    })
+    if (loadedKey) return pairs.find((pair) => pair.aircraft.airframeKey === loadedKey) ?? (pairs.length === 1 ? pairs[0] : null)
+    return pairs.length === 1 ? pairs[0] : null
   }
 
-  /** Takes a job off the board for the company's aircraft. */
-  acceptJob(jobId: string): JobBoard {
-    const company = this.requireCompany()
+  /** Takes a job off the board for one of the company's aircraft. The aircraft need only be named when several could take it. */
+  acceptJob(jobId: string, aircraftId?: string): JobBoard {
+    const company = this.current()
     const world = this.requireWorld()
     const now = this.now()
     const ident = jobId.split('-').slice(0, -2).join('-')
     const airport = world.airports.get(ident)
     const job = airport ? this.board(company, airport, dayOf(now)).find((offer) => offer.id === jobId && offer.expiresAt > now) : undefined
     if (!job || this.jobs(company).some((taken) => taken.id === jobId)) throw new Error("That job isn't on offer any more.")
-    const aircraft = this.activeAircraft(company)
-    const [reason] = this.blocked(company, job, aircraft, this.jobs(company).find(isOpen) ?? null)
-    if (reason || !aircraft) throw new Error(reason ?? 'Rent an aircraft first.')
+    const fleet = this.fleetOf(company)
+    const { blocked, canFly } = this.whoCanFly(company, job, fleet, this.jobs(company).filter(isOpen))
+    if (canFly.length === 0) throw new Error(blocked[0] ?? 'None of your aircraft can take this job.')
+    if (aircraftId && !canFly.some((option) => option.aircraftId === aircraftId)) throw new Error("That aircraft can't take this job right now.")
+    if (!aircraftId && canFly.length > 1) throw new Error('Choose which aircraft takes this job.')
+    const aircraft = fleet.find((candidate) => candidate.id === (aircraftId ?? canFly[0].aircraftId))!
     this.transaction(() => {
       this.saveJob(company, { ...job, status: 'accepted', acceptedAt: now, aircraftId: aircraft.id, flownBy: 'player' })
       this.saveAircraft(company, { ...aircraft, status: 'on-job', assignedTo: 'player' })
@@ -431,7 +594,7 @@ export class CompanyService {
 
   /** Gives up the job in hand. It costs some reputation and no money. */
   abandonJob(jobId: string): JobBoard {
-    const company = this.requireCompany()
+    const company = this.current()
     const job = this.jobs(company).find((candidate) => candidate.id === jobId && isOpen(candidate))
     if (!job) throw new Error("That job isn't in hand.")
     this.closeJob(company, { ...job, status: 'abandoned' }, TUNING.settlement.reputation.abandoned)
@@ -444,11 +607,11 @@ export class CompanyService {
    * again for the same flight changes nothing.
    */
   recordFlight(flight: LogbookFlight, key?: string | null): FlightSettlement | null {
-    const company = this.company()
-    if (!company || !this.world) return null
+    if (!this.company() || !this.world) return null
+    const company = this.current()
     const flown = flight.aircraft ? airframeKey(flight.aircraft.title, flight.aircraft.livery) : key
-    const aircraft = this.activeAircraft(company)
-    if (!flown || !aircraft || aircraft.airframeKey !== flown || flight.startedAt < aircraft.joinedAt) return null
+    const aircraft = flown ? this.fleetOf(company).find((candidate) => candidate.airframeKey === flown) : undefined
+    if (!aircraft || !flown || flight.startedAt < aircraft.joinedAt) return null
     if (flight.status === 'in-progress' || (flight.takeoffAt === null && !flight.startedAirborne)) return null
     const settled = this.db.prepare('SELECT data FROM settlements WHERE company_id = ? AND flight_id = ?').get(company.id, flight.id)
     if (settled) return JSON.parse(String(settled.data)) as FlightSettlement
@@ -491,18 +654,30 @@ export class CompanyService {
       .map((row) => JSON.parse(String(row.data)) as Loan)
   }
 
-  /** Why a job on the board can't be accepted right now. Empty when it can. */
-  private blocked(company: Company, job: Job, aircraft: CompanyAircraft | null, open: Job | null): string[] {
-    if (!aircraft) return ['Rent an aircraft on the Fleet page to take jobs.']
-    const reasons: string[] = []
-    if (open) reasons.push('You have a job in hand. Finish it or give it up to take another.')
-    if (aircraft.location !== job.from) {
-      reasons.push(aircraft.location ? `${aircraft.registration} is at ${aircraft.location}, and this job starts at ${job.from}.` : `${aircraft.registration} isn't parked at ${job.from}, where this job starts.`)
-    }
-    if (company.reputation < job.minReputation) reasons.push(`Needs a reputation of ${job.minReputation}. Yours is ${company.reputation}.`)
+  /**
+   * Which aircraft could take a job right now, and when none can, why not: the reasons for the aircraft best placed
+   * to take it, in plain words.
+   */
+  private whoCanFly(company: Company, job: Job, fleet: CompanyAircraft[], open: Job[]): { blocked: string[]; canFly: { aircraftId: string; name: string }[] } {
+    if (fleet.length === 0) return { blocked: ['Rent, lease or buy an aircraft on the Fleet page to take jobs.'], canFly: [] }
     const airports = this.requireWorld().airports
-    reasons.push(...fitProblems(job, this.typeOf(aircraft), airports.get(job.from), airports.get(job.to)).map((problem) => problem.message))
-    return reasons
+    const now = this.now()
+    const reasons = fleet.map((aircraft) => {
+      const type = this.typeOf(aircraft)
+      const list: string[] = []
+      if (open.some((taken) => taken.aircraftId === aircraft.id)) list.push(`${aircraft.registration} has a job in hand. Finish it or give it up to take another.`)
+      list.push(...whyUnavailable(aircraft, type, company.difficulty, now))
+      if (aircraft.location !== job.from) {
+        list.push(aircraft.location ? `${aircraft.registration} is at ${aircraft.location}, and this job starts at ${job.from}.` : `${aircraft.registration} isn't parked at ${job.from}, where this job starts.`)
+      }
+      if (company.reputation < job.minReputation) list.push(`Needs a reputation of ${job.minReputation}. Yours is ${company.reputation}.`)
+      list.push(...fitProblems(job, type, airports.get(job.from), airports.get(job.to)).map((problem) => problem.message))
+      return { aircraft, list }
+    })
+    const canFly = reasons.filter((entry) => entry.list.length === 0).map((entry) => ({ aircraftId: entry.aircraft.id, name: entry.aircraft.registration }))
+    if (canFly.length > 0) return { blocked: [], canFly }
+    const there = reasons.find((entry) => entry.aircraft.location === job.from) ?? (fleet.length === 1 ? reasons[0] : null)
+    return { blocked: there ? there.list : [`None of your aircraft is at ${job.from}, where this job starts.`], canFly: [] }
   }
 
   /** An airport's offers for one day. Kept once worked out, so the board reads the same all day. */
@@ -538,9 +713,36 @@ export class CompanyService {
     return next
   }
 
-  /** The aircraft the company has now. One, for now. */
-  private activeAircraft(company: Company): CompanyAircraft | null {
-    return this.aircraft(company).find((aircraft) => aircraft.returnedAt === undefined) ?? null
+  /** The aircraft the company has now, in the order they joined. */
+  private fleetOf(company: Company): CompanyAircraft[] {
+    return this.aircraft(company).filter((aircraft) => aircraft.returnedAt === undefined)
+  }
+
+  /**
+   * Brings the company up to date: whatever fell due since it was last worked out is posted, with the records it
+   * changes, in one go. Returns the company as it now stands.
+   */
+  private current(): Company {
+    const company = this.requireCompany()
+    const now = this.now()
+    if (company.clock.pausedAt !== null || now <= company.clock.settledThrough) return company
+    const result = advance({ company, loans: this.loans(company), aircraft: this.aircraft(company) }, now)
+    const ledger = this.ledger(company)
+    this.transaction(() => {
+      for (const entry of result.entries) post(ledger, entry, this.newId)
+      for (const loan of result.state.loans) this.saveLoan(company, loan)
+      for (const aircraft of result.state.aircraft) this.saveAircraft(company, aircraft)
+      if (result.skippedMs > 0) for (const job of this.jobs(company).filter(isOpen)) this.saveJob(company, { ...job, dueBy: job.dueBy + result.skippedMs })
+      this.saveCompany(result.state.company)
+    })
+    if (result.log.length > 0 || result.skippedMs > 0) this.happened = true
+    return result.state.company
+  }
+
+  private saveLoan(company: Company, loan: Loan): void {
+    this.db
+      .prepare('INSERT INTO loans (id, company_id, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data')
+      .run(loan.id, company.id, JSON.stringify(loan))
   }
 
   private aircraft(company: Company): CompanyAircraft[] {

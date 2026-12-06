@@ -6,6 +6,7 @@ import { ACCOUNT } from './accounts'
 import type { EntryDraft } from './ledger'
 import { TUNING } from './tuning'
 import { checkJobFlight } from './validate'
+import { wear } from './wear'
 
 const S = TUNING.settlement
 const HOUR_MS = 3_600_000
@@ -122,8 +123,23 @@ export function settleFlight(input: SettleInput): SettleResult {
     }
   }
 
+  // An aircraft the company owns or leases is the company's to keep up: routine upkeep by the hour, and wear from how it was flown.
+  let condition = aircraft.condition
+  const wearNotes: string[] = []
+  if (aircraft.ownership.kind !== 'rented') {
+    const cents = Math.round(hours * type.hourlyMaintenanceCents)
+    if (cents > 0) {
+      const label = `Upkeep: ${one(hours)} h at ${formatMoney(type.hourlyMaintenanceCents)} an hour`
+      entries.push(cost(flight, aircraft.id, 'maintenance', ACCOUNT.maintenance, cents, label))
+      lines.push({ label, amountCents: -cents })
+    }
+    const worn = wear(flight, difficulty, hours)
+    condition = Math.min(100, Math.max(0, condition + worn.conditionDelta))
+    wearNotes.push(...worn.notes)
+  }
+
   const movedTo = flight.status === 'complete' ? (parked?.ident ?? '') : aircraft.location
-  const nextAircraft: CompanyAircraft = { ...aircraft, location: movedTo, hours: aircraft.hours + hours, hoursSinceInspection: aircraft.hoursSinceInspection + hours }
+  const nextAircraft: CompanyAircraft = { ...aircraft, location: movedTo, hours: aircraft.hours + hours, hoursSinceInspection: aircraft.hoursSinceInspection + hours, condition }
 
   let job = input.job
   let jobOutcome: FlightSettlement['jobOutcome'] = null
@@ -179,6 +195,7 @@ export function settleFlight(input: SettleInput): SettleResult {
     }
   }
 
+  notes.push(...wearNotes)
   return {
     entries,
     settlement: { flightId: flight.id, at, aircraftId: aircraft.id, lines, jobId: job?.id ?? null, jobOutcome, notes },
