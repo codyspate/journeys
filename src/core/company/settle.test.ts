@@ -178,7 +178,7 @@ describe('settleFlight', () => {
     expect(result.entries.map((e) => e.idempotencyKey)).toEqual(['flight:f1:fuel', 'flight:f1:landing', 'flight:f1:rental', 'job:AAA-1-0:payout'])
     expect(amounts(result)).toEqual({
       'Fuel: 18.0 gal at AAA, $6.20 a gallon': -111_60,
-      'Landing fee at BBB': -19_60,
+      'Landing fee at BBB': -21_70,
       'Rental: 1.0 h at $70.00 an hour': -70_00,
       'Job pay: AAA to BBB': 500_00
     })
@@ -206,6 +206,8 @@ describe('settleFlight', () => {
     const result = settle({ flight: smooth })
     expect(result.job?.result).toMatchObject({ bonusCents: 10_00, payoutCents: 510_00 })
     expect(result.settlement.lines).toContainEqual({ label: 'Smooth landing at 120 fpm: +2% bonus', amountCents: 10_00 })
+    expect(result.settlement.notes).not.toContain('Smooth landing at 120 fpm: +2% bonus')
+    expect(result.job?.result?.notes).toContain('Smooth landing at 120 fpm: +2% bonus')
     smooth.landings[0].bounces = 1
     expect(settle({ flight: smooth }).job?.result?.bonusCents).toBe(0)
   })
@@ -252,7 +254,7 @@ describe('settleFlight', () => {
     expect(result.job?.status).toBe('in-progress')
     expect(result.aircraft).toMatchObject({ location: 'CCC', status: 'on-job' })
     expect(result.settlement.lines.map((l) => l.label)).toContain('Landing fee at CCC')
-    expect(result.settlement.lines.find((l) => l.label === 'Landing fee at CCC')?.amountCents).toBe(-67_20)
+    expect(result.settlement.lines.find((l) => l.label === 'Landing fee at CCC')?.amountCents).toBe(-74_40)
   })
 
   it('charges no fuel without an earlier flight to compare with, or for a gauge wobble', () => {

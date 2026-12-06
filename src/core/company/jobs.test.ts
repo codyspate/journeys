@@ -217,8 +217,9 @@ describe('fitProblems', () => {
   })
 
   it('says how many pounds over, counting passengers at the standard weight', () => {
+    expect(fitProblems({ ...job, passengers: 3, cargoLb: 0 }, c172, from, to)).toEqual([])
     const problems = fitProblems({ ...job, passengers: 3, cargoLb: 100 }, c172, from, to)
-    expect(problems).toEqual([{ limit: 'payload', message: 'The load is 670 lb, and the Cessna 172 carries 560 lb: 110 lb over.' }])
+    expect(problems).toEqual([{ limit: 'payload', message: 'The load is 670 lb, and the Cessna 172 carries 620 lb: 50 lb over.' }])
   })
 
   it('keeps a reserve when checking range', () => {

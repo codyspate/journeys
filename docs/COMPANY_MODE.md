@@ -4,8 +4,8 @@ An optional, app-wide mode that turns Journeys into an aviation business sim: a 
 and AI pilots. It is a deliberate exception to the "no barriers, no economy" principle in [SPEC.md](SPEC.md). **Journeys
 mode stays the default and is unchanged.**
 
-Status: in progress. **C0 and C0.5 are built** (mode switch, setup, `company.db`, ledger, Books, recorder additions and
-flight checks). Everything from C1 on is still a draft. Section 11 lists where the build differs from this draft and why.
+Status: in progress. **C0, C0.5 and C1 are built** (mode switch, setup, `company.db`, ledger, Books, recorder additions,
+flight checks, one rented aircraft, the job board, and settling flights). Everything from C2 on is still a draft. Section 11 lists where the build differs from this draft and why.
 
 ## 1. Principles for this mode
 
@@ -168,7 +168,7 @@ export interface AircraftType {
   name: string
   /** MSFS aircraft titles that count as this type. Matched against airframe keys. */
   titles: string[]
-  seats: number
+  seats: number               // passenger seats, not counting the pilot
   maxPayloadLb: number
   cruiseKts: number
   rangeNm: number
@@ -177,6 +177,7 @@ export interface AircraftType {
   minRunwayFt: number
   needsHardRunway: boolean
   listPriceCents: number
+  hourlyRentCents: number     // per hour from start to parked
   hourlyMaintenanceCents: number
   inspectionEveryHours: number
 }
@@ -193,13 +194,15 @@ export interface CompanyAircraft {
   airframeKey: string | null
   registration: string
   ownership: Ownership
-  location: string            // airport ident
+  location: string            // airport ident, or '' when not at a known airport
   hours: number
   hoursSinceInspection: number
   condition: number           // 0..100
   status: 'available' | 'on-job' | 'in-maintenance' | 'grounded'
   assignedTo: string | null   // staff id or 'player'
   busyUntil: number | null
+  joinedAt: number            // flights before this never count
+  returnedAt?: number         // a rented aircraft handed back stays on record
 }
 
 // ---- Jobs ----
@@ -284,6 +287,8 @@ export interface Loan {
 | 4000 | Passenger revenue | revenue |
 | 4100 | Cargo revenue | revenue |
 | 4200 | Charter revenue | revenue |
+| 4300 | Bush revenue | revenue |
+| 4400 | Ferry revenue | revenue |
 | 4900 | Gain or loss on aircraft sale | revenue |
 | 5000 | Fuel | expense |
 | 5100 | Landing and parking fees | expense |
@@ -421,6 +426,56 @@ advance(state: CompanyState, now: number, rng: Rng): { state: CompanyState; entr
 
 The preset can be changed once a week, so it isn't used to dodge one bad day.
 
+### 6.8 Jobs and flights as built in C1
+
+**Renting.** The company has one aircraft at a time. The player picks one of their Hangar aircraft and says which
+catalog type it is; the title suggests one. It joins where the Hangar says it is parked, costs nothing until it flies,
+and can be handed back when it has no job in hand. A returned aircraft stays on record.
+
+**The board.** `generateJobs` is as section 6.1 describes, with these details:
+
+- A board is worked out once per airport per UTC day and then kept in `company.db` for that day, so pay does not shift
+  when reputation changes during the day. Older days are cleared out.
+- Each job is built for one catalog type that can use the departure runway, so it is always flyable in something. The
+  fit check is then run against the company's own aircraft.
+- An offer closes at the end of its UTC day. A job is due a number of hours after that (sooner for urgent work), so
+  one accepted late in the day is never already overdue.
+- Ferry jobs have a weight of zero until there is a fleet to move.
+- The board shows the airport the aircraft is at, and the home base.
+- A job can't be accepted when the aircraft is elsewhere, reputation is too low, another job is in hand, or it doesn't
+  fit. Each reason is shown under the job.
+
+**One job at a time.** With one aircraft carrying one load, there is one job in hand.
+
+**Checking a flight** (`validate.ts`), in this order:
+
+1. Not `complete`: the job stays as it was. Costs are still charged.
+2. Recording began in the air, the sim reported a crash, or `scoreFlight` found a fairness problem (slew, fuel added
+   in flight, unlimited fuel, payload changed): the flight doesn't count, and the job goes back to "accepted", to be
+   started again from its departure airport.
+3. The job hasn't started and the flight didn't leave within 3 nm of its departure: doesn't count.
+4. Load at liftoff, from `TOTAL WEIGHT` minus fuel weight, empty weight and a 170 lb pilot, is more than 10% under the
+   job's load: doesn't count, and the note says both numbers. Weights the sim didn't give pass with a note.
+5. Parked more than 3 nm from the destination: the job is "in progress" and the next flight continues it.
+6. Otherwise it is completed. On time means the last landing was at or before `dueBy`.
+
+**Settling** (`settle.ts`). Each charge is its own ledger entry with its own key, all posted in one transaction with
+the job, the aircraft, reputation and a stored `FlightSettlement`:
+
+| Entry | Key | Amount |
+|---|---|---|
+| Fuel | `flight:<id>:fuel` | Gallons added since this aircraft's last company flight, at a game price by fuel type and departure airport size. Nothing if there is no earlier company flight. |
+| Landing fee | `flight:<id>:landing` | A base by airport size times the type's payload in thousands of pounds. Only where it landed at a known airport. |
+| Rental | `flight:<id>:rental` | Block hours times the hourly rate. |
+| Payout | `job:<id>:payout` | Pay plus a smooth-landing bonus to the job kind's revenue account, less a late penalty to Penalties. |
+
+A flight that never left the ground, one in another aircraft, and one from before the aircraft joined are ignored.
+Recording the same flight twice changes nothing. Wear waits for C3.
+
+**Ending a job without a flight.** Giving a job up costs reputation and no money. A job still open 48 hours after it
+was due fails, which costs more reputation. Time with Company mode off moves a job in hand's due time later by the
+same amount.
+
 ## 7. Code layout
 
 ```
@@ -431,6 +486,7 @@ src/core/company/
   jobs.ts                        job board generation
   fit.ts                         does this aircraft fit this job
   validate.ts                    does this flight complete this job
+  settle.ts                      what a finished flight costs and pays: the ledger entries and the result card
   wear.ts                        wear and condition from a flight
   clock.ts                       advance() and the event queue
   ai.ts                          AI pilot flights
@@ -460,7 +516,7 @@ src/renderer/src/company/        Company tab: Overview, Jobs, Fleet, Staff, Book
 |---|---|---|
 | **C0** | Ledger and mode switch | **Built.** Setting, setup screen, `company.db`, ledger with tests (balancing, idempotent posting, reversals). Books tab shows a balance sheet, an income statement and the ledger. |
 | **C0.5** | Recorder additions | **Built, with sim checks still to do (section 10).** Section 10's new telemetry fields and the pre-movement "armed" state, with tests. Journeys mode unchanged. |
-| **C1** | Jobs, flown by the player | Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
+| **C1** | Jobs, flown by the player | **Built (section 6.8).** Job board, accept, fit check, check against the logged flight, payout, fuel and fees. One rented aircraft. |
 | **C2** | Payload lab | Payload writes checked in the sim on the C172, the Comanche and one airliner, like the M0 restore lab. Fallback for aircraft that refuse writes. |
 | **C3** | Fleet and maintenance | Buy, lease, sell, wear, inspections, grounding, depreciation, loans. |
 | **C4** | Staff and AI pilots | Hiring, catch-up clock, AI flights moving aircraft. |
@@ -611,17 +667,32 @@ stored track, and let the recorder also read peaks (minimum and maximum G, maxim
 | C0 | The starting loan on Hard is saved as a `Loan` record and posted to Loans payable. Its repayments start with C3. | The opening books need the liability from day one. |
 | C0 | The `Account` comment used codes that didn't match the chart of accounts. | The table is right: 5000 is Fuel, and there is no single "Job revenue" account. |
 | C0 | No cash-flow view yet. | Section 2 lists one, and C0 only asks for the balance sheet. It fits better once money moves, in C1. |
-
 | C0.5 | New sample fields are a separate, optional list read by separate SimConnect requests, not additions to `TELEMETRY_FIELDS`. | The main read ignores a whole record if the sim refuses one variable, so one bad name there would stop all logging. An existing test also builds a full sample by hand. |
 | C0.5 | Fuel per tank, payload per station and engine wear are not recorded yet. | See section 10. |
 | C0.5 | `scoreFlight` also takes the flight's `preflight`, and returns `unknown` as well as the score and findings. | The engine start happens before the first sample, and "unknown, never a failure" needs somewhere to be reported. |
 | C0.5 | Aircraft class has `electric` and `unknown` as well as the five in the draft. | The SDK's `ENGINE TYPE` has an electric value, and balloons and airships fit none of the rules. |
 | C0.5 | A crash is noted on the flight but does not change how it ends. | Ending it differently would change Journeys mode's logbook. C1 can treat a crashed flight as not completing a job. |
+| C1 | Bush and ferry revenue have their own accounts, 4300 and 4400. | The chart had no home for two of the five job kinds, and separate accounts keep the income statement readable by kind of work. |
+| C1 | `AircraftType` has `hourlyRentCents`. `CompanyAircraft` has `joinedAt` and `returnedAt`, and `location` is empty when it isn't at a known airport. | Renting needs a rate. Flights from before an aircraft joined must never count, and a returned aircraft stays in the books. |
+| C1 | `seats` means passenger seats, not counting the pilot. | The fit check compares it with a job's passengers. |
+| C1 | Settling is in `settle.ts`, next to `validate.ts`. | The draft named a file for checking a flight but none for working out what it costs and pays. |
+| C1 | Boards are kept for the day once worked out. | Pay depends on reputation, which can change during the day, and the board has to read the same all day. |
+| C1 | `dueBy` counts from the end of the offer's day, not from when it was posted. | Otherwise an urgent job accepted late in the day could already be overdue. |
+| C1 | A flight with a fairness problem sends the job back to its start. | The aircraft has moved, so the leg can't simply be flown again. |
+| C1 | A new type, `FlightSettlement`, is stored for every settled flight. | It is the result card, and it is what makes recording a flight twice harmless. |
+| C1 | The load is checked but not written to the sim. | Payload writes are C2. Until then the player loads the aircraft in the sim. |
+| C1 | Jobs are failed when the board is opened, not by a clock. | `advance()` is C4. |
 
-Still open after C0.5:
+Still open after C1:
 
-- **Bush and ferry revenue.** The chart has passenger, cargo and charter revenue only. Decide before C1 whether bush and
-  ferry pay go to one of those or get accounts of their own.
+- **The pilot's weight.** The load check takes 170 lb off for the pilot. An aircraft whose pilot weighs much less
+  makes a small job look underloaded; one with a heavier pilot gets some of the job's load for free.
+- **Deleting a settled flight.** Deleting a flight from the logbook leaves its charges and its job result in the
+  books. It could post reversals instead.
+- **Flights cut short by the app or sim closing.** They are closed at the next start, outside the recorder, so they
+  are never settled and cost nothing.
+- **Jobs the aircraft can't take.** Every board is mixed, so a small aircraft sees work it can't fly. That shows what
+  a bigger aircraft would earn, but the board might want a filter.
 - **Lights on aircraft that don't have them.** A missing beacon or landing light reads the same as one switched off.
   Until the aircraft catalog can say which lights a type has, those findings will be wrong for such aircraft.
 - **Logbook size.** Each sample carries about twenty more numbers, so the logbook grows roughly twice as fast per hour

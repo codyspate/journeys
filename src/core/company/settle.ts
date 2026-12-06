@@ -132,6 +132,8 @@ export function settleFlight(input: SettleInput): SettleResult {
     notes.push(...check.notes)
     if (check.outcome === 'completed') {
       const resultNotes: string[] = []
+      /** Notes that already appear as a line with an amount, so the flight's own card doesn't say them twice. */
+      const shown = new Set<string>()
       const smooth = lastLanding && lastLanding.touchdownFpm !== null && Math.abs(lastLanding.touchdownFpm) <= S.smoothLanding.maxFpm && lastLanding.bounces === 0
       const bonusCents = smooth ? Math.round(job.payCents * S.smoothLanding.bonus) : 0
       const late = latePenalty(job.payCents, (check.arrivedAt ?? at) - job.dueBy, difficulty)
@@ -144,10 +146,12 @@ export function settleFlight(input: SettleInput): SettleResult {
         const label = `Smooth landing at ${Math.round(Math.abs(lastLanding.touchdownFpm ?? 0))} fpm: +${Math.round(S.smoothLanding.bonus * 100)}% bonus`
         lines.push({ label, amountCents: bonusCents })
         resultNotes.push(label)
+        shown.add(label)
       }
       if (!check.onTime) {
         const label = `Arrived ${lateBy((check.arrivedAt ?? at) - job.dueBy)} late`
         if (late.cents > 0) lines.push({ label, amountCents: -late.cents })
+        if (late.cents > 0) shown.add(label)
         resultNotes.push(late.cents > 0 ? label : `${label}. Nothing is taken off for that on this difficulty.`)
         if (late.reputation < 0) resultNotes.push('Arriving late cost some reputation.')
       } else resultNotes.push('Arrived on time.')
@@ -164,7 +168,7 @@ export function settleFlight(input: SettleInput): SettleResult {
         ]
       })
       const result: JobResult = { completedAt: check.arrivedAt ?? at, onTime: check.onTime, payoutCents, bonusCents, penaltyCents: late.cents, reputationDelta, notes: [...check.notes, ...resultNotes] }
-      notes.push(...resultNotes)
+      notes.push(...resultNotes.filter((note) => !shown.has(note)))
       job = { ...job, status: 'completed', flightId: flight.id, result }
       nextAircraft.status = 'available'
       nextAircraft.assignedTo = null
