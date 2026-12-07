@@ -277,12 +277,23 @@ export function OpenParty({ entry, onLetOff }: { entry: PartyView; onLetOff?: ()
 function Offer({ offer, view, onTake }: { offer: OfferView; view: CarryView; onTake: () => void }) {
   const { job } = offer
   return (
-    <li>
-      <Route job={job} fromName={offer.fromName} toName={offer.toName} />
-      <p>{job.reason}</p>
-      <p>
-        {loadText(job)}. Needed there {untilText(job.dueBy)}.
+    <li className={offer.blocked.length > 0 ? 'offer blocked-offer' : 'offer'}>
+      <div className="offer-top">
+        <strong>To {job.to}</strong>
+        <span className="job-pay">{formatMoney(job.payCents)}</span>
+      </div>
+      <p className="muted">
+        {offer.toName}
+        {offer.onwardName ? `, on the way to ${offer.onwardName}` : ''}
       </p>
+      <div className="chips">
+        <span className="chip">{NATURES[job.nature]}</span>
+        {job.urgent && <span className="chip urgent">Urgent</span>}
+        <span className="chip">{n(job.distanceNm)} nm</span>
+        <span className="chip">Needed {untilText(job.dueBy)}</span>
+      </div>
+      <p className="reason">{job.reason}</p>
+      <p>{loadText(job)}.</p>
       <p className="muted">
         {NATURE_MINDS[job.nature]}
         {view.nextStop && offer.offRouteNm !== null
@@ -292,7 +303,7 @@ function Offer({ offer, view, onTake }: { offer: OfferView; view: CarryView; onT
           : ''}
       </p>
       {offer.blocked.map((reason, index) => (
-        <p key={index} className="muted blocked">
+        <p key={index} className="blocked">
           {reason}
         </p>
       ))}
@@ -397,18 +408,19 @@ export function Carry() {
       )}
 
       {section === 'record' && (
-        <>
+        <div className="carry-record">
           <Books />
           <PilotWeight key={view.pilotLb} current={view.pilotLb} onSave={(pilotLb) => void act(() => window.journeys.setPilotWeight(pilotLb, selected?.key))} />
-        </>
+        </div>
       )}
 
       {section === 'here' && (
-        <>
+        <div className="carry-layout">
+          <div className="carry-side">
           {view.aircraft.length === 0 && <p>Your Hangar is empty. Fly an aircraft once and it appears here, with whoever is waiting where you park it.</p>}
           {selected && (
             <div className="card">
-              <div className="row">
+              <div className="fields">
                 <label className="field">
                   <span>Aircraft</span>
                   <select
@@ -438,22 +450,25 @@ export function Carry() {
                   </select>
                 </label>
               </div>
-              {selected.typeGuessed && (
-                <p className="muted">
-                  Journeys took this to be a {selected.typeName} from its name. Change it if that's wrong: it decides {selected.capacity ? 'how far it goes and what runway it needs' : 'what fits'}.
-                </p>
-              )}
               {!selected.typeId &&
                 (selected.capacity?.maxPayloadLb != null ? (
                   <p className="muted">Choose the kind closest to this aircraft and Journeys will also check how far it goes and what runway it needs.</p>
                 ) : (
                   <p className="muted">Choose the kind closest to this aircraft. It tells Journeys how many seats and how much load to offer for.</p>
                 ))}
+              <details className="aircraft-notes">
+              <summary>How Journeys knows what it can carry</summary>
+              {selected.typeGuessed && (
+                <p className="muted">
+                  Journeys took this to be a {selected.typeName} from its name. Change it if that's wrong: it decides {selected.capacity ? 'how far it goes and what runway it needs' : 'what fits'}.
+                </p>
+              )}
               {selected.capacity ? (
                 <p className="muted">{capacityText(selected.capacity)}</p>
               ) : (
                 <p className="muted">Seats and load come from the kind of aircraft for now. Journeys reads them from the sim the next time this aircraft is loaded and parked.</p>
               )}
+              </details>
               <div className="summary-numbers">
                 <span>
                   <strong>{formatMoney(view.balanceCents)}</strong>
@@ -461,16 +476,20 @@ export function Carry() {
                 </span>
                 {view.here && (
                   <span>
-                    <strong>{view.here.reputation}</strong>
-                    <span className="muted">How well you're known at {view.here.ident}, out of 100</span>
+                    <strong>
+                      {view.here.reputation}
+                      <small className="muted"> / 100</small>
+                    </strong>
+                    <span className="muted">How well you're known at {view.here.ident}</span>
                   </span>
                 )}
                 {view.room && (
                   <span>
                     <strong>
-                      {Math.max(0, view.room.seats)} / {n(Math.max(0, view.room.payloadLb))} lb
+                      {Math.max(0, view.room.seats)} {view.room.seats === 1 ? 'seat' : 'seats'}
+                      <small className="muted"> · {n(Math.max(0, view.room.payloadLb))} lb</small>
                     </strong>
-                    <span className="muted">Seats and load still free</span>
+                    <span className="muted">Still free</span>
                   </span>
                 )}
               </div>
@@ -513,32 +532,32 @@ export function Carry() {
               Journeys doesn't know where {selected.name} is parked. Fly it and park at an airport, and whoever is waiting there shows up here.
             </p>
           )}
+          </div>
+          <div className="carry-main">
           {view.here && (
             <section aria-label={`Going from ${view.here.ident}`}>
-              <h3>
-                Going from {view.here.ident} <span className="muted">{view.here.name}</span>
-              </h3>
-              <p className="muted">
-                Who and what is at this airport today, wanting to be somewhere else. None of it is arranged around your plans.
-                {view.nextStop ? ` Each one says how far it is from ${view.nextStop.ident}, your next stop.` : ''} The list changes at midnight UTC.
+              <div className="offers-head">
+                <h3>
+                  Going from {view.here.ident} <span className="muted">{view.here.name}</span>
+                </h3>
+                <label className="checkbox" title="Hides what needs more seats, load, range or runway than this aircraft has.">
+                  <input
+                    type="checkbox"
+                    checked={fitsOnly}
+                    onChange={(e) => {
+                      setFitsOnly(e.target.checked)
+                      localStorage.setItem(FITS_ONLY, e.target.checked ? 'yes' : 'no')
+                    }}
+                  />
+                  Only what this aircraft can carry
+                </label>
+              </div>
+              <p className="muted page-lead">
+                Who and what is here today, wanting to be somewhere else. None of it is arranged around your plans, and the list changes at midnight UTC.
               </p>
-              <label className="setting">
-                <input
-                  type="checkbox"
-                  checked={fitsOnly}
-                  onChange={(e) => {
-                    setFitsOnly(e.target.checked)
-                    localStorage.setItem(FITS_ONLY, e.target.checked ? 'yes' : 'no')
-                  }}
-                />
-                <span>
-                  <strong>Only what this aircraft can carry</strong>
-                  Hides what needs more seats, load, range or runway than this aircraft has.
-                </span>
-              </label>
               {view.offers.length === 0 && <p className="muted">Nobody else is waiting here today.</p>}
               {view.offers.length > 0 && shown.length === 0 && <p className="muted">Nothing here today that this aircraft can carry.</p>}
-              <ul className="ledger job-list">
+              <ul className="offers">
                 {shown.map((offer) => (
                   <Offer key={offer.job.id} offer={offer} view={view} onTake={() => selected && void act(() => window.journeys.takeParty(offer.job.id, selected.key))} />
                 ))}
@@ -597,7 +616,8 @@ export function Carry() {
               </ul>
             </section>
           )}
-        </>
+          </div>
+        </div>
       )}
     </section>
   )

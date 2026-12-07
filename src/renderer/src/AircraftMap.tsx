@@ -39,6 +39,7 @@ function FlightsMapView({
   label,
   emptyText,
   showAircraft = false,
+  hideList = false,
   children
 }: {
   flights: AircraftFlight[] | null
@@ -46,6 +47,8 @@ function FlightsMapView({
   emptyText: string
   /** Name the aircraft in the list, when the flights aren't all in one. */
   showAircraft?: boolean
+  /** Leave the list of flights out, where the page has its own. */
+  hideList?: boolean
   children?: ReactNode
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -189,7 +192,7 @@ function FlightsMapView({
           <MapStyleSwitch />
         </div>
       )}
-      {flights && (
+      {flights && !hideList && (
         <ul className="aircraft-flight-list" onMouseLeave={() => setHovered(null)}>
           {flights.map((entry) => {
             const minutes = airMinutes(entry.flight)

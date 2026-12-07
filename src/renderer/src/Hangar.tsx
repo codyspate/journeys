@@ -164,10 +164,20 @@ function AircraftCard({
 
   const title = record.nickname ?? record.snapshot.aircraft.title
   return (
-    <li className="item aircraft">
+    <li className={`item aircraft${showHistory || showFlights ? ' open' : ''}${loaded ? ' loaded' : ''}`}>
       <div className="history-line">
         <strong>{title}</strong>
         {loaded && <span className="tag loaded">In the sim now</span>}
+        <SaveControls
+          name={record.nickname ?? ''}
+          placeholder={record.snapshot.aircraft.title}
+          deleteQuestion="Forget this aircraft and all of its saves?"
+          onRename={async (nickname) => onChanged(await window.journeys.renameAirframe(record.key, nickname))}
+          onDelete={async () => {
+            await window.journeys.deleteAirframe(record.key)
+            onDeleted()
+          }}
+        />
       </div>
       <span>{placeOf(record.location)}</span>
       <span className="muted">
@@ -175,22 +185,11 @@ function AircraftCard({
         {record.snapshot.aircraft.livery} · {totalFuel(record.snapshot).toFixed(1)} gal · last saved{' '}
         {new Date(record.snapshot.capturedAt).toLocaleString()}
       </span>
-      <SaveControls
-        name={record.nickname ?? ''}
-        placeholder={record.snapshot.aircraft.title}
-        deleteQuestion="Forget this aircraft and all of its saves?"
-        onRename={async (nickname) => onChanged(await window.journeys.renameAirframe(record.key, nickname))}
-        onDelete={async () => {
-          await window.journeys.deleteAirframe(record.key)
-          onDeleted()
-        }}
-      />
-
       <div className="card-actions">
         <button disabled={!loaded || busy !== null} onClick={save}>
           {busy === 'save' ? 'Saving…' : 'Save now'}
         </button>
-        <button disabled={!loaded || busy !== null} onClick={() => restore(null)}>
+        <button className="secondary" disabled={!loaded || busy !== null} onClick={() => restore(null)}>
           {busy === 'restore' ? 'Restoring…' : 'Restore'}
         </button>
         <button className="secondary" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
@@ -200,7 +199,6 @@ function AircraftCard({
           {showFlights ? 'Hide flights' : 'Flights'}
         </button>
       </div>
-      {!loaded && <p className="muted">Load this aircraft in the sim to save or restore it.</p>}
 
       {message && <p className="note">{message}</p>}
       {error && (
@@ -294,12 +292,12 @@ export function Hangar() {
   return (
     <section className="logbook">
       <h2>Hangar</h2>
-      {settings && (
-        <p className="muted">
-          Saving aircraft location is {settings.saveAircraftLocation ? 'on' : 'off'} and No teleport is {settings.noTeleport ? 'on' : 'off'}. Change
-          them in Settings.
-        </p>
-      )}
+      <p className="muted page-lead">
+        {airframes && airframes.length > 0 && !airframes.some((record) => record.key === loadedKey) ? 'Load an aircraft in the sim to save or restore it. ' : ''}
+        {settings
+          ? `Saving aircraft location is ${settings.saveAircraftLocation ? 'on' : 'off'} and No teleport is ${settings.noTeleport ? 'on' : 'off'}. Change them in Settings.`
+          : ''}
+      </p>
 
       {airframes && loadedKey && !airframes.some((record) => record.key === loadedKey) && (
         <NewAircraft loadedKey={loadedKey} onSaved={load} />

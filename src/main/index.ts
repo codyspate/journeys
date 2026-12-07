@@ -54,6 +54,9 @@ function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1100,
     height: 780,
+    // Small enough to tile beside the sim or another add-on, and no smaller than the layout can use.
+    minWidth: 420,
+    minHeight: 420,
     title: 'Journeys',
     backgroundColor: '#0e1420',
     autoHideMenuBar: true,

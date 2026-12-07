@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import type { AirframeRecord, LiveSim } from '../../shared/airframe'
 import { type Journey, type Place, PLACE_KINDS, type PlaceKind, type ReachOptions } from '../../shared/journey'
 import type { LogbookFlight } from '../../shared/logbook'
@@ -41,6 +41,8 @@ interface HomeProps {
   onJourney: (request: JourneyRequest) => void
   onOpenHangar: () => void
   onOpenLogbook: () => void
+  /** Shown first in the column beside the map. */
+  top?: ReactNode
 }
 
 /** One line on what the sim is doing, at the top of Home whatever it's showing. */
@@ -235,7 +237,7 @@ function YourPlaces({ places, from, onPlan, onChanged }: { places: Place[]; from
 
 const MODE_LABEL: Record<HomeMode, string> = { flying: 'Flight', preflight: 'Briefing', overview: 'Overview' }
 
-export function Home({ onJourney, onOpenHangar, onOpenLogbook }: HomeProps) {
+export function Home({ onJourney, onOpenHangar, onOpenLogbook, top }: HomeProps) {
   const [journeys, setJourneys] = useState<Journey[] | null>(null)
   const [places, setPlaces] = useState<Place[]>([])
   const [airframes, setAirframes] = useState<AirframeRecord[]>([])
@@ -290,12 +292,13 @@ export function Home({ onJourney, onOpenHangar, onOpenLogbook }: HomeProps) {
   }
 
   return (
-    <section className="logbook home">
-      <div className="home-layout">
-        <aside className="home-live">
+    <section className="page-shell">
+      <div className="split home">
+        <aside className="split-side home-live">
           <LiveFlightMap leg={nextLeg} />
         </aside>
-        <div className="home-main">
+        <div className="split-main home-main">
+          {top}
           <div className="home-top">
             <WhereYouAre live={named} />
             {situation !== 'overview' && (

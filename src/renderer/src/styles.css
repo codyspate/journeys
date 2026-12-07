@@ -263,14 +263,11 @@ main {
 }
 
 .journey-map {
-  height: clamp(260px, 45vh, 560px);
+  position: relative;
+  height: var(--map-stacked);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.journey-map {
-  position: relative;
+  border-radius: 8px;
 }
 
 .journey-map-canvas {
@@ -323,26 +320,6 @@ table.flights tbody tr:focus-visible {
   margin: 10px 0;
 }
 
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.segmented button {
-  padding: 6px 12px;
-  color: var(--muted);
-  background: none;
-  border-radius: 0;
-  font-weight: 500;
-}
-
-.segmented button.active {
-  color: var(--text);
-  background: var(--panel);
-}
-
 .legend {
   display: flex;
   align-items: center;
@@ -356,16 +333,6 @@ table.flights tbody tr:focus-visible {
   width: 140px;
   height: 8px;
   border-radius: 4px;
-}
-
-/* More specific than the wide layout's .journey-map rule, which fills the Journey page's grid instead. */
-.journey-map.flight-map {
-  height: clamp(280px, 50vh, 620px);
-}
-
-.journey-map.aircraft-map {
-  height: clamp(260px, 42vh, 480px);
-  margin: 8px 0;
 }
 
 .aircraft-flight-list {
@@ -397,47 +364,6 @@ table.flights tbody tr:focus-visible {
 .aircraft-flight-list button.selected {
   box-shadow: inset 3px 0 0 var(--accent);
   background: var(--bg);
-}
-
-/* The page scrolls at full width; only its content is kept to a readable width. */
-.home-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 760px);
-  gap: 8px 28px;
-}
-
-/* Narrow windows put the live map first, so it's never buried under the lists. */
-.home-live {
-  order: 0;
-}
-
-.home-main {
-  order: 1;
-}
-
-.journey-map.live-map {
-  height: clamp(260px, 40vh, 420px);
-  margin: 12px 0 4px;
-}
-
-@media (min-width: 980px) {
-  .home-layout {
-    grid-template-columns: minmax(0, 720px) minmax(300px, 1fr);
-    align-items: start;
-  }
-
-  .home-live {
-    position: sticky;
-    top: 0;
-    order: 2;
-  }
-
-  /* Fills the window top to bottom, below the header and the page padding. */
-  .journey-map.live-map {
-    height: calc(100vh - 112px);
-    min-height: 360px;
-    margin: 0;
-  }
 }
 
 .live-empty,
@@ -847,63 +773,6 @@ table.flights tbody tr:focus-visible {
 
 .journey-map-area .sketch {
   margin: 0;
-}
-
-@media (min-width: 1400px) {
-  .column.fills {
-    overflow: hidden;
-  }
-
-  .journey-detail {
-    grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
-    grid-template-rows: auto minmax(0, 1fr);
-    height: 100%;
-  }
-
-  .journey-head {
-    grid-column: 1 / -1;
-  }
-
-  .journey-map-area {
-    min-height: 0;
-  }
-
-  .journey-map {
-    height: 100%;
-  }
-
-  .journey-plan {
-    min-height: 0;
-    padding-right: 12px;
-    overflow-y: auto;
-  }
-}
-
-@media (max-width: 860px) {
-  header {
-    flex-wrap: wrap;
-    gap: 8px 16px;
-  }
-
-  .brand {
-    flex-wrap: wrap;
-    gap: 8px 16px;
-  }
-
-  main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: max-content;
-    overflow-y: auto;
-  }
-
-  .column {
-    overflow: visible;
-  }
-
-  .column:first-child {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
 }
 
 .sketch {
@@ -1596,13 +1465,692 @@ tr.skipped td {
   margin: 0;
 }
 
-/* Passengers and cargo */
-.carry > * {
+/* ---------- Shell, type and shared pieces ---------- */
+
+:root {
+  --pad: 24px;
+  /* A map stacked above its text. Side by side with it, a map fills the height of the window instead. */
+  --map-stacked: clamp(220px, 38vh, 420px);
+  --radius: 10px;
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+p {
+  margin: 8px 0;
+}
+
+header {
+  gap: 12px 20px;
+  min-width: 0;
+  padding: 10px var(--pad);
+}
+
+h1 {
+  font-size: 19px;
+}
+
+.brand {
+  flex: 1 1 auto;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* The tabs stay on one line and scroll sideways when the window is too narrow for them. */
+header nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+header nav::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  flex: none;
+  padding: 7px 12px;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.header-right {
+  flex: none;
+}
+
+.status {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.card h2 {
+  font-size: 17px;
+}
+
+.card h2.leg-route {
+  font-size: 28px;
+}
+
+.journey-summary .summary-numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.logbook {
+  min-height: 0;
+  padding: 20px var(--pad) 32px;
+}
+
+.column {
+  padding: 20px var(--pad);
+}
+
+/* Small actions read as quiet text, not as a row of underlined links. */
+.link {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+button:hover:not(:disabled):not(.link):not(.tab):not(.item) {
+  filter: brightness(1.1);
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--panel);
+  filter: none;
+}
+
+.card {
+  margin: 0 0 12px;
+  padding: 16px 18px;
+  border-left: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.card.next-leg {
+  border-left: 3px solid var(--accent);
+}
+
+.card.flight-card {
+  border-left: 3px solid var(--good);
+}
+
+.item {
+  border-radius: 8px;
+}
+
+.page-lead {
+  max-width: 720px;
+  margin: -4px 0 16px;
+}
+
+/* A label with a few facts after it, kept small and on one line where there is room. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.chip {
+  padding: 1px 8px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.chip.urgent {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---------- Text beside a map ---------- */
+
+/*
+ * Every view with a map is laid out the same way. In a wide window the text scrolls on the left and the map fills
+ * the rest, top to bottom. In a narrow one the map sits on top at a height that leaves room for the text.
+ */
+.split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.split-main {
+  order: 2;
+  min-width: 0;
+  padding: 16px var(--pad) 32px;
+}
+
+.split-side {
+  order: 1;
+  min-width: 0;
+  padding: 16px var(--pad) 0;
+}
+
+@media (min-width: 1000px) {
+  .split {
+    grid-template-columns: minmax(440px, min(40%, 680px)) minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
+
+  .split.even {
+    grid-template-columns: minmax(460px, 46%) minmax(0, 1fr);
+  }
+
+  .split-main {
+    order: 1;
+    min-height: 0;
+    padding-top: 20px;
+    overflow-y: auto;
+  }
+
+  .split-side {
+    order: 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+    overflow-y: auto;
+    border-left: 1px solid var(--line);
+  }
+
+  /* The map runs to the edges of its side of the window. */
+  .split-side .journey-map {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .split-side .fill-map,
+  .split-side .fill-map .journey-map {
+    flex: 1;
+    height: 100%;
+    min-height: 300px;
+  }
+
+  .split-side .side-text {
+    padding: 14px var(--pad);
+  }
+}
+
+.page-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (min-width: 1000px) {
+  /* The live map and the Atlas fill their side of the window. */
+  .split-side .live-map-panel,
+  .split-side .atlas,
+  .split-side .atlas .aircraft-flights {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .split-side .live-map,
+  .split-side .atlas .aircraft-map {
+    flex: 1;
+    height: auto;
+    min-height: 300px;
+  }
+
+  .split-side .atlas p {
+    margin: 12px var(--pad) 0;
+  }
+
+  .split-side .atlas p + p {
+    margin: 2px var(--pad) 12px;
+  }
+}
+
+/* ---------- Home ---------- */
+
+.home-main > * {
+  max-width: 720px;
+}
+
+.home-top {
+  margin-bottom: 12px;
+}
+
+.home h3 {
+  margin-top: 24px;
+}
+
+.home-carry {
+  margin-bottom: 12px;
+}
+
+.home-carry .ledger li {
+  padding: 0;
+  border-bottom: 0;
+}
+
+/* ---------- Journeys ---------- */
+
+main.journeys {
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+}
+
+.journeys .column:first-child h2 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+}
+
+.journey-head h2 {
+  margin: 0;
+}
+
+.journey-head .save-controls {
+  margin: 0;
+}
+
+.journey-head > p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+@media (min-width: 1180px) {
+  .column.fills {
+    overflow: hidden;
+  }
+
+  .journey-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, min(34%, 480px));
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+  }
+
+  .journey-head {
+    grid-column: 1 / -1;
+  }
+
+  .journey-map-area {
+    min-height: 0;
+  }
+
+  .journey-detail .journey-map {
+    height: 100%;
+    min-height: 300px;
+  }
+
+  .journey-plan {
+    min-height: 0;
+    padding-right: 12px;
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Logbook ---------- */
+
+.logbook-totals {
+  margin: -6px 0 14px;
+}
+
+.flights-wrap {
+  container-type: inline-size;
+}
+
+table.flights td,
+table.flights th {
+  padding: 8px 10px;
+  vertical-align: top;
+}
+
+table.flights .route {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+table.flights .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@container (max-width: 640px) {
+  table.flights .extra {
+    display: none;
+  }
+}
+
+@container (max-width: 470px) {
+  table.flights .extra-2 {
+    display: none;
+  }
+}
+
+.flight-detail {
+  margin: 0;
+}
+
+.flight-detail .summary-numbers {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  margin: 10px 0 4px;
+}
+
+.flight-detail .summary-numbers strong {
+  font-size: 17px;
+}
+
+.journey-summary .summary-numbers strong {
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+table.flights td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.flight-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.flight-detail-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.journey-map.flight-map {
+  height: clamp(260px, 46vh, 520px);
+}
+
+@media (min-width: 1000px) {
+  .split-side .journey-map.flight-map {
+    height: clamp(320px, 58vh, 900px);
+  }
+
+  .split-side .flight-map-controls {
+    margin: 0;
+    padding: 8px var(--pad);
+  }
+}
+
+.atlas {
+  margin: 0;
+}
+
+.atlas .aircraft-flights {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.atlas-reach {
+  margin: 0;
+}
+
+.journey-map.aircraft-map {
+  margin: 8px 0;
+}
+
+/* ---------- Hangar ---------- */
+
+.hangar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+  align-items: start;
+  max-width: none;
+}
+
+.hangar .item {
+  gap: 3px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+}
+
+.hangar .item.open {
+  grid-column: 1 / -1;
+}
+
+.hangar .item.loaded {
+  border-color: var(--good);
+}
+
+.hangar .item strong {
+  font-size: 15px;
+}
+
+.hangar .card-actions {
+  align-items: center;
+  margin-top: 10px;
+}
+
+.hangar .history-line .save-controls {
+  margin: 0 0 0 auto;
+}
+
+.hangar .card-actions button {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+/* An opened aircraft: its map beside the list of its flights, where there is room. */
+@media (min-width: 1000px) {
+  .hangar .item.open .aircraft-flights {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    gap: 4px 16px;
+  }
+
+  .hangar .item.open .aircraft-flights > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .hangar .item.open .aircraft-map {
+    height: clamp(300px, 52vh, 620px);
+    margin: 0;
+  }
+
+  .hangar .item.open .aircraft-flight-list {
+    max-height: clamp(300px, 52vh, 620px);
+  }
+}
+
+/* ---------- Settings ---------- */
+
+.settings-page > * {
+  max-width: 720px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.setting {
+  max-width: 720px;
+  margin-bottom: 16px;
+}
+
+.setting > span > strong {
+  font-size: 14px;
+}
+
+.setting > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.setting > span > strong {
+  color: var(--text);
+}
+
+/* ---------- Passengers and cargo ---------- */
+
+.carry-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 32px;
+  max-width: 760px;
+  margin-top: 16px;
+}
+
+.carry-record {
   max-width: 760px;
 }
 
+@media (min-width: 1100px) {
+  .carry-layout {
+    grid-template-columns: minmax(360px, 440px) minmax(0, 1fr);
+    align-items: start;
+    max-width: 1560px;
+  }
+}
+
+.carry-side > section:first-child h3,
+.carry-main > section:first-child h3 {
+  margin-top: 0;
+}
+
 .carry h3 {
-  margin: 28px 0 4px;
+  margin: 24px 0 8px;
+}
+
+.carry .card .fields {
+  margin-bottom: 0;
+}
+
+.carry .summary-numbers {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.carry .summary-numbers strong {
+  font-size: 20px;
+}
+
+.aircraft-notes {
+  margin: 0;
+}
+
+.aircraft-notes summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.offers-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+}
+
+.carry .offers-head h3 {
+  margin: 0;
+}
+
+.summary-numbers small {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.offers-head .checkbox {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offer {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.offer.blocked-offer {
+  background: none;
+}
+
+.offer p {
+  margin: 4px 0;
+}
+
+.offer-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.offer-top strong {
+  font-size: 16px;
+}
+
+.offer .reason {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.offer .card-actions {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.offer .blocked {
+  color: var(--accent);
+  font-size: 13px;
 }
 
 .comfort {
@@ -1670,22 +2218,87 @@ tr.skipped td {
   font-variant-numeric: tabular-nums;
 }
 
-.job-list p,
-.fleet .ledger p {
+.job-list p {
   margin: 4px 0;
 }
 
-.job-list .blocked {
-  font-size: 13px;
+/* ---------- Narrow windows ---------- */
+
+@media (max-width: 900px) {
+  :root {
+    --pad: 16px;
+  }
+
+  /* The dot still says whether the sim is connected. */
+  .status-text {
+    display: none;
+  }
 }
 
-.home-carry {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 16px 24px 0;
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+
+  main.journeys {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .column {
+    padding: 16px var(--pad);
+    overflow: visible;
+  }
+
+  /* The list of Journeys becomes one row to pick from, so the Journey itself starts near the top. */
+  .journeys .column:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px var(--pad);
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .journeys .column:first-child h2,
+  .journeys .column:first-child .item .muted {
+    display: none;
+  }
+
+  .journeys .column:first-child .wide-button {
+    flex: none;
+    width: auto;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .journeys .column:first-child .snapshots {
+    display: flex;
+    gap: 8px;
+  }
+
+  .journeys .column:first-child .item {
+    margin: 0;
+    padding: 7px 12px;
+    white-space: nowrap;
+  }
 }
 
-.home-carry .ledger li {
-  padding: 0;
-  border-bottom: 0;
+@media (max-width: 560px) {
+  h1 {
+    display: none;
+  }
+
+  .leg-route {
+    font-size: 24px;
+  }
+}
+
+/* A short window, as when tiled above or below another app: the map gives way to the text. */
+@media (max-height: 620px) {
+  :root {
+    --map-stacked: clamp(160px, 34vh, 240px);
+  }
 }

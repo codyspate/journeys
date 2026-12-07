@@ -28,7 +28,7 @@ export function HomeCarry({ onOpen }: { onOpen: () => void }) {
   const fresh = latest && Date.now() - latest.at < REPORT_SHOWN_MS ? latest : null
   if (view.parties.length === 0 && !fresh && !cabin) return null
   return (
-    <section className="home-carry">
+    <section className="home-carry" aria-label="Passengers and cargo">
       {cabin && (
         <div className="card">
           <p className="eyebrow">In the back</p>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { airMinutes, blockMinutes, type FlightJournal, type FlightPhoto, type FlightStatus, type LogbookFlight } from '../../shared/logbook'
+import { routeLabel } from './aircraftTracks'
 import { Atlas } from './Atlas'
 import { errorText } from './errors'
 import { FlightJournalPanel, Lightbox } from './FlightJournal'
@@ -30,7 +31,7 @@ function landingSummary(flight: LogbookFlight): string {
 }
 
 /** One flight opened from the table: its map, note and photos. */
-function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; onClose: () => void; onDeleted: () => void }) {
+function FlightDetail({ flight, route, onClose, onDeleted }: { flight: LogbookFlight; route: string | null; onClose: () => void; onDeleted: () => void }) {
   const [photos, setPhotos] = useState<FlightPhoto[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -48,10 +49,9 @@ function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; o
 
   return (
     <div className="flight-detail">
-      <div className="history-line">
-        <strong>
-          {flight.aircraft?.title ?? 'Unknown aircraft'} · {new Date(flight.startedAt).toLocaleString()}
-        </strong>
+      <div className="side-text">
+      <div className="flight-detail-head">
+        <h3>{route ?? flight.aircraft?.title ?? 'Unknown aircraft'}</h3>
         <span className="banner-actions">
           {flight.status !== 'in-progress' && (
             <button className="link" onClick={() => setDeleting(true)}>
@@ -59,9 +59,28 @@ function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; o
             </button>
           )}
           <button className="link" onClick={onClose}>
-            Close flight
+            Back to all flights
           </button>
         </span>
+      </div>
+      <p className="muted">
+        {route ? `${flight.aircraft?.title ?? 'Unknown aircraft'} · ` : ''}
+        {new Date(flight.startedAt).toLocaleString()} · {STATUS_LABEL[flight.status]}
+      </p>
+      <div className="summary-numbers">
+        {[
+          [duration(blockMinutes(flight)), 'block'],
+          [duration(airMinutes(flight)), 'in the air'],
+          [`${flight.distanceNm.toFixed(0)} nm`, 'flown'],
+          [`${Math.round(flight.maxAltitudeFt).toLocaleString()} ft`, 'highest'],
+          [`${(flight.fuelStartGal - flight.fuelEndGal).toFixed(1)} gal`, 'fuel used'],
+          [landingSummary(flight), 'landing']
+        ].map(([value, label]) => (
+          <span key={label}>
+            <strong>{value}</strong>
+            <span className="muted">{label}</span>
+          </span>
+        ))}
       </div>
       {deleting && (
         <div className="save-actions">
@@ -85,8 +104,11 @@ function FlightDetail({ flight, onClose, onDeleted }: { flight: LogbookFlight; o
           Carried {line}
         </p>
       ))}
+      </div>
       <FlightMap flight={flight} photos={photos} onOpenPhoto={(id) => setOpen(photos.findIndex((p) => p.id === id))} />
-      <FlightJournalPanel flightId={flight.id} photos={photos} onPhotosChanged={loadPhotos} onOpenPhoto={setOpen} />
+      <div className="side-text">
+        <FlightJournalPanel flightId={flight.id} photos={photos} onPhotosChanged={loadPhotos} onOpenPhoto={setOpen} />
+      </div>
       {open !== null && open >= 0 && <Lightbox photos={photos} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </div>
   )
@@ -96,6 +118,8 @@ export function Logbook() {
   const [flights, setFlights] = useState<LogbookFlight[] | null>(null)
   const [journals, setJournals] = useState<Record<string, FlightJournal>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Where each flight went from and to, for the flights the Atlas knows.
+  const [routes, setRoutes] = useState<Record<string, string>>({})
   const selected = flights?.find((flight) => flight.id === selectedId) ?? null
 
   useEffect(() => {
@@ -103,6 +127,10 @@ export function Logbook() {
       void window.journeys.listFlights().then((loaded) => {
         setFlights(loaded)
         void window.journeys.flightJournals?.(loaded.map((f) => f.id)).then(setJournals)
+        void Promise.resolve()
+          .then(() => window.journeys.atlas())
+          .then((atlas) => setRoutes(Object.fromEntries(atlas.flights.map((entry) => [entry.flight.id, routeLabel(entry)]))))
+          .catch(() => undefined)
       })
     load()
     const timer = setInterval(load, REFRESH_MS)
@@ -117,64 +145,79 @@ export function Logbook() {
     return parts.filter(Boolean).join(' · ')
   }
 
+  const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+
+  if (!flights || flights.length === 0) {
+    return (
+      <section className="logbook">
+        <h2>Logbook</h2>
+        {flights && <p className="muted">Flights appear here automatically once you start moving.</p>}
+      </section>
+    )
+  }
   return (
-    <section className="logbook">
-      <h2>Logbook</h2>
-      {flights?.length === 0 && <p className="muted">Flights appear here automatically once you start moving.</p>}
-      {selected ? (
-        <FlightDetail
-          key={selected.id}
-          flight={selected}
-          onClose={() => setSelectedId(null)}
-          onDeleted={() => {
-            setFlights((all) => all?.filter((f) => f.id !== selected.id) ?? null)
-            setSelectedId(null)
-          }}
-        />
-      ) : (
-        flights && flights.length > 0 && <Atlas />
-      )}
-      {flights && flights.length > 0 && (
-        <table className="flights">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Aircraft</th>
-              <th>Block</th>
-              <th>Air</th>
-              <th>Distance</th>
-              <th>Max alt</th>
-              <th>Fuel used</th>
-              <th>Landing</th>
-              <th>Status</th>
-              <th>Journal</th>
-            </tr>
-          </thead>
-          <tbody>
-            {flights.map((flight) => (
-              <tr
-                key={flight.id}
-                className={flight.id === selectedId ? 'selected' : ''}
-                tabIndex={0}
-                aria-selected={flight.id === selectedId}
-                onClick={() => toggle(flight.id)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(flight.id))}
-              >
-                <td>{new Date(flight.startedAt).toLocaleString()}</td>
-                <td>{flight.aircraft?.title ?? 'Unknown'}</td>
-                <td>{duration(blockMinutes(flight))}</td>
-                <td>{duration(airMinutes(flight))}</td>
-                <td>{flight.distanceNm.toFixed(0)} nm</td>
-                <td>{Math.round(flight.maxAltitudeFt).toLocaleString()} ft</td>
-                <td>{(flight.fuelStartGal - flight.fuelEndGal).toFixed(1)} gal</td>
-                <td>{landingSummary(flight)}</td>
-                <td>{STATUS_LABEL[flight.status]}</td>
-                <td className="muted">{journalLabel(flight.id)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+    <section className="page-shell">
+      <div className="split even">
+        <div className="split-main">
+          <h2>Logbook</h2>
+          <p className="muted logbook-totals">Pick a flight for its own map, notes and photos.</p>
+          <div className="flights-wrap">
+            <table className="flights">
+              <thead>
+                <tr>
+                  <th>Flight</th>
+                  <th>Date</th>
+                  <th className="num">In the air</th>
+                  <th className="num extra-2">Distance</th>
+                  <th className="extra">Landing</th>
+                  <th className="extra">Journal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {flights.map((flight) => (
+                  <tr
+                    key={flight.id}
+                    className={flight.id === selectedId ? 'selected' : ''}
+                    tabIndex={0}
+                    aria-selected={flight.id === selectedId}
+                    onClick={() => toggle(flight.id)}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(flight.id))}
+                  >
+                    <td>
+                      <span className="route">{routes[flight.id] ?? flight.aircraft?.title ?? 'Unknown aircraft'}</span>
+                      <span className="muted">
+                        {routes[flight.id] ? (flight.aircraft?.title ?? 'Unknown aircraft') : ''}
+                        {flight.status !== 'complete' ? `${routes[flight.id] ? ' · ' : ''}${STATUS_LABEL[flight.status]}` : ''}
+                      </span>
+                    </td>
+                    <td>{shortDate(flight.startedAt)}</td>
+                    <td className="num">{duration(airMinutes(flight))}</td>
+                    <td className="num extra-2">{flight.distanceNm.toFixed(0)} nm</td>
+                    <td className="extra">{landingSummary(flight)}</td>
+                    <td className="muted extra">{journalLabel(flight.id)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <aside className="split-side">
+          {selected ? (
+            <FlightDetail
+              key={selected.id}
+              flight={selected}
+              route={routes[selected.id] ?? null}
+              onClose={() => setSelectedId(null)}
+              onDeleted={() => {
+                setFlights((all) => all?.filter((f) => f.id !== selected.id) ?? null)
+                setSelectedId(null)
+              }}
+            />
+          ) : (
+            <Atlas />
+          )}
+        </aside>
+      </div>
     </section>
   )
 }

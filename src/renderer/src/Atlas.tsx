@@ -26,12 +26,12 @@ export function Atlas() {
 
   return (
     <section className="atlas" aria-label="Atlas">
-      <h3>Atlas</h3>
       <FlightsMap
         flights={atlas?.flights ?? null}
         label="Map of every flight in your logbook"
         emptyText="Your flights will draw here as you finish them. Unfinished ones can be shown on maps from Settings."
         showAircraft
+        hideList
       >
         {atlas && atlas.airports.length > 0 && (
           <p className="atlas-reach">
@@ -41,7 +41,6 @@ export function Atlas() {
           </p>
         )}
       </FlightsMap>
-      <p className="muted">Click a flight in the table below for its own map, notes and photos.</p>
     </section>
   )
 }

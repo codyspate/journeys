@@ -70,9 +70,11 @@ export function App() {
               In flight · show flight view
             </button>
           )}
-          <div className={status.connected ? 'status on' : 'status'} role="status">
+          <div className={status.connected ? 'status on' : 'status'} role="status" title={status.connected ? `Connected to ${status.simName}` : 'Waiting for Microsoft Flight Simulator'}>
             <span className="dot" />
-            {status.connected ? `Connected to ${status.simName}${flying ? ' · in flight' : ''}` : 'Waiting for Microsoft Flight Simulator'}
+            <span className="status-text">
+              {status.connected ? `Connected to ${status.simName}${flying ? ' · in flight' : ''}` : 'Waiting for Microsoft Flight Simulator'}
+            </span>
           </div>
         </div>
       </header>
@@ -81,9 +83,9 @@ export function App() {
       <DescentBanner />
       <UntrackedBanner />
       <UpdateBanner />
-      {view === 'home' && carrying && <HomeCarry onOpen={() => setView('carry')} />}
       {view === 'home' && (
         <Home
+          top={carrying ? <HomeCarry onOpen={() => setView('carry')} /> : null}
           onJourney={(request) => {
             setJourneyRequest(request)
             setView('journeys')
