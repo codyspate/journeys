@@ -101,7 +101,7 @@ describe('assistant tools', () => {
     expect(far.airports.map((a) => a.ident)).toEqual(['KTRM'])
   })
 
-  it('summarises the logbook with airports, times and notes', () => {
+  it('summarizes the logbook with airports, times and notes', () => {
     const [entry] = runTool(sources(), 'get_logbook', {}) as Record<string, unknown>[]
     expect(entry).toMatchObject({ id: 'f1', from: 'KRIU', to: 'O22', air_minutes: 30, last_touchdown_fpm: 140, note: 'Smooth landing at Columbia.', photos: 2 })
   })

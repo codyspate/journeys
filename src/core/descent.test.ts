@@ -34,7 +34,7 @@ describe('DescentWatcher', () => {
     t = 0
   })
 
-  /** Flies east towards the field at 120 kt, one sample a second, until the watcher asks to pause. */
+  /** Flies east toward the field at 120 kt, one sample a second, until the watcher asks to pause. */
   function fly(seconds: number, overrides: Partial<TelemetrySample> = {}, settings = ON, target: DescentTarget | null = FIELD) {
     for (let i = 0; i < seconds; i++) {
       t += 1000
@@ -63,7 +63,7 @@ describe('DescentWatcher', () => {
   })
 
   it('waits for the aircraft to settle into cruise', () => {
-    // Already inside the window when levelling off: still waits 30 seconds before pausing.
+    // Already inside the window when leveling off: still waits 30 seconds before pausing.
     t = 980_000
     const paused = fly(60)!
     expect(paused.seconds - 980).toBeGreaterThanOrEqual(30)

@@ -1,4 +1,4 @@
-import type { AircraftType, CargoKind, Job, JobKind, Nature, TravellerKind } from '../../shared/carry'
+import type { AircraftType, CargoKind, Job, JobKind, Nature, TravelerKind } from '../../shared/carry'
 import type { Airport } from '../../shared/journey'
 import { distanceNm } from '../recorder'
 import { AIRCRAFT_TYPES } from './catalog'
@@ -64,7 +64,7 @@ export function pull(kind: JobKind, cargo: boolean, from: Airport, to: Airport, 
 
 const place = (airport: Airport) => airport.city || airport.name
 
-const PEOPLE: Record<TravellerKind, readonly string[]> = {
+const PEOPLE: Record<TravelerKind, readonly string[]> = {
   regular: [
     'Visiting family in {to}.',
     'On the way home to {to}.',
@@ -99,10 +99,10 @@ const PEOPLE: Record<TravellerKind, readonly string[]> = {
 const CARGO: Record<CargoKind, readonly string[]> = {
   general: [
     'Machine parts for a workshop in {to}.',
-    'Mail and parcels for {to}.',
-    'Tools and fittings for a building site near {to}.',
+    'Mail and packages for {to}.',
+    'Tools and fittings for a construction site near {to}.',
     'Boxes of groceries for the store in {to}.',
-    'Tyres and spares for a garage in {to}.'
+    'Tires and spare parts for a garage in {to}.'
   ],
   fragile: [
     'Laboratory instruments for {to}, packed in foam.',
@@ -160,7 +160,7 @@ export function generateJobs(input: { airport: Airport; day: number; seed: strin
     const isCargo = load.passengers === 0
     const inReach = others.filter((n) => n.nm >= shortest && n.nm <= farthest && canUse(type, n.airport))
 
-    // Some people are heading further than this aircraft goes, and will take a lift to a bigger place on their way.
+    // Some people are heading further than this aircraft goes, and will take a ride to a bigger place on their way.
     let destination: { airport: Airport; nm: number } | undefined
     let onward: Airport | undefined
     if (kind === 'passengers' && r.chance(T.partWay.chance)) {
@@ -185,15 +185,15 @@ export function generateJobs(input: { airport: Airport; day: number; seed: strin
       ? (r.weighted(Object.keys(T.cargoKinds) as CargoKind[], (k) => (k === 'livestock' && airport.size === 'large' ? 0 : T.cargoKinds[k])) ?? 'general')
       : onward
         ? 'connection'
-        : (r.weighted(Object.keys(T.travellers) as TravellerKind[], (k) => {
+        : (r.weighted(Object.keys(T.travelers) as TravelerKind[], (k) => {
             if (k === 'connection' && !to.scheduled) return 0
             if (k === 'medical' && to.size === 'small') return 0
-            if (k === 'sightseer') return T.travellers[k] * (kind === 'bush' || kind === 'charter' ? 3 : 1)
-            return T.travellers[k]
+            if (k === 'sightseer') return T.travelers[k] * (kind === 'bush' || kind === 'charter' ? 3 : 1)
+            return T.travelers[k]
           }) ?? 'regular')
-    const lines: readonly string[] = isCargo ? CARGO[nature as CargoKind] : PEOPLE[nature as TravellerKind]
+    const lines: readonly string[] = isCargo ? CARGO[nature as CargoKind] : PEOPLE[nature as TravelerKind]
     const reason = onward
-      ? `Heading for ${place(onward)}. A lift as far as ${place(to)} gets them to a flight onward.`
+      ? `Heading for ${place(onward)}. A ride as far as ${place(to)} gets them to a flight onward.`
       : lines[r.int(0, lines.length - 1)].replace('{to}', place(to))
 
     const urgent = nature === 'medical' || nature === 'perishable' || nature === 'connection' ? true : nature === 'sightseer' ? false : r.chance(T.urgentChance)

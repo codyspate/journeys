@@ -50,7 +50,7 @@ describe('backing up', () => {
     expect(() => writeBackup(userData, backups, NOW)).toThrow('already there')
   })
 
-  it('recognises a folder that is not a backup', () => {
+  it('recognizes a folder that is not a backup', () => {
     expect(() => readBackup(backups)).toThrow("isn't a Journeys backup")
   })
 })

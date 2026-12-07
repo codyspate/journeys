@@ -71,7 +71,7 @@ export class Logbook {
     const rows = this.db.prepare('SELECT data FROM samples WHERE flight_id = ? ORDER BY t').all(flightId)
     const step = Math.max(1, Math.ceil(rows.length / maxPoints))
     const points: TrackPoint[] = []
-    // Every sample counts towards sim time, even the ones thinned out of the drawn line.
+    // Every sample counts toward sim time, even the ones thinned out of the drawn line.
     let previous: TelemetrySample | null = null
     let simSeconds = 0
     rows.forEach((row, i) => {

@@ -12,7 +12,7 @@ function distanceNm(a: Point, b: Point): number {
   return 2 * EARTH_NM * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-/** True bearing setting off from a towards b, 0 to 360. */
+/** True bearing setting off from a toward b, 0 to 360. */
 function initialBearing(a: Point, b: Point): number {
   const dLon = (b.lon - a.lon) * toRad
   const y = Math.sin(dLon) * Math.cos(b.lat * toRad)

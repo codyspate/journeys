@@ -31,7 +31,7 @@ Nothing is copied from another product: no data, formulas, names or assets.
 ## 3. How it plays
 
 1. **Parked, you open "Who's going where".** Today's people and cargo at this airport, each with where they are going,
-   what they weigh, the fare, why they are travelling, and how far off your Journey's next stop that is. A map beside
+   what they weigh, the fare, why they are traveling, and how far off your Journey's next stop that is. A map beside
    the list draws a line to each destination, to the parties already with you, and to your Journey's next stop.
    Clicking a line opens that offer's card on the map, where it can be taken too.
 2. **You take what suits you.** Several parties can share the aircraft while seats and payload allow.
@@ -55,7 +55,7 @@ Offers are drawn from each airport's surroundings with a seeded generator, so a 
 
 Two things soften that without cheating:
 
-- **Part-way rides.** Someone heading for a far city will often accept a lift to a hub on their way, for a share of
+- **Part-way rides.** Someone heading for a far city will often accept a ride to a hub on their way, for a share of
   the fare.
 - **Being known.** A good name in an area brings more and better offers there (section 7).
 
@@ -65,11 +65,11 @@ Each party has a comfort score from 0 to 100 that moves during the flight. The f
 comfort and timeliness. It can fall to nothing and can rise a little above the agreed fare for a very good flight. It
 never goes below zero.
 
-- **People mind:** steep bank, abrupt pitch, G, fast climbs and descents in an unpressurised cabin, hard braking, fast
+- **People mind:** steep bank, abrupt pitch, G, fast climbs and descents in an unpressurized cabin, hard braking, fast
   taxi, the touchdown, bounces, and arriving later than promised.
 - **Cargo mostly doesn't mind,** except by kind: fragile freight minds G and the landing, perishables mind time,
   livestock minds both.
-- **Kinds of traveller** weigh things differently: a nervous flyer, a sightseer who wants it low and slow, someone
+- **Kinds of traveler** weigh things differently: a nervous flyer, a sightseer who wants it low and slow, someone
   with a connection to make, a medical trip that must be smooth and quick.
 
 Journeys already records nearly all of this. The new work is scoring it as the flight goes and explaining it well.
@@ -140,9 +140,9 @@ P1 to P4 are built.
 | | Goal | Done when |
 |---|---|---|
 | **P1** | Carry and be paid, inside Journeys | The setting, "Who's going where" on any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. |
-| **P2** | Comfort and procedures | A live comfort score per party, the kinds of traveller and cargo, procedure lines for what applies to the aircraft, and the line-by-line report. |
+| **P2** | Comfort and procedures | A live comfort score per party, the kinds of traveler and cargo, procedure lines for what applies to the aircraft, and the line-by-line report. |
 | **P3** | Demand and reputation | Offers drawn from likely travel and shipping, part-way rides, and reputation by place. |
-| **P4** | Story | Each party's reason for travelling, and who was carried written into the logbook and the Journey. |
+| **P4** | Story | Each party's reason for traveling, and who was carried written into the logbook and the Journey. |
 | **P5** | Tuning | A pass over every number, from play. |
 | Later | Cabin sound | Reactions tied to comfort and the landing. Waits on finding audio that can be used. |
 

@@ -11,7 +11,7 @@ export interface MapLook {
 export const MAP_STYLES: { id: MapStyleId; label: string; url: string }[] = [
   { id: 'dark', label: 'Dark', url: 'https://tiles.openfreemap.org/styles/dark' },
   { id: 'light', label: 'Light', url: 'https://tiles.openfreemap.org/styles/positron' },
-  { id: 'colorful', label: 'Colourful', url: 'https://tiles.openfreemap.org/styles/liberty' }
+  { id: 'colorful', label: 'Colorful', url: 'https://tiles.openfreemap.org/styles/liberty' }
 ]
 
 // Open elevation tiles on AWS (Mapzen's Terrain Tiles), free to use with credit.
@@ -54,7 +54,7 @@ export async function setMapLook(changes: Partial<MapLook>): Promise<Settings> {
   return settings
 }
 
-/** Light and colourful styles both want dark labels with light halos. */
+/** Light and colorful styles both want dark labels with light halos. */
 export const isLightMap = (look: MapLook = current) => look.style !== 'dark'
 
 export const styleUrl = (look: MapLook = current) => (MAP_STYLES.find((s) => s.id === look.style) ?? MAP_STYLES[0]).url

@@ -113,7 +113,7 @@ describe('where an aircraft is after deleting', () => {
     expect(db.deleteSave(db.history(KEY)[0].id).record).toBeNull()
   })
 
-  it('forgets parking spots from a deleted flight onwards, keeping manual saves', () => {
+  it('forgets parking spots from a deleted flight onward, keeping manual saves', () => {
     db.save(KEY, snapshot(38.49, -121.1))
     const takeoff = Date.parse(snapshot(0, 0).capturedAt)
     db.saveManual(KEY, snapshot(38.51, -121.49), 'Mid-flight')

@@ -23,7 +23,7 @@ of your travels. It never tells you what you can't do.
 - **A kneeboard for every leg.** A side view of the terrain with a suggested VFR cruise altitude, a nav log of towns and
   airports about every 12 nm with course, heading, time and fuel, and an arrival card with runways, pattern altitude and
   the likely runway for the wind. All suggestions; nothing is enforced and nothing goes to the sim.
-- **Logs every flight in detail.** Path, times, fuel, landing rate, stalls and overspeeds. See any flight on a map coloured
+- **Logs every flight in detail.** Path, times, fuel, landing rate, stalls and overspeeds. See any flight on a map colored
   by altitude, height above ground or speed, add notes, and screenshots taken during a flight are added automatically.
 - **Shows where you've been.** An atlas of every flight and airport, per-aircraft flight maps, and a live map of the flight
   you're on.
@@ -32,7 +32,7 @@ of your travels. It never tells you what you can't do.
 - **Works with AI assistants, if you want.** An optional, read-only connection lets apps like Claude Desktop answer "what am
   I flying over?" from your actual flight.
 
-![A flight over the Sierra coloured by height above ground, with a note](docs/images/flight.png)
+![A flight over the Sierra colored by height above ground, with a note](docs/images/flight.png)
 
 Everything stays on your computer. There are no accounts, and Journeys only connects to the internet for map tiles and
 updates.

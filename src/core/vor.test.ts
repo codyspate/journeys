@@ -58,7 +58,7 @@ describe('receptionNm', () => {
 })
 
 describe('VorRouter', () => {
-  // Low VORs reach 40 nm, so neighbours up to 80 nm apart are covered all the way.
+  // Low VORs reach 40 nm, so neighbors up to 80 nm apart are covered all the way.
   const chain = [vor('V1', 0.5), vor('V2', 1.75), vor('V3', 3), vor('V4', 4.25)]
 
   it('chains stations from departure to arrival, keeping how far each was counted on', () => {

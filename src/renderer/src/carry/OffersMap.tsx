@@ -141,7 +141,7 @@ function OffersMapView({
       map.addSource('carry-ends', { type: 'geojson', data: empty })
       map.addSource('carry-here', { type: 'geojson', data: empty })
       const round = { 'line-cap': 'round', 'line-join': 'round' } as const
-      const colour = ['match', ['get', 'kind'], 'party', WITH_YOU, 'next', NEXT_STOP, OFFER] as unknown as string
+      const color = ['match', ['get', 'kind'], 'party', WITH_YOU, 'next', NEXT_STOP, OFFER] as unknown as string
       map.addLayer({ id: 'carry-lines-casing', type: 'line', source: 'carry-lines', layout: round, paint: { 'line-width': 4, 'line-color': OUTLINE, 'line-opacity': 0.6 } })
       map.addLayer({
         id: 'carry-lines',
@@ -149,7 +149,7 @@ function OffersMapView({
         source: 'carry-lines',
         layout: round,
         filter: ['!=', ['get', 'kind'], 'next'],
-        paint: { 'line-width': 2, 'line-color': colour, 'line-opacity': ['match', ['get', 'kind'], 'blocked', 0.4, 0.9] }
+        paint: { 'line-width': 2, 'line-color': color, 'line-opacity': ['match', ['get', 'kind'], 'blocked', 0.4, 0.9] }
       })
       map.addLayer({
         id: 'carry-lines-next',
@@ -163,7 +163,7 @@ function OffersMapView({
         id: 'carry-ends',
         type: 'circle',
         source: 'carry-ends',
-        paint: { 'circle-radius': 5.5, 'circle-color': colour, 'circle-opacity': ['match', ['get', 'kind'], 'blocked', 0.5, 1], 'circle-stroke-width': 2, 'circle-stroke-color': OUTLINE }
+        paint: { 'circle-radius': 5.5, 'circle-color': color, 'circle-opacity': ['match', ['get', 'kind'], 'blocked', 0.5, 1], 'circle-stroke-width': 2, 'circle-stroke-color': OUTLINE }
       })
       map.addLayer({
         id: 'carry-labels',

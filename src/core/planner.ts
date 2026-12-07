@@ -516,7 +516,7 @@ function moveStop(journey: Journey, ident: string, offset: -1 | 1, airports: Air
 
 /**
  * Moves one stop to a different airport. Every stop before it is kept exactly where it is.
- * After it, 'keep' keeps every stop, and 'replan' plans everything from the new stop onwards afresh.
+ * After it, 'keep' keeps every stop, and 'replan' plans everything from the new stop onward afresh.
  */
 function dragStop(journey: Journey, ident: string, stop: Stop, rest: 'keep' | 'replan', airports: Airport[], terrain?: Terrain, vors?: Vor[]): Journey {
   const ahead = journey.legs.filter((leg) => leg.status === 'planned').map((leg) => leg.to)

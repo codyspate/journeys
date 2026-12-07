@@ -144,7 +144,7 @@ class Queue {
  */
 export class VorRouter {
   private readonly stations: Station[]
-  private readonly neighbours: (Link[] | undefined)[]
+  private readonly neighbors: (Link[] | undefined)[]
   private readonly trees = new Map<string, Tree>()
   private readonly exits = new Map<string, { at: number; nm: number; cost: number }[]>()
 
@@ -160,7 +160,7 @@ export class VorRouter {
         rangeNm: receptionNm(vor, options.altitudeFt)
       }))
       .sort((a, b) => a.vor.lat - b.vor.lat)
-    this.neighbours = new Array(this.stations.length)
+    this.neighbors = new Array(this.stations.length)
     this.reachNm = Math.max(0, ...this.stations.map((s) => s.rangeNm)) + options.maxGapNm
   }
 
@@ -188,7 +188,7 @@ export class VorRouter {
   }
 
   private linksFrom(at: number): Link[] {
-    const known = this.neighbours[at]
+    const known = this.neighbors[at]
     if (known) return known
     const here = this.stations[at]
     const links: Link[] = []
@@ -198,7 +198,7 @@ export class VorRouter {
       const cost = this.stretchCost(nm, here.rangeNm + there.rangeNm, isNdb(there.vor))
       if (cost !== null && this.options.segmentOk(here.point, there.point)) links.push({ to, nm, cost })
     })
-    return (this.neighbours[at] = links)
+    return (this.neighbors[at] = links)
   }
 
   /** The best way from a point to every station it can reach, through other stations. */

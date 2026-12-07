@@ -136,7 +136,7 @@ export class AirframeTracker {
 
   /**
    * Restores a save the player picked in the Hangar onto the aircraft that's loaded.
-   * Afterwards the tracker saves this aircraft as normal again.
+   * Afterward the tracker saves this aircraft as normal again.
    */
   async restoreNow(key: string, snapshot: Snapshot, options?: RestoreOptions): Promise<RestoreReport> {
     if (this.state === 'identifying' || this.state === 'restoring' || this.state === 'loading') {

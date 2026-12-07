@@ -53,7 +53,7 @@ describe('buildTrack', () => {
   })
 })
 
-describe('colouring', () => {
+describe('coloring', () => {
   it('runs the ramp from low to high', () => {
     expect(rampColor(0, [0, 300])).toBe(RAMP[0])
     expect(rampColor(300, [0, 300])).toBe(RAMP.at(-1))

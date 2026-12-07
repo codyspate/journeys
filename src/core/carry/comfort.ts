@@ -12,7 +12,7 @@ export type CabinCode = Exclude<keyof (typeof C.minds)['regular'], 'late'>
 /** One kind of thing that happened on a flight, before anyone's feelings about it are applied. */
 export interface CabinEvent {
   code: CabinCode
-  /** Points for an ordinary traveller. Negative is comfort lost. */
+  /** Points for an ordinary traveler. Negative is comfort lost. */
   points: number
   /** Plain words, for the report. */
   label: string
@@ -49,7 +49,7 @@ function stretches(samples: Sample[], test: (s: Sample, i: number) => boolean, m
 
 /**
  * Everything on a flight that the people or cargo in the back could mind. `aircraftClass` decides what applies:
- * climb and descent rates only count in a cabin known not to be pressurised, and a helicopter's taxi isn't timed.
+ * climb and descent rates only count in a cabin known not to be pressurized, and a helicopter's taxi isn't timed.
  */
 export function cabinEvents(samples: Sample[], landings: LandingRecord[], aircraftClass: AircraftClass): CabinEvent[] {
   const events: CabinEvent[] = []
@@ -150,7 +150,7 @@ export function cabinEvents(samples: Sample[], landings: LandingRecord[], aircra
   return events
 }
 
-/** What one kind of traveller or cargo made of a flight: the lines that moved their comfort, and by how much in all. */
+/** What one kind of traveler or cargo made of a flight: the lines that moved their comfort, and by how much in all. */
 export function comfortFor(events: CabinEvent[], nature: Nature): { delta: number; lines: ComfortLine[] } {
   const minds = C.minds[nature]
   const lines = events

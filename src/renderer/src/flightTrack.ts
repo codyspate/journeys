@@ -12,7 +12,7 @@ export const METRICS: { id: TrackMetric; label: string; unit: string }[] = [
 
 /** One blue, dark for low values and light for high, so it reads on the dark map. Checked with the dataviz validator. */
 export const RAMP = ['#256abf', '#5598e7', '#9ec5f4', '#cde2fb']
-/** Enough colour stops for a smooth line without a huge style expression. */
+/** Enough color stops for a smooth line without a huge style expression. */
 const MAX_STOPS = 400
 
 export interface PlottedPoint {
@@ -33,7 +33,7 @@ export interface FlightTrack {
   line: Feature<LineString>
   points: PlottedPoint[]
   marks: FeatureCollection<Point, { kind: 'start' | 'end' | 'landing' }>
-  /** Lowest and highest value of each metric, for the colour scale and legend. */
+  /** Lowest and highest value of each metric, for the color scale and legend. */
   domain: Record<TrackMetric, [number, number]>
   bounds: [[number, number], [number, number]]
 }
@@ -43,7 +43,7 @@ export function buildTrack(raw: TrackPoint[], landings: LandingRecord[] = []): F
   if (usable.length < 2) return null
   const lons = unwrapLongitudes(usable.map((p) => p.lon))
 
-  // Distance along the line on a flat projection is plenty for spreading colours.
+  // Distance along the line on a flat projection is plenty for spreading colors.
   const along = [0]
   for (let i = 1; i < usable.length; i++) {
     const scale = Math.cos((usable[i].lat * Math.PI) / 180)
@@ -102,7 +102,7 @@ export function buildTrack(raw: TrackPoint[], landings: LandingRecord[] = []): F
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 
-/** The ramp colour for a value, blending between neighbouring steps. */
+/** The ramp color for a value, blending between neighboring steps. */
 export function rampColor(value: number, [low, high]: [number, number]): string {
   const position = Math.min(1, Math.max(0, (value - low) / (high - low))) * (RAMP.length - 1)
   const step = Math.min(RAMP.length - 2, Math.floor(position))
@@ -111,7 +111,7 @@ export function rampColor(value: number, [low, high]: [number, number]): string 
   return `#${a.map((c, i) => Math.round(c + (b[i] - c) * f).toString(16).padStart(2, '0')).join('')}`
 }
 
-/** A MapLibre line-gradient that colours the line by the chosen measure along its length. */
+/** A MapLibre line-gradient that colors the line by the chosen measure along its length. */
 export function gradientExpression(track: FlightTrack, metric: TrackMetric): unknown[] {
   const every = Math.max(1, Math.ceil(track.points.length / MAX_STOPS))
   const stops: unknown[] = []

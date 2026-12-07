@@ -130,14 +130,14 @@ export const JOB_KINDS: Record<JobKind, string> = {
   bush: 'Bush'
 }
 
-/** Who is travelling, which decides what they mind about a flight. */
-export type TravellerKind = 'regular' | 'nervous' | 'sightseer' | 'connection' | 'medical'
+/** Who is traveling, which decides what they mind about a flight. */
+export type TravelerKind = 'regular' | 'nervous' | 'sightseer' | 'connection' | 'medical'
 /** What is being shipped, which decides what it minds. */
 export type CargoKind = 'general' | 'fragile' | 'perishable' | 'livestock'
-export type Nature = TravellerKind | CargoKind
+export type Nature = TravelerKind | CargoKind
 
 export const NATURES: Record<Nature, string> = {
-  regular: 'Travellers',
+  regular: 'Travelers',
   nervous: 'Nervous flyers',
   sightseer: 'Sightseers',
   connection: 'A connection to make',
@@ -161,7 +161,7 @@ export const NATURE_MINDS: Record<Nature, string> = {
   livestock: 'They mind a rough ride and a long wait.'
 }
 
-/** People or cargo at an airport who want to go somewhere. An offer until taken; kept inside a Party afterwards. */
+/** People or cargo at an airport who want to go somewhere. An offer until taken; kept inside a Party afterward. */
 export interface Job {
   id: string
   kind: JobKind
@@ -179,10 +179,10 @@ export interface Job {
   /** How well known the pilot must be at the airport for this offer. 0 for ordinary work. */
   minReputation: number
   nature: Nature
-  /** Why they are travelling, or what it is and who it is for. */
+  /** Why they are traveling, or what it is and who it is for. */
   reason: string
   urgent?: boolean
-  /** Where they are really heading, when this is a lift part of the way. */
+  /** Where they are really heading, when this is a ride part of the way. */
   onwardTo?: string
 }
 

@@ -172,7 +172,7 @@ const DRAG_START_PX = 4
 const SNAP_PX = 12
 const emptyCollection = (): FeatureCollection => ({ type: 'FeatureCollection', features: [] })
 
-/** The stop being dragged, with dashed legs to its neighbours. */
+/** The stop being dragged, with dashed legs to its neighbors. */
 function addDragLayers(map: MapLibreMap): void {
   map.addSource('journey-drag', { type: 'geojson', data: emptyCollection() })
   map.addLayer({

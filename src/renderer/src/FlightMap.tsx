@@ -31,7 +31,7 @@ function tooltip(point: PlottedPoint, startedAt: number): HTMLElement {
   return root
 }
 
-/** A recorded flight on the map, coloured by the measure the player picks. */
+/** A recorded flight on the map, colored by the measure the player picks. */
 function FlightMapView({ flight, photos = [], onOpenPhoto }: { flight: LogbookFlight; photos?: FlightPhoto[]; onOpenPhoto?: (id: string) => void }) {
   const latestOpen = useRef(onOpenPhoto)
   latestOpen.current = onOpenPhoto
@@ -74,7 +74,7 @@ function FlightMapView({ flight, photos = [], onOpenPhoto }: { flight: LogbookFl
     map.on('load', () => {
       shadeTerrain(map)
       const empty = { type: 'FeatureCollection' as const, features: [] }
-      // lineMetrics lets the colour change along a single line.
+      // lineMetrics lets the color change along a single line.
       map.addSource('flight-track', { type: 'geojson', data: empty, lineMetrics: true })
       map.addSource('flight-marks', { type: 'geojson', data: empty })
       const round = { 'line-cap': 'round', 'line-join': 'round' } as const
@@ -160,7 +160,7 @@ function FlightMapView({ flight, photos = [], onOpenPhoto }: { flight: LogbookFl
     })
   }, [photos, ready])
 
-  // New measure: same line, new colours.
+  // New measure: same line, new colors.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready || !track || track === 'loading') return
@@ -171,7 +171,7 @@ function FlightMapView({ flight, photos = [], onOpenPhoto }: { flight: LogbookFl
   return (
     <div className="flight-map-panel">
       <div className="flight-map-controls">
-        <div className="segmented" role="radiogroup" aria-label="Colour the line by">
+        <div className="segmented" role="radiogroup" aria-label="Color the line by">
           {METRICS.map((m) => (
             <button key={m.id} role="radio" aria-checked={metric === m.id} className={metric === m.id ? 'active' : ''} onClick={() => setMetric(m.id)}>
               {m.label}

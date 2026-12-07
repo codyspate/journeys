@@ -11,7 +11,7 @@ const ENGINE_TYPE: Record<number, AircraftClass> = {
 }
 
 /**
- * What kind of aircraft this is, from the sim's ENGINE TYPE and CATEGORY. Anything not recognised, or not read,
+ * What kind of aircraft this is, from the sim's ENGINE TYPE and CATEGORY. Anything not recognized, or not read,
  * is 'unknown', and checks that depend on the class are then skipped rather than guessed.
  */
 export function classifyAircraft(engineType: number | null | undefined, category: string | null | undefined): AircraftClass {

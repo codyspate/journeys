@@ -64,7 +64,7 @@ export class Updates {
   install(): void {
     if (this.state.kind !== 'ready') throw new Error('There’s no update ready to install.')
     if (this.flightInProgress()) {
-      throw new Error('A flight is being recorded. Land and park first, or just close Journeys afterwards and the update installs then.')
+      throw new Error('A flight is being recorded. Land and park first, or just close Journeys afterward and the update installs then.')
     }
     // Quietly install and open the new version.
     autoUpdater.quitAndInstall(true, true)

@@ -43,7 +43,7 @@ describe('windTriangle', () => {
   })
 
   it('turns into a crosswind', () => {
-    // 20 kt from the south on an eastbound course: about 10° right, towards the wind.
+    // 20 kt from the south on an eastbound course: about 10° right, toward the wind.
     const { headingTrue, gsKts } = windTriangle(90, 120, { fromTrue: 180, kts: 20 })
     expect(headingTrue).toBeCloseTo(99.6, 1)
     expect(gsKts).toBeCloseTo(118.3, 1)

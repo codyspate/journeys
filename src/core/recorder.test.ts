@@ -264,7 +264,7 @@ describe('pausing mid-flight', () => {
     expect(sim.finished().status).toBe('complete')
   })
 
-  it('still notices a real load somewhere else afterwards', () => {
+  it('still notices a real load somewhere else afterward', () => {
     const sim = new Sim().taxi().takeOff()
     sim.run(5, { lat: 0, lon: 90 })
     Object.assign(sim.state, { lat: 47.45, lon: -122.31 })

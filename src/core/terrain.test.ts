@@ -29,7 +29,7 @@ describe('terrain grid', () => {
     const walked = points.reduce((sum, p) => sum + p.stepNm, 0)
     expect(walked).toBeCloseTo(distanceNm(40, -110, 40, -100), 3)
     expect(Math.max(...points.map((p) => p.stepNm))).toBeLessThanOrEqual(2)
-    // A great circle between two points on the same parallel bulges towards the pole.
+    // A great circle between two points on the same parallel bulges toward the pole.
     expect(Math.max(...points.map((p) => p.lat))).toBeGreaterThan(40.05)
   })
 

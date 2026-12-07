@@ -80,7 +80,7 @@ export const TUNING = {
       bushPull: 4,
       halfNm: { passengers: 250, cargo: 300, charter: 200, bush: 60 }
     },
-    /** A lift part of the way: how often a passenger offer is one, how far beyond reach they may be heading, and the fare. */
+    /** A ride part of the way: how often a passenger offer is one, how far beyond reach they may be heading, and the fare. */
     partWay: { chance: 0.2, beyondFactor: 3, payShare: 0.85 },
     /** Loads are drawn between these shares of what the aircraft type holds. */
     passengerShare: [0.35, 1],
@@ -128,8 +128,8 @@ export const TUNING = {
     ],
     /** Loads that need trust ask for some reputation whatever the aircraft. */
     trustReputation: { fragile: 30, medical: 35 },
-    /** How likely each kind of traveller and cargo is, as weights. */
-    travellers: { regular: 6, nervous: 2, sightseer: 1, connection: 2, medical: 1 },
+    /** How likely each kind of traveler and cargo is, as weights. */
+    travelers: { regular: 6, nervous: 2, sightseer: 1, connection: 2, medical: 1 },
     cargoKinds: { general: 5, fragile: 2, perishable: 2, livestock: 1 },
     /** A party still not there this long after they needed to be gives up. */
     giveUpAfterDueHours: 48
@@ -174,7 +174,7 @@ export const TUNING = {
   },
   /**
    * How a flight feels in the back. Each thing that happens takes points off a party's comfort, out of 100, times
-   * how much that kind of traveller or cargo minds it.
+   * how much that kind of traveler or cargo minds it.
    */
   comfort: {
     /** Where everyone starts: content, with a little room to be pleased. */
@@ -184,7 +184,7 @@ export const TUNING = {
     pitch: { seconds: 3, maxUpDeg: 15, maxDownDeg: 10, points: 2 },
     /** G outside the gentle band, then outside the rough one. */
     g: { gentle: [0.5, 1.6], rough: [0.2, 2], gentlePoints: 3, roughPoints: 6 },
-    /** Climbing or descending this fast for this long, in a cabin that isn't pressurised. */
+    /** Climbing or descending this fast for this long, in a cabin that isn't pressurized. */
     cabinRate: { fpm: 1200, seconds: 20, points: 2 },
     /** Losing this much ground speed in one second on the ground. */
     braking: { ktsPerSecond: 7, points: 2 },
@@ -205,7 +205,7 @@ export const TUNING = {
     lowAndSlow: { belowAglFt: 3500, share: 0.5, points: 4 },
     /** No one thing can take more than this off in one flight. */
     mostPerLine: 25,
-    /** How much each kind minds each thing. 1 is an ordinary traveller. `late` scales what arriving late takes off the fare. */
+    /** How much each kind minds each thing. 1 is an ordinary traveler. `late` scales what arriving late takes off the fare. */
     minds: {
       regular: { turns: 1, pitch: 1, g: 1, cabinRate: 1, braking: 1, taxi: 1, touchdown: 1, bounce: 1, stall: 1, overspeed: 1, lowAndSlow: 0, late: 1 },
       nervous: { turns: 2, pitch: 2, g: 2, cabinRate: 1.5, braking: 1.5, taxi: 1, touchdown: 1.5, bounce: 2, stall: 2, overspeed: 2, lowAndSlow: 0, late: 1 },

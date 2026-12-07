@@ -274,7 +274,7 @@ describe('saving and restoring from the Hangar', () => {
     await expect(tracker.restoreNow(KEY, saved(elsewhere).snapshot)).rejects.toThrow('finish loading')
   })
 
-  it('restores a chosen save, withdraws the load-time offer, and saves again afterwards', async () => {
+  it('restores a chosen save, withdraws the load-time offer, and saves again afterward', async () => {
     store.records.set(KEY, saved(elsewhere))
     await run(2)
     expect(lastOffer()).not.toBeNull()

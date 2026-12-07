@@ -29,7 +29,7 @@ describe('what a flight feels like in the back', () => {
     expect(found).toEqual([{ code: 'g', points: -9, label: 'Jolts in the air: twice, 1 of them hard' }])
   })
 
-  it('only minds fast climbs and descents in a cabin known not to be pressurised', () => {
+  it('only minds fast climbs and descents in a cabin known not to be pressurized', () => {
     const air = during(200, 240, { vsFpm: -1800 })
     expect(events({ air }).map((e) => e.code)).toEqual(['cabinRate'])
     expect(events({ air }, 'jet')).toEqual([])

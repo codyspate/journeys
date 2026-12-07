@@ -198,7 +198,7 @@ describe('where people and cargo want to go', () => {
     expect(pull('passengers', false, find('S4'), near, 100)).toBeGreaterThan(pull('passengers', false, find('S4'), find('S8'), 100))
   })
 
-  it('offers a lift part of the way to some people heading further than the aircraft goes', () => {
+  it('offers a ride part of the way to some people heading further than the aircraft goes', () => {
     const lifts = ['HUB', 'M2', 'L5', 'M3'].flatMap(all).filter((j) => j.onwardTo)
     expect(lifts.length).toBeGreaterThan(0)
     for (const job of lifts) {
