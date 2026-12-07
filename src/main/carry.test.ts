@@ -56,7 +56,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   service.close()
-  rmSync(dir, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 /** Flies Old Blue from where it is to another airport, and tells the service, as the app does when a flight is parked. */

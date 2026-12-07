@@ -13,7 +13,7 @@ function tempPath() {
 }
 
 afterEach(() => {
-  while (directories.length) rmSync(directories.pop()!, { recursive: true, force: true })
+  while (directories.length) rmSync(directories.pop()!, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 const flight = (id: string, startedAt: number, status: LogbookFlight['status'] = 'in-progress'): LogbookFlight => ({
