@@ -37,6 +37,9 @@ const has = (name: string, words: string[]) => words.some((word) => name.include
 /** What a station is for, going by its name. Names vary by aircraft and are sometimes only a text key. */
 export function stationKind(name: string): StationKind {
   const text = name.toLowerCase()
+  // Things the aircraft weighs as payload that nobody loads: oil, oxygen, tip tanks, fitted extras, and stations an
+  // add-on has switched off.
+  if (has(text, ['_off', 'oil', 'tank', 'fuel', 'oxygen', 'prop', 'ballast', 'equipment', 'de-ice', 'deice', 'anti-ice', 'tks', 'mods', 'survival', 'water'])) return 'other'
   if (has(text, ['copilot', 'co-pilot', 'co pilot', 'first officer', 'firstofficer', 'instructor', 'student'])) return 'crew'
   if (has(text, ['pilot', 'captain', 'crew'])) return 'pilot'
   if (has(text, ['bag', 'cargo', 'luggage', 'hold', 'compartment', 'freight', 'pod', 'locker', 'trunk'])) return 'cargo'
@@ -45,8 +48,8 @@ export function stationKind(name: string): StationKind {
 }
 
 export interface PayloadPlan {
-  /** A weight for every station, in station order. */
-  targets: { index: number; name: string; weightLb: number }[]
+  /** A weight for every station, in station order. `keep` marks a station that is left as the aircraft has it. */
+  targets: { index: number; name: string; weightLb: number; keep?: boolean }[]
   notes: string[]
 }
 
@@ -55,6 +58,8 @@ export interface PayloadPlan {
  * passengers than seat stations, as in an airliner whose cabin is a few stations, they are spread evenly over the
  * cabin and the seat beside the pilot is left to the crew member in it. Cargo is spread over the cargo
  * stations. Whatever has no fitting station goes evenly over every station but the pilot's, so the total is right.
+ * Once an aircraft names any seat or cargo station, the rest are its own business (oil, oxygen, fitted extras) and
+ * are left as they are.
  */
 export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passengers' | 'cargoLb'>, pilotLb: number = TUNING.settlement.pilotLb): PayloadPlan {
   const notes: string[] = []
@@ -66,7 +71,11 @@ export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passenge
     weights[pilot] = pilotLb
     if (Math.abs(stations[pilot].weightLb - pilotLb) > P.matchLb) notes.push(`The pilot was set to ${n(pilotLb)} lb, the pilot weight you set.`)
   }
-  const others = stations.map((_, i) => i).filter((i) => i !== pilot)
+  const notPilot = stations.map((_, i) => i).filter((i) => i !== pilot)
+  const named = notPilot.filter((i) => kinds[i] !== 'other')
+  const others = named.length > 0 ? named : notPilot
+  const kept = notPilot.filter((i) => !others.includes(i))
+  for (const i of kept) weights[i] = stations[i].weightLb
   const spread = (lb: number, over: number[]) => over.forEach((i) => (weights[i] += lb / over.length))
 
   let seats = others.filter((i) => kinds[i] === 'seat' || kinds[i] === 'crew')
@@ -91,7 +100,7 @@ export function planPayload(stations: PayloadStation[], job: Pick<Job, 'passenge
     } else spread(job.cargoLb, others)
   }
   if (others.length === 0 && passengersLb + job.cargoLb > 0) notes.push('This aircraft has no payload station to put the load in.')
-  return { targets: stations.map((station, i) => ({ index: station.index, name: station.name, weightLb: Math.round(weights[i]) })), notes }
+  return { targets: stations.map((station, i) => ({ index: station.index, name: station.name, weightLb: kept.includes(i) ? weights[i] : Math.round(weights[i]), ...(kept.includes(i) ? { keep: true } : {}) })), notes }
 }
 
 /** What is on board besides fuel and the pilot, the same sum the flight check does at liftoff. */
@@ -104,7 +113,7 @@ function conclude(wrote: boolean, rows: PayloadRow[], job: Pick<Job, 'passengers
   const neededLb = jobLoadLb(job)
   const enough = carried === null ? null : carried >= neededLb * (1 - TUNING.settlement.payloadTolerance)
   const refused = rows.filter((row) => row.status === 'mismatch' || row.status === 'unavailable').length
-  const byHand = `Set it on the sim's weight and balance page: ${n(neededLb)} lb besides the pilot. Then check the load here.`
+  const byHand = `Set it on the aircraft's own weight and balance page: ${n(neededLb)} lb besides the pilot, in the baggage area or on any empty seat. Only the total counts. Then check the load here.`
   let summary: string
   if (neededLb === 0) summary = 'There is nothing to load.'
   else if (enough === true) summary = `The load is on board: ${n(carried ?? 0)} lb besides fuel and the pilot, and the parties with you need ${n(neededLb)} lb.`
@@ -140,12 +149,13 @@ export async function loadPayload(
   const before = await port.readStations()
   const plan = planPayload(before, job, pilotLb)
   port.drainErrors()
-  for (const target of plan.targets) port.setStation(target.index, target.weightLb)
+  for (const target of plan.targets) if (!target.keep) port.setStation(target.index, target.weightLb)
   await pause(P.settleMs)
   const after = await port.readStations()
   const carried = carriedLb(await port.readWeights(), pilotLb)
   const rows = plan.targets.map((target, i): PayloadRow => {
     const actual = after.find((station) => station.index === target.index)?.weightLb ?? null
+    if (target.keep) return { index: target.index, name: target.name, beforeLb: before[i].weightLb, targetLb: null, actualLb: actual, status: 'read' }
     const matched = actual !== null && Math.abs(actual - target.weightLb) <= P.matchLb
     const status = actual === null ? 'unavailable' : !matched ? 'mismatch' : Math.abs(before[i].weightLb - target.weightLb) <= P.matchLb ? 'unchanged' : 'set'
     return { index: target.index, name: target.name, beforeLb: before[i].weightLb, targetLb: target.weightLb, actualLb: actual, status }

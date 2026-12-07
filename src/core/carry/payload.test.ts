@@ -54,10 +54,20 @@ describe('stationKind', () => {
     expect(stationKind('Baggage 1')).toBe('cargo')
     expect(stationKind('FWD CARGO HOLD')).toBe('cargo')
     expect(stationKind('Station 4')).toBe('other')
+    // What an add-on weighs as payload that nobody loads.
+    for (const name of ['Baggage_off', 'Lubr. oil', 'Left tip tank', 'Prop', 'Speed Mods', 'Oxygen']) expect(stationKind(name)).toBe('other')
   })
 })
 
 describe('planPayload', () => {
+  it("leaves an aircraft's own stations as they are, and puts cargo in the one baggage area it has", () => {
+    const names = ['Pilot', 'Co-Pilot', 'Rear Passenger', 'Rear Passenger', 'Baggage', 'Baggage_off', 'Lubr. oil', 'Left tip tank', 'Oxygen', 'Station 10']
+    const stations = names.map((name, i) => ({ index: i + 1, name, weightLb: name === 'Lubr. oil' ? 16.4 : name === 'Left tip tank' ? 12 : name === 'Oxygen' ? 5 : 0 }))
+    const plan = planPayload(stations, { passengers: 0, cargoLb: 410 })
+    expect(weightsOf(plan)).toEqual([170, 0, 0, 0, 410, 0, 16.4, 12, 5, 0])
+    expect(plan.targets.map((target) => Boolean(target.keep))).toEqual([false, false, false, false, false, true, true, true, true, true])
+  })
+
   it('seats passengers one to a seat, copilot seat first, and clears what the job does not carry', () => {
     expect(weightsOf(planPayload(C172(), { passengers: 2, cargoLb: 0 }))).toEqual([170, 190, 190, 0, 0, 0])
   })
@@ -141,7 +151,7 @@ describe('loadPayload', () => {
     expect(report.rows.map((r) => r.status)).toEqual(['unchanged', 'mismatch', 'mismatch', 'unchanged', 'mismatch', 'unchanged'])
     expect(report.enough).toBe(false)
     expect(report.summary).toBe(
-      "This aircraft didn't take the load. The aircraft has 20 lb on board besides fuel and the pilot, and the parties with you need 380 lb. Set it on the sim's weight and balance page: 380 lb besides the pilot. Then check the load here."
+      "This aircraft didn't take the load. The aircraft has 20 lb on board besides fuel and the pilot, and the parties with you need 380 lb. Set it on the aircraft's own weight and balance page: 380 lb besides the pilot, in the baggage area or on any empty seat. Only the total counts. Then check the load here."
     )
   })
 
@@ -208,7 +218,7 @@ describe('checkPayload', () => {
     const short = await checkPayload(port(300), { passengers: 0, cargoLb: 400 })
     expect(short.enough).toBe(false)
     expect(short.summary).toBe(
-      "The aircraft has 300 lb on board besides fuel and the pilot, and the parties with you need 400 lb. Set it on the sim's weight and balance page: 400 lb besides the pilot. Then check the load here."
+      "The aircraft has 300 lb on board besides fuel and the pilot, and the parties with you need 400 lb. Set it on the aircraft's own weight and balance page: 400 lb besides the pilot, in the baggage area or on any empty seat. Only the total counts. Then check the load here."
     )
   })
 

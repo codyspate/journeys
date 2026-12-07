@@ -32,6 +32,11 @@ describe('the most an aircraft can carry', () => {
     expect(maxPayloadFrom({ ...skyhawk, fuelLb: null }, 200)).toBe(670)
   })
 
+  it('leaves out what the aircraft already weighs as payload that nobody loads', () => {
+    const fitted = [...skyhawk.stations, { index: 7, name: 'Lubr. oil', weightLb: 16 }, { index: 8, name: 'Oxygen', weightLb: 5 }]
+    expect(maxPayloadFrom({ ...skyhawk, stations: fitted }, 170)).toBe(520 - 21)
+  })
+
   it('stays under the zero-fuel limit where the aircraft has one', () => {
     const airliner = { stations: [], emptyLb: 90_000, maxGrossLb: 174_000, maxZeroFuelLb: 138_000, fuelLb: 20_000 }
     expect(maxPayloadFrom(airliner, 170)).toBe(138_000 - 90_000 - 170)

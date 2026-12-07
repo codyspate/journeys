@@ -29,6 +29,13 @@ export function seatsFrom(stations: PayloadStation[]): number | null {
   return seats > 0 ? seats : null
 }
 
+/** What the aircraft weighs as payload that nobody loads, such as oil and oxygen, once it names its seats or cargo. */
+function fittedLb(stations: PayloadStation[]): number {
+  const kinds = stations.map((station) => stationKind(station.name))
+  if (kinds.every((kind) => kind === 'other')) return 0
+  return stations.reduce((sum, station, i) => sum + (kinds[i] === 'other' ? Math.max(0, station.weightLb) : 0), 0)
+}
+
 /**
  * The most the aircraft can carry besides fuel and the pilot, with the fuel now on board: up to its maximum weight,
  * and no more than its zero-fuel limit allows where it has one. null when the sim's weights don't add up.
@@ -38,7 +45,7 @@ export function maxPayloadFrom(reading: CapacityReading, pilotLb: number): numbe
   if (emptyLb === null || maxGrossLb === null || !(emptyLb > 0) || !(maxGrossLb > emptyLb)) return null
   const limits = [maxGrossLb - Math.max(0, fuelLb ?? 0)]
   if (maxZeroFuelLb !== null && maxZeroFuelLb > emptyLb) limits.push(maxZeroFuelLb)
-  const payload = Math.floor(Math.min(...limits) - emptyLb - pilotLb)
+  const payload = Math.floor(Math.min(...limits) - emptyLb - pilotLb - fittedLb(reading.stations))
   return payload >= C.leastPayloadLb ? payload : null
 }
 

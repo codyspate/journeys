@@ -184,7 +184,8 @@ const ROW_STATUS: Record<PayloadRow['status'], string> = {
   unchanged: 'Already right',
   mismatch: "Didn't take it",
   unavailable: 'No reading',
-  read: ''
+  // Only shown after loading: a station that belongs to the aircraft, such as oil or oxygen.
+  read: 'Left as it is'
 }
 
 /** What the sim reads back after loading or checking, station by station. */
