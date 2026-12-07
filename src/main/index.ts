@@ -348,7 +348,8 @@ void app.whenReady().then(() => {
           .filter((journey) => journey.status === 'active')
           .flatMap((journey) => {
             const leg = journey.legs.find((candidate) => candidate.status === 'planned')
-            return leg ? [{ journeyName: journey.name, from: leg.from.ident, to: leg.to }] : []
+            const ahead = journey.legs.filter((candidate) => candidate.status === 'planned').map((candidate) => candidate.to.ident)
+            return leg ? [{ journeyId: journey.id, journeyName: journey.name, from: leg.from.ident, to: leg.to, ahead }] : []
           })
     }))
   /** For things that must hold even with the setting off, once there is anything recorded. */

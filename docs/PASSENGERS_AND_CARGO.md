@@ -168,6 +168,10 @@ Choices made while building, each small and easy to change:
   offered for once it has been read, with range and runway left to the pilot. Until an aircraft has been read, the
   kind's own figures are used.
 
+- **A party's destination can be added to the Journey, and only when asked.** A party waiting with the aircraft has a
+  button that adds where they are going as a stop on the Journey leaving from there, placed where it adds the least
+  distance. Taking a party never changes a Journey by itself.
+
 - **Comfort starts at 95, not 100.** Otherwise every uneventful flight would earn the bonus. A gentle touchdown lifts
   it, and the 5% bonus needs 97.
 - **What an aircraft has is told from the flight itself.** A light counts only if it was seen on at some point, flap

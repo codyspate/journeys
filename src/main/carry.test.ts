@@ -102,9 +102,9 @@ describe('who is going where', () => {
     expect(service.view(KEY).offers.every((offer) => offer.offRouteNm === null)).toBe(true)
     const [first] = service.view(KEY).offers
     const to = find(first.job.to)
-    nextStops = [{ journeyName: 'North', from: HOME, to: { ident: to.ident, name: to.name, lat: to.lat, lon: to.lon } }]
+    nextStops = [{ journeyId: 'j1', journeyName: 'North', from: HOME, to: { ident: to.ident, name: to.name, lat: to.lat, lon: to.lon }, ahead: [to.ident, 'M2'] }]
     const view = service.view(KEY)
-    expect(view.nextStop).toMatchObject({ ident: to.ident, name: to.name, journeyName: 'North' })
+    expect(view.nextStop).toMatchObject({ ident: to.ident, name: to.name, journeyId: 'j1', journeyName: 'North', ahead: [to.ident, 'M2'] })
     expect(view.offers[0].offRouteNm).toBe(0)
     // The offers themselves are exactly what they were: the Journey is never an input.
     // Each offer says where it is going, for the map.

@@ -325,7 +325,8 @@ export interface CarryView {
   /** Where that aircraft is, and how well the player is known there, 0..100. */
   here: { ident: string; name: string; reputation: number; lat: number; lon: number } | null
   /** The next stop of the player's Journey from here, for comparing offers against. */
-  nextStop: { ident: string; name: string; journeyName: string; lat: number; lon: number } | null
+  /** `ahead` is every stop still to come on that Journey, in order. */
+  nextStop: { ident: string; name: string; journeyId: string; journeyName: string; lat: number; lon: number; ahead: string[] } | null
   /** Seats and pounds still free in the selected aircraft, after the parties with it. null when its type isn't known. */
   room: { seats: number; payloadLb: number } | null
   /** Everyone taken and not yet finished with, in any aircraft. */

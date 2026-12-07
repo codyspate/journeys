@@ -51,7 +51,8 @@ export interface CarryWorld {
   flightsFor(airframeKey: string): LogbookFlight[]
   samples(flightId: string): TelemetrySample[]
   /** For each Journey still under way: where its next leg starts and goes. */
-  nextStops(): { journeyName: string; from: string; to: { ident: string; name: string; lat: number; lon: number } }[]
+  /** The next stop of each Journey being flown, with every stop still ahead on it. */
+  nextStops(): { journeyId: string; journeyName: string; from: string; to: { ident: string; name: string; lat: number; lon: number }; ahead: string[] }[]
 }
 
 const isOpen = (party: Party) => party.status === 'open'
@@ -280,7 +281,7 @@ export class CarryService {
       types: [...AIRCRAFT_TYPES],
       selected,
       here: airport ? { ident: airport.ident, name: airport.name, reputation, lat: airport.lat, lon: airport.lon } : null,
-      nextStop: next ? { ident: next.to.ident, name: next.to.name, journeyName: next.journeyName, lat: next.to.lat, lon: next.to.lon } : null,
+      nextStop: next ? { ident: next.to.ident, name: next.to.name, journeyId: next.journeyId, journeyName: next.journeyName, lat: next.to.lat, lon: next.to.lon, ahead: next.ahead } : null,
       room,
       parties: open.map((party) => this.show(party, aircraft, now)),
       offers,

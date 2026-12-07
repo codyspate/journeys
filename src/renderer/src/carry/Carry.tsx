@@ -224,7 +224,28 @@ export function LoadReport({ report }: { report: PayloadReport }) {
 }
 
 /** One party taken and not yet finished with. Also shown on Home. */
-export function OpenParty({ entry, onLetOff, hot = false, onHover }: { entry: PartyView; onLetOff?: () => void; hot?: boolean; onHover?: (id: string | null) => void }) {
+/** The Journey leaving from where the party is: whether their destination is a stop on it, and how to make it one. */
+interface PartyJourney {
+  name: string
+  onRoute: boolean
+  /** The stop before theirs, when theirs isn't the next one. */
+  after: string | null
+  onAdd: () => void
+}
+
+export function OpenParty({
+  entry,
+  onLetOff,
+  hot = false,
+  onHover,
+  journey
+}: {
+  entry: PartyView
+  onLetOff?: () => void
+  hot?: boolean
+  onHover?: (id: string | null) => void
+  journey?: PartyJourney
+}) {
   const { party } = entry
   const { job } = party
   const [confirming, setConfirming] = useState(false)
@@ -242,6 +263,18 @@ export function OpenParty({ entry, onLetOff, hot = false, onHover }: { entry: Pa
       </p>
       <p className="muted">{NATURE_MINDS[job.nature]}</p>
       {!entry.withAircraft && <p className="muted">{entry.aircraftName} isn't where they are. They wait at {party.at || 'that spot'} until it comes back for them.</p>}
+      {journey && job.to !== party.at && journey.onRoute && (
+        <p className="muted">
+          {journey.after ? `${job.to} is a stop on ${journey.name}, after ${journey.after}.` : `${job.to} is the next stop of ${journey.name}.`}
+        </p>
+      )}
+      {journey && job.to !== party.at && !journey.onRoute && (
+        <div className="card-actions">
+          <button className="secondary" onClick={journey.onAdd}>
+            Add {job.to} as a stop on {journey.name}
+          </button>
+        </div>
+      )}
       {entry.letOff && onLetOff && (
         <>
           {!confirming && (
@@ -406,6 +439,21 @@ export function Carry() {
   const selected = view.selected
   const withIt = selected ? view.parties.filter((entry) => entry.party.airframeKey === selected.key && entry.withAircraft) : []
   const elsewhere = view.parties.filter((entry) => !withIt.includes(entry))
+  // Adding a stop is the player's own change to their Journey, made with the same edit as on the Journeys page.
+  const journeyFor = (entry: PartyView): PartyJourney | undefined => {
+    const next = view.nextStop
+    if (!next || !selected) return undefined
+    return {
+      name: next.journeyName,
+      onRoute: next.ahead.includes(entry.party.job.to),
+      after: next.ahead[next.ahead.indexOf(entry.party.job.to) - 1] ?? null,
+      onAdd: () =>
+        void act(async () => {
+          await window.journeys.editRoute(next.journeyId, { kind: 'add', ident: entry.party.job.to })
+          return (await window.journeys.carryView(selected.key)) ?? view
+        })
+    }
+  }
   const shown = fitsOnly ? view.offers.filter((offer) => offer.fits) : view.offers
   const hidden = view.offers.length - shown.length
 
@@ -520,7 +568,14 @@ export function Carry() {
             <section aria-label="With this aircraft">
               <h3>With {selected.name}</h3>
               {withIt.map((entry) => (
-                <OpenParty key={entry.party.id} entry={entry} hot={hot === entry.party.id} onHover={setHot} onLetOff={() => void act(() => window.journeys.letPartyOff(entry.party.id, selected.key))} />
+                <OpenParty
+                  key={entry.party.id}
+                  entry={entry}
+                  hot={hot === entry.party.id}
+                  onHover={setHot}
+                  onLetOff={() => void act(() => window.journeys.letPartyOff(entry.party.id, selected.key))}
+                  journey={journeyFor(entry)}
+                />
               ))}
               <p className="muted">
                 Loading sets the passenger and cargo weights in the sim for you, with the aircraft parked. Some aircraft manage their own load
