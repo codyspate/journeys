@@ -121,6 +121,23 @@ describe('remembering aircraft', () => {
     expect(store.get(KEY)?.snapshot.parked).toBe(true)
   })
 
+  it('notices the sim swapping to another aircraft without the flight going away', async () => {
+    await run(3)
+    expect(tracker.currentKey).toBe(KEY)
+    port.aircraft = { title: 'Warrior', livery: 'Blue', atcId: 'N2' }
+    await run(12)
+    expect(tracker.currentKey).toBe(airframeKey('Warrior', 'Blue'))
+  })
+
+  it('says which aircraft is loaded right now when asked, not which one it last saw', async () => {
+    await run(3)
+    port.aircraft = { title: 'Warrior', livery: 'Blue', atcId: 'N2' }
+    expect(await tracker.confirmAircraft()).toBe(airframeKey('Warrior', 'Blue'))
+    // A read that comes back empty doesn't count as a different aircraft.
+    port.aircraft = { title: 'Unknown', livery: '', atcId: '' }
+    expect(await tracker.confirmAircraft()).toBe(airframeKey('Warrior', 'Blue'))
+  })
+
   it('keeps saving while parked, but not constantly', async () => {
     await run(40)
     expect(store.saves).toBe(3)

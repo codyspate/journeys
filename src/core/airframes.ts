@@ -15,6 +15,9 @@ export interface AirframeStore {
   save(key: string, snapshot: Snapshot): void
 }
 
+/** How often the sim is asked whether the same aircraft is still loaded. */
+const SAME_AIRCRAFT_CHECK_MS = 10_000
+
 type State = 'loading' | 'identifying' | 'awaiting' | 'restoring' | 'tracking'
 
 const isParked = (s: TelemetrySample) =>
@@ -37,6 +40,7 @@ export class AirframeTracker {
   private parkedSince: number | null = null
   private lastCheckpoint = -Infinity
   private checkpointing = false
+  private lastAircraftCheck = -Infinity
 
   constructor(
     private readonly port: SimPort,
@@ -68,6 +72,12 @@ export class AirframeTracker {
       return
     }
     if (this.state === 'identifying' || this.state === 'restoring') return
+
+    // The sim can swap the aircraft without the flight ever going away, so the one loaded is asked for again now and then.
+    if (this.state === 'tracking' && sample.t - this.lastAircraftCheck >= SAME_AIRCRAFT_CHECK_MS) {
+      this.lastAircraftCheck = sample.t
+      void this.confirmAircraft()
+    }
 
     const moving = sample.gsKts > MOVING_KTS
     if (this.state === 'awaiting') {
@@ -201,6 +211,27 @@ export class AirframeTracker {
   forget(key: string): void {
     if (this.pending?.key === key) this.decline()
     if (this.key === key) this.armed = false
+  }
+
+  /**
+   * Asks the sim which aircraft is loaded, and starts over with it when it isn't the one being tracked.
+   * Returns the aircraft loaded now, for anything that must not act on a stale answer.
+   */
+  async confirmAircraft(): Promise<string | null> {
+    if (this.state !== 'tracking') return this.key
+    const generation = this.generation
+    try {
+      const aircraft = await this.port.readAircraft()
+      if (generation !== this.generation || this.state !== 'tracking') return this.key
+      // A read that came back empty says nothing about which aircraft it is.
+      if (!aircraft.title || aircraft.title === 'Unknown') return this.key
+      if (airframeKey(aircraft.title, aircraft.livery) === this.key) return this.key
+      this.reset()
+      await this.identify(this.settings().saveAircraftLocation)
+    } catch {
+      // The next look will try again.
+    }
+    return this.key
   }
 
   /** Works out which aircraft is loaded, and offers its saved state if `offer` is on. */

@@ -397,11 +397,13 @@ void app.whenReady().then(() => {
   ipcMain.handle('carry:account', (_event, flightIds: string[]) => (carrying() ? carry().account(Array.isArray(flightIds) ? flightIds.map(String) : []) : null))
   ipcMain.handle('carry:carriedOn', (_event, flightId: string) => (carrying() ? carry().carriedOn(String(flightId)) : []))
   // Putting the parties with an aircraft into it in the sim, or only reading what is on board.
-  const withLoad = <T>(key: string, work: (load: { passengers: number; cargoLb: number }) => Promise<T>): Promise<T> => {
+  const withLoad = async <T>(key: string, work: (load: { passengers: number; cargoLb: number }) => Promise<T>): Promise<T> => {
     const load = carry().loadFor(key)
     if (!load) throw new Error('Nobody is waiting with this aircraft, so there is nothing to load.')
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
-    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: loadedKey(), aircraftKey: key, aircraftName: load.name, onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
+    // Asked of the sim now: the aircraft may have been changed since it was last looked at.
+    const loaded = sim.status.connected ? await tracker.confirmAircraft() : null
+    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: loaded, aircraftKey: key, aircraftName: load.name, onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
     if (reason) throw new Error(reason)
     return work(load)
   }
