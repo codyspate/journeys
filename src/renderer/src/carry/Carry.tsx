@@ -275,15 +275,11 @@ export function OpenParty({ entry, onLetOff, hot = false, onHover }: { entry: Pa
   )
 }
 
-function Offer({ offer, view, hot, onHover, onTake }: { offer: OfferView; view: CarryView; hot: boolean; onHover: (id: string | null) => void; onTake: () => void }) {
+/** One offer, as it reads in the list and in its card on the map. */
+function OfferBody({ offer, view, onTake }: { offer: OfferView; view: CarryView; onTake: () => void }) {
   const { job } = offer
   return (
-    <li
-      id={`carry-${job.id}`}
-      className={`offer${offer.blocked.length > 0 ? ' blocked-offer' : ''}${hot ? ' hot' : ''}`}
-      onMouseEnter={() => onHover(job.id)}
-      onMouseLeave={() => onHover(null)}
-    >
+    <>
       <div className="offer-top">
         <strong>To {job.to}</strong>
         <span className="job-pay">{formatMoney(job.payCents)}</span>
@@ -318,6 +314,20 @@ function Offer({ offer, view, hot, onHover, onTake }: { offer: OfferView; view: 
           <button onClick={onTake}>Take {job.passengers > 0 ? 'them' : 'it'} along</button>
         </div>
       )}
+    </>
+  )
+}
+
+function Offer({ offer, view, hot, onHover, onTake }: { offer: OfferView; view: CarryView; hot: boolean; onHover: (id: string | null) => void; onTake: () => void }) {
+  const { job } = offer
+  return (
+    <li
+      id={`carry-${job.id}`}
+      className={`offer${offer.blocked.length > 0 ? ' blocked-offer' : ''}${hot ? ' hot' : ''}`}
+      onMouseEnter={() => onHover(job.id)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <OfferBody offer={offer} view={view} onTake={onTake} />
     </li>
   )
 }
@@ -639,6 +649,10 @@ export function Carry() {
             parties={withIt}
             hot={hot}
             onHover={setHot}
+            card={(id) => {
+              const offer = shown.find((candidate) => candidate.job.id === id)
+              return offer && selected ? <OfferBody offer={offer} view={view} onTake={() => void act(() => window.journeys.takeParty(offer.job.id, selected.key))} /> : null
+            }}
             onPick={(id) => {
               setHot(id)
               document.getElementById(`carry-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })

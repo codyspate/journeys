@@ -2219,6 +2219,73 @@ table.flights td:nth-child(2) {
   margin: 4px 0;
 }
 
+/* An offer opened from the map: the same card as in the list. */
+.offer-popup .maplibregl-popup-content {
+  width: min(320px, 78vw);
+  padding: 0;
+  border-radius: var(--radius);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+.offer-popup {
+  z-index: 5;
+}
+
+.offers-map.tight .offer-popup {
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px) !important;
+  transform: none !important;
+}
+
+.offers-map.tight .offer-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.offers-map.tight .offer-popup .maplibregl-popup-content {
+  width: min(340px, 100%);
+}
+
+.offer-card {
+  padding: 14px 16px 0;
+  overflow-y: auto;
+}
+
+.offer-card > :last-child {
+  padding-bottom: 14px;
+}
+
+.offer-card .card-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding-top: 8px;
+  background: var(--panel);
+}
+
+.offer-popup .offer-top {
+  padding-right: 18px;
+}
+
+.offer-popup p {
+  margin: 4px 0;
+}
+
+.offer-popup .reason {
+  margin: 8px 0 4px;
+}
+
+.offer-popup .blocked {
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.offer-popup .card-actions button {
+  margin-top: 0;
+  padding: 7px 14px;
+}
+
 .split.solo {
   grid-template-columns: minmax(0, 1fr);
 }

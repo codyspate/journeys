@@ -1,5 +1,6 @@
 import { type GeoJSONSource, Map as MapLibreMap, NavigationControl, Popup } from 'maplibre-gl'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { alongGreatCircle } from '../../../core/terrain'
 import type { CarryView, OfferView, PartyView } from '../../../shared/carry'
 import { formatMoney } from '../../../shared/money'
@@ -52,7 +53,8 @@ function OffersMapView({
   parties,
   hot,
   onHover,
-  onPick
+  onPick,
+  card
 }: {
   here: CarryView['here']
   nextStop: CarryView['nextStop']
@@ -63,6 +65,8 @@ function OffersMapView({
   hot: string | null
   onHover: (id: string | null) => void
   onPick: (id: string) => void
+  /** What to show in a card on the map for an offer that was clicked. null when there is nothing to show for it. */
+  card: (id: string) => ReactNode | null
 }) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -70,6 +74,24 @@ function OffersMapView({
   const [failed, setFailed] = useState(false)
   const handlers = useRef({ onHover, onPick })
   handlers.current = { onHover, onPick }
+  // The offer whose card is open on the map.
+  const [picked, setPicked] = useState<string | null>(null)
+  const pickedRef = useRef<string | null>(null)
+  pickedRef.current = picked
+  const popup = useRef<Popup | null>(null)
+  const holder = useMemo(() => {
+    const element = document.createElement('div')
+    element.className = 'offer-card'
+    return element
+  }, [])
+  // The card is never taller than the map it sits on: its text scrolls, and its button stays in view. On a small map
+  // it is laid over the top of the map instead of hanging from the end of its line, where it wouldn't fit.
+  const roomFor = (map: MapLibreMap) => {
+    const { clientWidth: width, clientHeight: height } = map.getContainer()
+    const tight = height < 480 || width < 440
+    map.getContainer().parentElement?.classList.toggle('tight', tight)
+    holder.style.maxHeight = `${Math.max(140, height - (tight ? 18 : 64))}px`
+  }
   // Puts everything drawn back in view. Called when what is drawn changes, and when the map changes size.
   const fit = useRef<() => void>(() => undefined)
 
@@ -181,7 +203,8 @@ function OffersMapView({
       const found = lineAt(point.x, point.y)
       handlers.current.onHover(found && found.kind !== 'next' ? found.id : null)
       map.getCanvas().style.cursor = found && found.kind !== 'next' ? 'pointer' : ''
-      if (!found) return void tip.remove()
+      // No tip over the line whose card is already open.
+      if (!found || found.id === pickedRef.current) return void tip.remove()
       const root = document.createElement('div')
       const title = document.createElement('strong')
       title.textContent = found.label
@@ -196,17 +219,26 @@ function OffersMapView({
     })
     map.on('click', ({ point }) => {
       const found = lineAt(point.x, point.y)
-      if (found && found.kind !== 'next') handlers.current.onPick(found.id)
+      if (!found || found.kind === 'next') return setPicked(null)
+      tip.remove()
+      handlers.current.onPick(found.id)
+      setPicked(found.kind === 'party' ? null : found.id)
     })
+    const card = new Popup({ closeButton: true, closeOnClick: false, maxWidth: '340px', offset: 14, className: 'offer-popup' })
+    card.on('close', () => setPicked(null))
+    popup.current = card
 
     const observer = new ResizeObserver(() => {
       map.resize()
+      roomFor(map)
       fit.current()
     })
     observer.observe(container.current)
     return () => {
       observer.disconnect()
       tip.remove()
+      card.remove()
+      popup.current = null
       setReady(false)
       mapRef.current = null
       map.remove()
@@ -264,11 +296,30 @@ function OffersMapView({
     map.setFilter('carry-lines-hot', ['==', ['get', 'id'], hot ?? ''])
   }, [hot, ready])
 
+  // The card sits at the end of its line, and goes when its offer does: taken, or no longer on the list.
+  const content = picked ? card(picked) : null
+  const pickedLine = lines.find((line) => line.id === picked)
+  const showCard = Boolean(content && pickedLine && here)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready || !popup.current) return
+    if (!showCard || !pickedLine || !here) {
+      if (popup.current.isOpen()) popup.current.remove()
+      if (picked) setPicked(null)
+      return
+    }
+    roomFor(map)
+    popup.current.setLngLat(arc(here, pickedLine.to).at(-1)!).setDOMContent(holder)
+    if (!popup.current.isOpen()) popup.current.addTo(map)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked, showCard, drawn, ready])
+
   if (failed) return <p className="muted side-text">The map couldn't load. Check your internet connection.</p>
   return (
     <div className="journey-map offers-map">
       <div ref={container} className="journey-map-canvas" role="region" aria-label="Map of where people and cargo here want to go" />
       <MapStyleSwitch />
+      {showCard && createPortal(content, holder)}
       {!here && <p className="map-hint">Park at an airport and whoever is waiting there shows up here.</p>}
       {here && (
         <p className="map-key">
