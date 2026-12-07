@@ -296,6 +296,8 @@ export interface OfferView {
   fits: boolean
   /** How far where they are going is from the next stop of the player's Journey. null with no Journey from here. */
   offRouteNm: number | null
+  /** Where they are going, for the map. null when Journeys doesn't know the airport. */
+  toAt: { lat: number; lon: number } | null
 }
 
 export interface PartyView {
@@ -304,6 +306,8 @@ export interface PartyView {
   toName: string
   atName: string
   aircraftName: string
+  /** Where they are going, for the map. */
+  toAt: { lat: number; lon: number } | null
   /** True when they are where their aircraft is, so its next flight carries them. */
   withAircraft: boolean
   /** What letting them off where they are now would mean. null once they are no longer open. */
@@ -319,9 +323,9 @@ export interface CarryView {
   /** The aircraft the rest of this is about. null with an empty Hangar. */
   selected: CarryAircraft | null
   /** Where that aircraft is, and how well the player is known there, 0..100. */
-  here: { ident: string; name: string; reputation: number } | null
+  here: { ident: string; name: string; reputation: number; lat: number; lon: number } | null
   /** The next stop of the player's Journey from here, for comparing offers against. */
-  nextStop: { ident: string; name: string; journeyName: string } | null
+  nextStop: { ident: string; name: string; journeyName: string; lat: number; lon: number } | null
   /** Seats and pounds still free in the selected aircraft, after the parties with it. null when its type isn't known. */
   room: { seats: number; payloadLb: number } | null
   /** Everyone taken and not yet finished with, in any aircraft. */

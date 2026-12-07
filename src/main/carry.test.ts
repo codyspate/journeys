@@ -83,7 +83,7 @@ describe('who is going where', () => {
   it('shows today\'s offers where the aircraft is parked, the same every time', () => {
     const view = service.view(KEY)
     expect(view.selected).toMatchObject({ key: KEY, name: 'Old Blue', location: HOME, typeId: 'c172', typeGuessed: true })
-    expect(view.here).toEqual({ ident: HOME, name: `${HOME} Airport`, reputation: 20 })
+    expect(view.here).toMatchObject({ ident: HOME, name: `${HOME} Airport`, reputation: 20 })
     expect(view.offers.length).toBeGreaterThan(0)
     expect(view.offers.every((offer) => offer.job.from === HOME)).toBe(true)
     expect(service.view(KEY).offers).toEqual(view.offers)
@@ -104,9 +104,11 @@ describe('who is going where', () => {
     const to = find(first.job.to)
     nextStops = [{ journeyName: 'North', from: HOME, to: { ident: to.ident, name: to.name, lat: to.lat, lon: to.lon } }]
     const view = service.view(KEY)
-    expect(view.nextStop).toEqual({ ident: to.ident, name: to.name, journeyName: 'North' })
+    expect(view.nextStop).toMatchObject({ ident: to.ident, name: to.name, journeyName: 'North' })
     expect(view.offers[0].offRouteNm).toBe(0)
     // The offers themselves are exactly what they were: the Journey is never an input.
+    // Each offer says where it is going, for the map.
+    expect(view.offers.every((offer) => offer.toAt && offer.toAt.lat === find(offer.job.to).lat && offer.toAt.lon === find(offer.job.to).lon)).toBe(true)
     expect(view.offers.map((offer) => offer.job)).toEqual(service.view(KEY).offers.map((offer) => offer.job))
   })
 

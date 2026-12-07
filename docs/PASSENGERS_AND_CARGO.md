@@ -31,7 +31,8 @@ Nothing is copied from another product: no data, formulas, names or assets.
 ## 3. How it plays
 
 1. **Parked, you open "Who's going where".** Today's people and cargo at this airport, each with where they are going,
-   what they weigh, the fare, why they are travelling, and how far off your Journey's next stop that is.
+   what they weigh, the fare, why they are travelling, and how far off your Journey's next stop that is. A map beside
+   the list draws a line to each destination, to the parties already with you, and to your Journey's next stop.
 2. **You take what suits you.** Several parties can share the aircraft while seats and payload allow.
 3. **You load.** The app sets the weights in the sim, or you load in the sim and the app checks.
 4. **You fly.** A small, quiet reading shows how the cabin is doing.

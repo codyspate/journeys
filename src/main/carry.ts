@@ -267,7 +267,8 @@ export class CarryService {
                 ...(job.onwardTo ? { onwardName: name(job.onwardTo) } : {}),
                 blocked,
                 fits,
-                offRouteNm: next && to ? Math.round(distanceNm(to.lat, to.lon, next.to.lat, next.to.lon)) : null
+                offRouteNm: next && to ? Math.round(distanceNm(to.lat, to.lon, next.to.lat, next.to.lon)) : null,
+                toAt: to ? { lat: to.lat, lon: to.lon } : null
               }
             })
         : []
@@ -278,8 +279,8 @@ export class CarryService {
       aircraft,
       types: [...AIRCRAFT_TYPES],
       selected,
-      here: airport ? { ident: airport.ident, name: airport.name, reputation } : null,
-      nextStop: next ? { ident: next.to.ident, name: next.to.name, journeyName: next.journeyName } : null,
+      here: airport ? { ident: airport.ident, name: airport.name, reputation, lat: airport.lat, lon: airport.lon } : null,
+      nextStop: next ? { ident: next.to.ident, name: next.to.name, journeyName: next.journeyName, lat: next.to.lat, lon: next.to.lon } : null,
       room,
       parties: open.map((party) => this.show(party, aircraft, now)),
       offers,
@@ -502,8 +503,10 @@ export class CarryService {
   private show(party: Party, aircraft: CarryAircraft[], now: number): PartyView {
     const name = (ident: string) => this.world.airports.get(ident)?.name ?? ident
     const its = aircraft.find((candidate) => candidate.key === party.airframeKey)
+    const to = this.world.airports.get(party.job.to)
     return {
       party,
+      toAt: to ? { lat: to.lat, lon: to.lon } : null,
       fromName: name(party.job.from),
       toName: name(party.job.to),
       atName: party.at ? name(party.at) : 'Away from any airport',

@@ -18,6 +18,7 @@ import { formatMoney } from '../../../shared/money'
 import { TUNING } from '../../../core/carry/tuning'
 import { errorText } from '../errors'
 import { Books } from './Books'
+import { OffersMap } from './OffersMap'
 
 const n = (value: number) => Math.round(value).toLocaleString('en-US')
 
@@ -223,14 +224,14 @@ export function LoadReport({ report }: { report: PayloadReport }) {
 }
 
 /** One party taken and not yet finished with. Also shown on Home. */
-export function OpenParty({ entry, onLetOff }: { entry: PartyView; onLetOff?: () => void }) {
+export function OpenParty({ entry, onLetOff, hot = false, onHover }: { entry: PartyView; onLetOff?: () => void; hot?: boolean; onHover?: (id: string | null) => void }) {
   const { party } = entry
   const { job } = party
   const [confirming, setConfirming] = useState(false)
   const late = job.dueBy < Date.now()
   const where = party.at === job.from && !party.flown ? `Waiting at ${party.at || 'the aircraft'}` : `With you at ${party.at || 'a place away from any airport'}`
   return (
-    <div className="card job-card">
+    <div id={`carry-${party.id}`} className={hot ? 'card job-card hot' : 'card job-card'} onMouseEnter={() => onHover?.(party.id)} onMouseLeave={() => onHover?.(null)}>
       <p className="eyebrow">
         {where}, for {entry.aircraftName}
       </p>
@@ -274,10 +275,15 @@ export function OpenParty({ entry, onLetOff }: { entry: PartyView; onLetOff?: ()
   )
 }
 
-function Offer({ offer, view, onTake }: { offer: OfferView; view: CarryView; onTake: () => void }) {
+function Offer({ offer, view, hot, onHover, onTake }: { offer: OfferView; view: CarryView; hot: boolean; onHover: (id: string | null) => void; onTake: () => void }) {
   const { job } = offer
   return (
-    <li className={offer.blocked.length > 0 ? 'offer blocked-offer' : 'offer'}>
+    <li
+      id={`carry-${job.id}`}
+      className={`offer${offer.blocked.length > 0 ? ' blocked-offer' : ''}${hot ? ' hot' : ''}`}
+      onMouseEnter={() => onHover(job.id)}
+      onMouseLeave={() => onHover(null)}
+    >
       <div className="offer-top">
         <strong>To {job.to}</strong>
         <span className="job-pay">{formatMoney(job.payCents)}</span>
@@ -353,6 +359,8 @@ export function Carry() {
   const [section, setSection] = useState<Section>('here')
   const [fitsOnly, setFitsOnly] = useState(() => localStorage.getItem(FITS_ONLY) !== 'no')
   const [load, setLoad] = useState<PayloadReport | null>(null)
+  // The offer or party the pointer is on, in the list or on the map, so each can show the other.
+  const [hot, setHot] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(() => {
@@ -392,7 +400,9 @@ export function Carry() {
   const hidden = view.offers.length - shown.length
 
   return (
-    <section className="logbook carry">
+    <section className="page-shell carry">
+      <div className={section === 'here' ? 'split even' : 'split solo'}>
+      <div className="split-main">
       <nav className="segmented" aria-label="Passengers and cargo sections">
         <button className={section === 'here' ? 'active' : ''} onClick={() => setSection('here')}>
           Who's going where
@@ -500,7 +510,7 @@ export function Carry() {
             <section aria-label="With this aircraft">
               <h3>With {selected.name}</h3>
               {withIt.map((entry) => (
-                <OpenParty key={entry.party.id} entry={entry} onLetOff={() => void act(() => window.journeys.letPartyOff(entry.party.id, selected.key))} />
+                <OpenParty key={entry.party.id} entry={entry} hot={hot === entry.party.id} onHover={setHot} onLetOff={() => void act(() => window.journeys.letPartyOff(entry.party.id, selected.key))} />
               ))}
               <p className="muted">
                 Loading sets the passenger and cargo weights in the sim for you, with the aircraft parked. Some aircraft manage their own load
@@ -559,7 +569,7 @@ export function Carry() {
               {view.offers.length > 0 && shown.length === 0 && <p className="muted">Nothing here today that this aircraft can carry.</p>}
               <ul className="offers">
                 {shown.map((offer) => (
-                  <Offer key={offer.job.id} offer={offer} view={view} onTake={() => selected && void act(() => window.journeys.takeParty(offer.job.id, selected.key))} />
+                  <Offer key={offer.job.id} offer={offer} view={view} hot={hot === offer.job.id} onHover={setHot} onTake={() => selected && void act(() => window.journeys.takeParty(offer.job.id, selected.key))} />
                 ))}
               </ul>
               {hidden > 0 && (
@@ -619,6 +629,24 @@ export function Carry() {
           </div>
         </div>
       )}
+      </div>
+      {section === 'here' && (
+        <aside className="split-side">
+          <OffersMap
+            here={view.here}
+            nextStop={view.nextStop}
+            offers={shown}
+            parties={withIt}
+            hot={hot}
+            onHover={setHot}
+            onPick={(id) => {
+              setHot(id)
+              document.getElementById(`carry-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }}
+          />
+        </aside>
+      )}
+      </div>
     </section>
   )
 }
