@@ -12,6 +12,7 @@
     "build": "electron-vite build && node scripts/build-mcp.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "build:tablet": "vite build --config tablet.vite.config.ts",
     "dist": "npm run build && electron-builder --win --publish never",
     "release": "npm run build && electron-builder --win --publish always"
   },

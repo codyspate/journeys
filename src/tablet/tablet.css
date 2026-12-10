@@ -1,0 +1,8 @@
+.tablet {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 16px 20px;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--bg);
+}

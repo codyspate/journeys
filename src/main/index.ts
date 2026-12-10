@@ -28,6 +28,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
+import { TABLET_PORT, TabletServer } from './tablet'
 import { WeatherService } from './weather'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
@@ -91,6 +92,25 @@ void app.whenReady().then(() => {
     if (saved) console.log('Backed up before this new version:', saved)
   } catch (error) {
     console.error('Could not back up before the new version:', error)
+  }
+
+  // SPIKE, only with JOURNEYS_TABLET=1: answer a few read-only calls over localhost for a tablet screen in the sim.
+  // The calls are the same ones the window makes, so they are picked up as they are registered below.
+  if (process.env.JOURNEYS_TABLET === '1') {
+    const TABLET_CALLS: Record<string, string> = { liveSim: 'sim:live', listJourneys: 'journeys:list', legBrief: 'journeys:brief', weatherHere: 'weather:here', airportWeather: 'weather:airport', getSettings: 'settings:get' }
+    const calls: Record<string, (...args: unknown[]) => unknown> = {}
+    const handle = ipcMain.handle.bind(ipcMain)
+    ipcMain.handle = (channel, listener) => {
+      const name = Object.keys(TABLET_CALLS).find((key) => TABLET_CALLS[key] === channel)
+      if (name) calls[name] = (...args) => listener(null as never, ...args)
+      handle(channel, listener)
+    }
+    const tablet = new TabletServer(calls)
+    tablet.start().then(
+      () => console.log(`[tablet] listening on http://127.0.0.1:${TABLET_PORT}`),
+      (error) => console.error('[tablet] could not start:', error)
+    )
+    app.on('will-quit', () => tablet.stop())
   }
 
   const window = createWindow()
