@@ -3,18 +3,23 @@ import { createServer, type Server } from 'node:http'
 /** Where the in-sim tablet app finds the running desktop app. Fixed, since the tablet app has no way to look it up. */
 export const TABLET_PORT = 19741
 
+/** The page the sim's tablet runs its apps in. Found by logging what the tablet sent. */
+export const SIM_ORIGIN = 'coui://html_ui'
+
 /**
- * SPIKE. Lets a Journeys screen running somewhere else on this computer, such as the sim's tablet, ask the desktop
- * app for what it shows. Read-only: only the calls listed in `calls` are answered. It listens on this computer only.
- *
- * Any page in any browser on this computer could ask too, so before this ships it needs to answer only the sim's own
- * origin. Every origin seen is logged, which is how that origin is found out.
+ * SPIKE. Lets the Journeys app on the sim's tablet ask the desktop app for what it shows. Only the calls listed in
+ * `calls` are answered. It listens on this computer only, and answers only pages it was told to: the sim's own, and
+ * any named in JOURNEYS_TABLET_ORIGINS for trying the tablet app in a browser. A web page open in a browser on this
+ * computer is refused.
  */
 export class TabletServer {
   private server: Server | null = null
   readonly origins = new Set<string>()
 
-  constructor(private readonly calls: Record<string, (...args: unknown[]) => unknown>) {}
+  constructor(
+    private readonly calls: Record<string, (...args: unknown[]) => unknown>,
+    private readonly allowed: string[] = [SIM_ORIGIN]
+  ) {}
 
   start(port = TABLET_PORT): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -32,6 +37,7 @@ export class TabletServer {
           response.writeHead(status, { 'content-type': 'application/json' })
           response.end(JSON.stringify(body))
         }
+        if (!request.headers.origin || !this.allowed.includes(request.headers.origin)) return send(403, { error: 'Not for this page' })
         if (request.method === 'OPTIONS') return void response.writeHead(204).end()
         if (request.method === 'GET' && request.url === '/ping') return send(200, { journeys: true, calls: Object.keys(this.calls) })
         if (request.method !== 'POST' || request.url !== '/call') return send(404, { error: 'Not found' })

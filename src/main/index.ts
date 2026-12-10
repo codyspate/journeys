@@ -28,7 +28,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
-import { TABLET_PORT, TabletServer } from './tablet'
+import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
 import { WeatherService } from './weather'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
@@ -96,16 +96,36 @@ void app.whenReady().then(() => {
 
   // SPIKE, only with JOURNEYS_TABLET=1: answer a few read-only calls over localhost for a tablet screen in the sim.
   // The calls are the same ones the window makes, so they are picked up as they are registered below.
+  let tabletCalls: Record<string, (...args: unknown[]) => unknown> | null = null
   if (process.env.JOURNEYS_TABLET === '1') {
-    const TABLET_CALLS: Record<string, string> = { liveSim: 'sim:live', listJourneys: 'journeys:list', legBrief: 'journeys:brief', weatherHere: 'weather:here', airportWeather: 'weather:airport', getSettings: 'settings:get' }
+    const TABLET_CALLS: Record<string, string> = {
+      liveSim: 'sim:live',
+      listJourneys: 'journeys:list',
+      legBrief: 'journeys:brief',
+      weatherHere: 'weather:here',
+      airportWeather: 'weather:airport',
+      getSettings: 'settings:get',
+      listAirframes: 'airframes:list',
+      cabinReading: 'carry:cabin',
+      updateSettings: 'settings:update'
+    }
+    // The one call that changes anything, and only these settings through it.
+    const TABLET_SETTINGS = ['descent', 'weather']
     const calls: Record<string, (...args: unknown[]) => unknown> = {}
+    tabletCalls = calls
     const handle = ipcMain.handle.bind(ipcMain)
     ipcMain.handle = (channel, listener) => {
       const name = Object.keys(TABLET_CALLS).find((key) => TABLET_CALLS[key] === channel)
-      if (name) calls[name] = (...args) => listener(null as never, ...args)
+      if (name === 'updateSettings') {
+        calls[name] = (changes) => {
+          const kept: Record<string, unknown> = {}
+          for (const key of TABLET_SETTINGS) if (changes && typeof changes === 'object' && key in changes) kept[key] = (changes as Record<string, unknown>)[key]
+          return listener(null as never, kept)
+        }
+      } else if (name) calls[name] = (...args) => listener(null as never, ...args)
       handle(channel, listener)
     }
-    const tablet = new TabletServer(calls)
+    const tablet = new TabletServer(calls, [SIM_ORIGIN, ...(process.env.JOURNEYS_TABLET_ORIGINS ?? '').split(',').filter(Boolean)])
     tablet.start().then(
       () => console.log(`[tablet] listening on http://127.0.0.1:${TABLET_PORT}`),
       (error) => console.error('[tablet] could not start:', error)
@@ -117,6 +137,14 @@ void app.whenReady().then(() => {
   const logbook = new Logbook(join(app.getPath('userData'), 'logbook.db'))
   const recorder = new FlightRecorder(randomUUID)
   ipcMain.handle('logbook:list', () => logbook.listFlights())
+  // SPIKE. The logbook for the tablet: the latest flights, each with the airports it began and ended at.
+  if (tabletCalls) {
+    tabletCalls.tabletFlights = () =>
+      logbook.listFlights(40).map((flight) => {
+        const at = (point: { lat: number; lon: number } | null) => (point ? (journeys.airports.nearest(point.lat, point.lon, 5)?.ident ?? null) : null)
+        return { flight: { ...flight, events: [] }, from: flight.startedAirborne ? null : at(flight.origin), to: at(flight.destination) }
+      })
+  }
   ipcMain.handle('logbook:delete', (_event, flightId: string) => {
     const flight = logbook.flightsByIds([flightId])[0]
     if (!flight) return

@@ -1,22 +1,23 @@
-import { Component, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Component, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { LiveSim, Settings } from '../shared/airframe'
+import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
+import type { CabinReading } from '../shared/carry'
 import type { Journey, Leg } from '../shared/journey'
 import type { JourneysApi } from '../shared/types'
 import type { WeatherNear } from '../shared/weather'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
-import { AirportsScreen, FlightScreen, JourneyScreen, RouteScreen, WeatherScreen } from './screens'
-import { Card, Empty, Icon, Row, Scroll, type TabKey } from './ui'
+import { FlightPage, HangarPage, JourneyPage, LegPage, LogbookPage, RulesPage, SettingsPage, type TabletFlight } from './screens'
+import { Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
 /**
- * SPIKE. Journeys as a tablet app: in the sim's tablet, or in a browser. Its screens are its own, built for a small
+ * SPIKE. Journeys as a tablet app: in the sim's tablet, or in a browser. Its pages are its own, built for a small
  * touch screen and the sim's older browser; the data, types and flight arithmetic are the desktop app's. Calls to
  * `window.journeys` go to the running desktop app over localhost.
  */
 const DESKTOP = 'http://127.0.0.1:19741'
-const CALLS = ['liveSim', 'listJourneys', 'legBrief', 'weatherHere', 'airportWeather', 'getSettings'] as const
+const CALLS = ['liveSim', 'listJourneys', 'legBrief', 'weatherHere', 'airportWeather', 'getSettings', 'updateSettings', 'listAirframes', 'cabinReading'] as const
 
 /** Plain XMLHttpRequest: the one request style sure to be in the sim's browser. */
 function call(method: string, args: unknown[]): Promise<unknown> {
@@ -44,15 +45,56 @@ const api: Record<string, unknown> = {}
 for (const method of CALLS) api[method] = (...args: unknown[]) => call(method, args)
 ;(window as unknown as { journeys: Partial<JourneysApi> }).journeys = api as Partial<JourneysApi>
 
-const OFFLINE = { connected: false, lat: null, lon: null, onGround: null, flightId: null, nearAirport: null, altFt: null, gsKts: null, headingTrue: null, paused: false } as unknown as LiveSim
+// For screenshots in a browser, with `?demo` on the address: an aircraft part way along the next leg, with people
+// aboard. Never on in the sim, whose page has no address to add it to.
+const DEMO = location.search.indexOf('demo') >= 0
+if (DEMO) {
+  const real = api as unknown as JourneysApi
+  const leg = async () => {
+    const journey = currentJourney((await call('listJourneys', [])) as Journey[])
+    return journey ? (progressOf(journey).next ?? null) : null
+  }
+  api.liveSim = async (): Promise<LiveSim> => {
+    const next = await leg()
+    const to = next?.vorRoute?.[0] ?? next?.to
+    const part = 0.55
+    return {
+      connected: true,
+      aircraftKey: 'demo',
+      aircraftName: 'Comanche 250',
+      lat: next && to ? next.from.lat + (to.lat - next.from.lat) * part : 35.4,
+      lon: next && to ? next.from.lon + (to.lon - next.from.lon) * part : -87.1,
+      onGround: false,
+      nearAirport: null,
+      headingTrue: 14,
+      altFt: 13480,
+      gsKts: 164,
+      paused: false,
+      flightId: 'demo'
+    }
+  }
+  api.weatherHere = async () => {
+    const next = await leg()
+    return next ? real.airportWeather(next.from.ident) : null
+  }
+  api.cabinReading = async (): Promise<CabinReading> => ({
+    parties: [
+      { partyId: 'a', summary: 'Two surveyors for KSEQ', comfort: 82, worst: null },
+      { partyId: 'b', summary: '410 lb of machine parts', comfort: 58, worst: 'A steep turn after takeoff' }
+    ]
+  })
+}
+
+const OFFLINE = { connected: false, lat: null, lon: null, onGround: null, flightId: null, nearAirport: null, altFt: null, gsKts: null, headingTrue: null, paused: false, aircraftKey: null, aircraftName: null } as LiveSim
 
 /** Something fetched now and again, keeping the last answer while the next is on its way. */
 function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: string): { value: T | null; failed: boolean } {
   const [state, setState] = useState<{ key: string; value: T | null; failed: boolean }>({ key, value: null, failed: false })
   const latest = useRef(load)
   latest.current = load
+  const on = load !== null
   useEffect(() => {
-    if (!latest.current) return
+    if (!on) return
     let current = true
     const run = () =>
       latest.current?.().then(
@@ -65,7 +107,7 @@ function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: str
       current = false
       clearInterval(timer)
     }
-  }, [key, everyMs])
+  }, [key, everyMs, on])
   return state.key === key ? state : { value: null, failed: false }
 }
 
@@ -73,7 +115,7 @@ function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: str
  * How much of the top and bottom of the app's own area the tablet covers with its clock and its dock. Found by
  * asking what is on top at points down the screen, since the tablet doesn't say.
  */
-function useCovered(holder: React.RefObject<HTMLDivElement | null>) {
+function useCovered(holder: RefObject<HTMLDivElement | null>) {
   const [covered, setCovered] = useState({ top: 0, bottom: 0 })
   useEffect(() => {
     const measure = () => {
@@ -108,123 +150,133 @@ function useCovered(holder: React.RefObject<HTMLDivElement | null>) {
   return covered
 }
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'flight', label: 'Flight' },
-  { key: 'route', label: 'Route' },
-  { key: 'airports', label: 'Airports' },
-  { key: 'weather', label: 'Weather' },
-  { key: 'journey', label: 'Journey' }
+const PAGES: { key: PageKey; label: string }[] = [
+  { key: 'flight', label: 'In flight' },
+  { key: 'leg', label: 'Next leg' },
+  { key: 'journey', label: 'Journey' },
+  { key: 'logbook', label: 'Logbook' },
+  { key: 'hangar', label: 'Hangar' },
+  { key: 'rules', label: 'Flight rules' },
+  { key: 'settings', label: 'Settings' }
 ]
 
 function Tablet() {
   const holder = useRef<HTMLDivElement>(null)
   const covered = useCovered(holder)
-  const [tab, setTab] = useState<TabKey>('flight')
-  const [about, setAbout] = useState(false)
+  const [page, setPage] = useState<PageKey>('flight')
+  const [menuOpen, setMenuOpen] = useState(true)
   const [viewedId, setViewedId] = useState<string | null>(null)
-  const [wide, setWide] = useState(false)
+  const [weatherAsk, setWeatherAsk] = useState(0)
+  const [settingsAsk, setSettingsAsk] = useState(0)
 
   const live = usePolled<LiveSim>(() => window.journeys.liveSim(), 2000, 'live')
   const journeys = usePolled<Journey[]>(() => window.journeys.listJourneys(), 10_000, 'journeys')
-  const settings = usePolled<Settings>(() => window.journeys.getSettings(), 60_000, 'settings')
+  const settings = usePolled<Settings>(() => window.journeys.getSettings(), 30_000, `settings-${settingsAsk}`)
   const sim = live.value ?? OFFLINE
-  const here = usePolled<WeatherNear | null>(sim.connected ? () => window.journeys.weatherHere() : null, 120_000, `here-${sim.connected}`)
+  const flying = sim.connected && (sim.onGround === false || sim.flightId !== null)
+  const here = usePolled<WeatherNear | null>(sim.connected ? () => window.journeys.weatherHere() : null, 120_000, `here-${sim.connected}-${weatherAsk}`)
+  const cabin = usePolled<CabinReading | null>(flying ? () => window.journeys.cabinReading() : null, 20_000, 'cabin')
+  const flights = usePolled<TabletFlight[]>(page === 'logbook' ? () => call('tabletFlights', []) as Promise<TabletFlight[]> : null, 60_000, 'flights')
+  const airframes = usePolled<AirframeRecord[]>(page === 'hangar' ? () => window.journeys.listAirframes() : null, 60_000, 'airframes')
 
   const journey = journeys.value ? currentJourney(journeys.value) : null
   const nextLeg: Leg | null = journey ? (progressOf(journey).next ?? null) : null
   const viewed: Leg | null = (journey && viewedId ? journey.legs.find((leg) => leg.id === viewedId && leg.status === 'planned') : null) ?? nextLeg
+  const other = Boolean(viewed && nextLeg && viewed.id !== nextLeg.id)
   const briefOf = (leg: Leg | null) => (journey && leg ? () => window.journeys.legBrief(journey.id, leg.id) : null)
   const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}`)
-  const viewedBrief = usePolled<LegBrief>(viewed && viewed.id !== nextLeg?.id ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}`)
-  const brief = viewed && viewed.id === nextLeg?.id ? nextBrief.value : viewedBrief.value
+  const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}`)
+  const brief = other ? viewedBrief.value : nextBrief.value
 
-  useEffect(() => {
-    const measure = () => holder.current && setWide(holder.current.clientWidth >= 620)
-    measure()
-    const timer = setTimeout(measure, 500)
-    window.addEventListener('resize', measure)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('resize', measure)
-    }
-  }, [])
-
-  const status = live.failed ? 'Desktop app not answering' : sim.connected ? (sim.aircraftName ?? 'Connected') : 'Waiting for the sim'
-  const other = viewed && nextLeg && viewed.id !== nextLeg.id
-  const needsLeg = (screen: ReactNode) => (journey && viewed ? screen : <Scroll>{<Empty>{journeys.value ? 'No Journey is under way.' : 'Getting your Journey.'}</Empty>}</Scroll>)
+  const change = (changes: Partial<Settings>) => void window.journeys.updateSettings(changes).then(() => setSettingsAsk((n) => n + 1))
+  const status = DEMO ? 'Demo values' : live.failed ? 'Desktop app not answering' : sim.connected ? (sim.aircraftName ?? 'Connected') : 'Waiting for the sim'
+  const title = page === 'leg' && other && viewed ? `${viewed.from.ident} to ${viewed.to.ident}` : (PAGES.find((item) => item.key === page)?.label ?? '')
+  const waiting = <Scroll>{<Empty>{journeys.value ? 'No Journey is under way.' : 'Getting your Journey.'}</Empty>}</Scroll>
+  const facts: [string, string][] = [
+    ['Desktop app', live.failed ? 'Not answering' : live.value ? 'Answering' : 'Not asked yet'],
+    ['Sim', sim.connected ? 'Connected' : 'Not connected'],
+    ['Page', location.origin],
+    ['Screen', `${holder.current?.clientWidth ?? 0} x ${holder.current?.clientHeight ?? 0}, covered ${covered.top} top, ${covered.bottom} bottom`],
+    ['Font', holder.current ? getComputedStyle(holder.current).fontFamily : ''],
+    ['Characters', 'dot [·] degree [°] arrow [→] dash [—]'],
+    ['Browser', navigator.userAgent]
+  ]
 
   return (
-    <div className={`tablet${wide ? ' wide' : ''}`} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
+    <div className={menuOpen ? 'tablet' : 'tablet menu-shut'} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
       <header className="t-bar">
-        <h1>Journeys</h1>
+        <button type="button" className="t-bar-button" aria-label={menuOpen ? 'Hide the menu' : 'Show the menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          <Icon name="menu" />
+        </button>
+        <h1>{title}</h1>
         <span className={`t-status${live.failed ? ' bad' : sim.connected ? ' good' : ''}`}>{status}</span>
-        <button type="button" className="t-bar-button" aria-label="About this connection" aria-pressed={about} onClick={() => setAbout(!about)}>
-          <Icon name="info" />
-        </button>
       </header>
-      {other && tab !== 'flight' && tab !== 'weather' && !about && (
-        <button type="button" className="t-chip" onClick={() => setViewedId(null)}>
-          Showing {viewed.from.ident} to {viewed.to.ident}. Tap for the next leg.
-        </button>
-      )}
-      <div className="t-body">
-        {about ? (
-          <Scroll>
-            <Card title="Connection">
-              <Row label="Desktop app" value={live.failed ? 'Not answering' : live.value ? 'Answering' : 'Not asked yet'} />
-              <Row label="Sim" value={sim.connected ? 'Connected' : 'Not connected'} />
-            </Card>
-            <Card title="Spike facts">
-              <Row label="Page" value={location.origin} />
-              <Row label="Screen" value={`${holder.current?.clientWidth ?? 0} x ${holder.current?.clientHeight ?? 0}, covered ${covered.top} top, ${covered.bottom} bottom`} />
-              <Row label="Font" value={holder.current ? getComputedStyle(holder.current).fontFamily : ''} />
-              <Row label="Characters" value={'dot [·] degree [°] arrow [→] dash [—]'} />
-              <p className="t-raw">{navigator.userAgent}</p>
-            </Card>
-          </Scroll>
-        ) : tab === 'flight' ? (
-          <FlightScreen journey={journey} leg={nextLeg} live={sim} brief={nextBrief.value} descent={settings.value?.descent ?? null} />
-        ) : tab === 'route' ? (
-          needsLeg(<RouteScreen journey={journey!} leg={viewed!} live={sim} brief={brief} isNext={!other} />)
-        ) : tab === 'airports' ? (
-          needsLeg(<AirportsScreen leg={viewed!} brief={brief} />)
-        ) : tab === 'weather' ? (
-          <WeatherScreen leg={nextLeg} brief={nextBrief.value} here={here.value} connected={sim.connected} />
-        ) : (
-          needsLeg(
-            <JourneyScreen
-              journey={journey!}
-              viewedId={viewed?.id ?? ''}
-              onView={(legId) => {
-                setViewedId(legId === nextLeg?.id ? null : legId)
-                setTab('route')
+      <div className="t-frame">
+        <nav className="t-menu" aria-label="Journeys">
+          {PAGES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={item.key === page ? 'on' : undefined}
+              aria-current={item.key === page ? 'page' : undefined}
+              aria-label={item.label}
+              onClick={() => {
+                if (item.key === 'leg') setViewedId(null)
+                setPage(item.key)
               }}
+            >
+              <Icon name={item.key} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="t-body">
+          {page === 'flight' ? (
+            <FlightPage
+              journey={journey}
+              leg={nextLeg}
+              live={sim}
+              brief={nextBrief.value}
+              descent={settings.value?.descent ?? null}
+              onPause={(on) => settings.value && change({ descent: { ...settings.value.descent, pauseBeforeTod: on } })}
+              here={here.value}
+              onRefreshWeather={() => setWeatherAsk((n) => n + 1)}
+              cabin={cabin.value}
             />
-          )
-        )}
+          ) : page === 'leg' ? (
+            journey && viewed ? (
+              <LegPage key={viewed.id} journey={journey} leg={viewed} live={sim} brief={brief} isNext={!other} />
+            ) : (
+              waiting
+            )
+          ) : page === 'journey' ? (
+            journey ? (
+              <JourneyPage
+                journey={journey}
+                onOpen={(legId) => {
+                  setViewedId(legId === nextLeg?.id ? null : legId)
+                  setPage('leg')
+                }}
+              />
+            ) : (
+              waiting
+            )
+          ) : page === 'logbook' ? (
+            <LogbookPage flights={flights.value} />
+          ) : page === 'hangar' ? (
+            <HangarPage airframes={airframes.value} loadedKey={sim.aircraftKey} />
+          ) : page === 'rules' ? (
+            <RulesPage brief={nextBrief.value} />
+          ) : (
+            <SettingsPage settings={settings.value} onChange={change} facts={facts} />
+          )}
+        </div>
       </div>
-      <nav className="t-tabs" aria-label="Journeys">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={!about && item.key === tab ? 'on' : undefined}
-            aria-pressed={!about && item.key === tab}
-            onClick={() => {
-              setTab(item.key)
-              setAbout(false)
-            }}
-          >
-            <Icon name={item.key} />
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </nav>
     </div>
   )
 }
 
-/** A screen that fails says so on the tablet, where there is no console to look at. */
+/** A page that fails says so on the tablet, where there is no console to look at. */
 class Guard extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null }
   static getDerivedStateFromError(error: unknown) {

@@ -1,22 +1,35 @@
 import { useState } from 'react'
-import type { LiveSim } from '../shared/airframe'
+import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { Arrival, LegBrief, NavLogRow } from '../shared/brief'
+import type { CabinReading } from '../shared/carry'
 import type { DescentSettings, Journey, Leg } from '../shared/journey'
-import { routeSegments } from '../shared/vorCourse'
+import { airMinutes, type LogbookFlight } from '../shared/logbook'
+import { frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
 import type { WeatherNear } from '../shared/weather'
 import { descentAhead, nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
 import { progressOf } from '../renderer/src/homeState'
 import { currentSegment, guidance, pointLabel } from '../renderer/src/VorRouteList'
 import { reportedAt, skyText, windText } from '../renderer/src/Weather'
-import { Card, clock, deg, Empty, feet, num, Picker, Row, Scroll, Stat, Stats } from './ui'
+import { Action, Card, clock, deg, Empty, feet, Meter, num, Picker, Row, Scroll, Stat, Stats, Switch } from './ui'
 
-/** SPIKE. The tablet's screens. Each shows values to read at a glance; none explains itself in sentences. */
+/** SPIKE. The tablet's pages. Each shows values to read at a glance; none explains itself in sentences. */
+
+export interface TabletFlight {
+  flight: LogbookFlight
+  from: string | null
+  to: string | null
+}
 
 const hm = (minutes: number) => {
   const total = Math.round(minutes)
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')}`
 }
 const place = (row: NavLogRow) => (row.ident ? `${row.ident}${row.frequency ? ` ${row.frequency}` : ''}` : row.name)
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const day = (ms: number) => {
+  const at = new Date(ms)
+  return `${MONTHS[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()}`
+}
 
 export function LegTitle({ leg, sub }: { leg: Leg; sub: string }) {
   return (
@@ -76,83 +89,7 @@ function Report({ near, ident }: { near: WeatherNear; ident?: string }) {
       <Row label="Sky" value={skyText(weather)} />
       {weather.tempC !== null && <Row label="Temperature" value={`${Math.round(weather.tempC)} C${weather.dewpointC !== null ? `, dew point ${Math.round(weather.dewpointC)} C` : ''}`} />}
       <Row label="Reported" value={`${other ? `${weather.ident}, ${Math.round(near.distanceNm)} nm away, ` : ''}${reportedAt(weather)}`} />
-      {weather.raw && <p className="t-raw">{weather.raw}</p>}
     </>
-  )
-}
-
-/** While flying: what is left, what is next, when to start down. On the ground: the leg about to be flown. */
-export function FlightScreen({ journey, leg, live, brief, descent }: { journey: Journey | null; leg: Leg | null; live: LiveSim; brief: LegBrief | null; descent: DescentSettings | null }) {
-  const flying = live.connected && (live.onGround === false || live.flightId !== null)
-  if (!journey || !leg) {
-    return (
-      <Scroll>
-        {live.connected ? (
-          <Card title={live.nearAirport ? `Near ${live.nearAirport.ident}` : 'No Journey leg'}>
-            <Stats>
-              <Stat label="Altitude" value={live.altFt == null ? 'None' : num(live.altFt)} unit="ft" />
-              <Stat label="Groundspeed" value={live.gsKts == null ? 'None' : String(Math.round(live.gsKts))} unit="kt" />
-              <Stat label="Heading" value={live.headingTrue == null ? 'None' : deg(live.headingTrue)} unit="true" />
-            </Stats>
-          </Card>
-        ) : (
-          <Empty>No Journey is under way.</Empty>
-        )}
-      </Scroll>
-    )
-  }
-  const progress = flying && live.lat !== null && live.lon !== null ? routeProgress(leg, { lat: live.lat, lon: live.lon }) : null
-  const gs = live.gsKts ?? 0
-  const next = brief && progress ? nextCheckpoint(brief.navLog, progress.alongNm) : null
-  const after = brief && next ? brief.navLog[next.index + 1] : undefined
-  const tod = progress && descent && live.altFt != null && brief?.arrival ? descentAhead(live.altFt, live.gsKts, progress.toGoNm, brief.arrival.elevationFt, descent) : null
-  const stage = progressOf(journey)
-
-  return (
-    <Scroll>
-      <LegTitle leg={leg} sub={`${flying ? 'In flight' : 'Next leg'}, ${stage.legNumber} of ${stage.legCount}`} />
-      {progress ? (
-        <>
-          <Card>
-            <Stats>
-              <Stat label={`To ${leg.to.ident}`} value={String(Math.round(progress.toGoNm))} unit="nm" />
-              <Stat label="Time to go" value={gs > 30 ? clock((progress.toGoNm / gs) * 60) : 'None'} />
-              <Stat label="Groundspeed" value={String(Math.round(gs))} unit="kt" />
-              <Stat label="Altitude" value={live.altFt == null ? 'None' : num(live.altFt)} unit="ft" />
-              {brief && <Stat label="Planned cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />}
-              {progress.offRouteNm > 3 && <Stat label="Off route" value={String(Math.round(progress.offRouteNm))} unit="nm" />}
-            </Stats>
-          </Card>
-          {next && (
-            <Card title="Next checkpoint" aside={`${Math.round(next.inNm)} nm${gs > 30 ? `, ${clock((next.inNm / gs) * 60)}` : ''}`}>
-              <p className="t-big">{place(next.row)}</p>
-              {next.row.ident && <p className="t-sub">{next.row.name}</p>}
-              <Row label="Course" value={deg(next.row.courseDeg)} strong />
-              {next.row.headingDeg !== null && <Row label="Heading for the wind" value={deg(next.row.headingDeg)} strong />}
-              {after && <Row label="Then" value={`${place(after)}, ${Math.round(after.legNm)} nm`} />}
-            </Card>
-          )}
-          {tod && descent && live.altFt != null && live.altFt > tod.levelOffFt + 200 && (
-            <Card title="Top of descent" aside={`${descent.angleDeg}° to ${feet(tod.levelOffFt)}`}>
-              <Stats>
-                <Stat label="Starts in" value={tod.toTodNm <= 0 ? 'Now' : String(Math.round(tod.toTodNm))} unit={tod.toTodNm <= 0 ? undefined : 'nm'} />
-                {tod.minutes !== null && tod.toTodNm > 0 && <Stat label="Time" value={clock(tod.minutes)} />}
-              </Stats>
-            </Card>
-          )}
-        </>
-      ) : (
-        <Card>
-          <Stats>
-            <Stat label="Distance" value={String(Math.round(leg.distanceNm))} unit="nm" />
-            <Stat label="Time" value={hm(leg.minutes)} />
-            <Stat label="Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
-            {brief && <Stat label="Cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />}
-          </Stats>
-        </Card>
-      )}
-      {brief && (progress ? brief.arrival : brief.departure) && <AirportSummary card={(progress ? brief.arrival : brief.departure)!} role={progress ? 'Arrival' : 'Departure'} />}
-    </Scroll>
   )
 }
 
@@ -168,6 +105,133 @@ function AirportSummary({ card, role }: { card: Arrival; role: string }) {
       </Stats>
       {weather && <Row label="Wind" value={windText(weather)} />}
     </Card>
+  )
+}
+
+/**
+ * Only what is needed while flying: what is left, the next station and checkpoint, when to start down, who is
+ * aboard, and the weather here.
+ */
+export function FlightPage({
+  journey,
+  leg,
+  live,
+  brief,
+  descent,
+  onPause,
+  here,
+  onRefreshWeather,
+  cabin
+}: {
+  journey: Journey | null
+  leg: Leg | null
+  live: LiveSim
+  brief: LegBrief | null
+  descent: DescentSettings | null
+  onPause: (on: boolean) => void
+  here: WeatherNear | null
+  onRefreshWeather: () => void
+  cabin: CabinReading | null
+}) {
+  const flying = live.connected && (live.onGround === false || live.flightId !== null)
+  const state = flying ? 'In flight' : live.connected ? 'On the ground' : 'Sim not running'
+  const progress = journey && leg && flying && live.lat !== null && live.lon !== null ? routeProgress(leg, { lat: live.lat, lon: live.lon }) : null
+  const gs = live.gsKts ?? 0
+  const next = brief && progress ? nextCheckpoint(brief.navLog, progress.alongNm) : null
+  const tod = progress && descent && live.altFt != null && brief?.arrival ? descentAhead(live.altFt, live.gsKts, progress.toGoNm, brief.arrival.elevationFt, descent) : null
+  const segments = leg?.vorRoute?.length ? routeSegments(leg) : []
+  const onSegment = leg && progress && segments.length ? currentSegment(leg, progress.alongNm) : null
+  const stretch = onSegment !== null ? segments[onSegment] : null
+  const station = stretch && isVor(stretch.to) ? stretch.to : null
+  const stationInNm = stretch && progress && onSegment !== null ? segments.slice(0, onSegment + 1).reduce((sum, segment) => sum + segment.distanceNm, 0) - progress.alongNm : null
+
+  return (
+    <Scroll>
+      {leg && journey ? (
+        <LegTitle leg={leg} sub={state} />
+      ) : (
+        <div className="t-leg">
+          <p className="t-leg-sub">{state}</p>
+          <h2>{live.nearAirport ? `Near ${live.nearAirport.ident}` : 'No Journey leg'}</h2>
+        </div>
+      )}
+      {live.connected && (
+        <Card>
+          <Stats>
+            {progress && leg && <Stat label={`To ${leg.to.ident}`} value={String(Math.round(progress.toGoNm))} unit="nm" />}
+            {progress && <Stat label="Time to go" value={gs > 30 ? clock((progress.toGoNm / gs) * 60) : 'None'} />}
+            <Stat label="Groundspeed" value={String(Math.round(gs))} unit="kt" />
+            <Stat label="Altitude" value={live.altFt == null ? 'None' : num(live.altFt)} unit="ft" />
+            {brief && progress && <Stat label="Planned cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />}
+            {progress && progress.offRouteNm > 3 && <Stat label="Off route" value={String(Math.round(progress.offRouteNm))} unit="nm" />}
+          </Stats>
+        </Card>
+      )}
+      {station && stretch && (
+        <Card title="Next station" aside={stationInNm !== null ? `${Math.round(Math.max(0, stationInNm))} nm` : undefined}>
+          <Stats>
+            <Stat label={station.ident} value={frequencyLabel(station)} />
+            {stretch.inboundCourse !== null && <Stat label="Course in" value={deg(stretch.inboundCourse)} />}
+            {stretch.outboundRadial !== null && <Stat label="Radial out" value={deg(stretch.outboundRadial)} />}
+          </Stats>
+        </Card>
+      )}
+      {next && (
+        <Card title="Next checkpoint" aside={`${Math.round(next.inNm)} nm${gs > 30 ? `, ${clock((next.inNm / gs) * 60)}` : ''}`}>
+          <p className="t-big">{place(next.row)}</p>
+          {next.row.ident && <p className="t-sub">{next.row.name}</p>}
+          <Row label="Course" value={deg(next.row.courseDeg)} strong />
+          {next.row.headingDeg !== null && <Row label="Heading for the wind" value={deg(next.row.headingDeg)} strong />}
+        </Card>
+      )}
+      {descent && leg && (
+        <Card title="Top of descent" aside={tod ? `${descent.angleDeg}° to ${feet(tod.levelOffFt)}` : undefined}>
+          {tod && live.altFt != null && live.altFt > tod.levelOffFt + 200 && (
+            <Stats>
+              <Stat label="Starts in" value={tod.toTodNm <= 0 ? 'Now' : String(Math.round(tod.toTodNm))} unit={tod.toTodNm <= 0 ? undefined : 'nm'} />
+              {tod.minutes !== null && tod.toTodNm > 0 && <Stat label="Time" value={clock(tod.minutes)} />}
+            </Stats>
+          )}
+          <Switch label={`Pause the sim ${descent.minutesBefore} min before`} on={descent.pauseBeforeTod} onChange={onPause} />
+        </Card>
+      )}
+      {cabin && cabin.parties.length > 0 && (
+        <Card title="Aboard">
+          <div className="t-list">
+            {cabin.parties.map((party) => (
+              <div key={party.partyId} className="t-item">
+                <div className="t-item-main">
+                  <strong>{party.summary}</strong>
+                  {party.worst && <span>{party.worst}</span>}
+                </div>
+                <div className="t-item-side">
+                  <Meter value={party.comfort} />
+                  <span>comfort {Math.round(party.comfort)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+      <Card title="Weather here" aside={here ? `${here.weather.ident}${here.distanceNm >= 0.5 ? `, ${Math.round(here.distanceNm)} nm away` : ''}` : undefined}>
+        {here ? (
+          <>
+            <Stats>
+              <Stat label="Altimeter" value={here.weather.altimeterInHg === null ? 'None' : here.weather.altimeterInHg.toFixed(2)} unit="inHg" />
+              <Stat label="Altimeter" value={here.weather.altimeterHpa === null ? 'None' : String(Math.round(here.weather.altimeterHpa))} unit="hPa" />
+              {here.weather.category && <Stat label="Conditions" value={here.weather.category} />}
+            </Stats>
+            <Row label="Wind" value={windText(here.weather)} />
+            <Row label="Sky" value={skyText(here.weather)} />
+            <Row label="Reported" value={reportedAt(here.weather)} />
+          </>
+        ) : (
+          <Empty>{live.connected ? 'No report nearby.' : 'Shows once the sim is running.'}</Empty>
+        )}
+        {live.connected && <Action label="Refresh" onClick={onRefreshWeather} />}
+      </Card>
+      {brief && progress && brief.arrival && <AirportSummary card={brief.arrival} role="Arrival" />}
+    </Scroll>
   )
 }
 
@@ -191,62 +255,75 @@ function Profile({ brief, ceilingFt, aircraft }: { brief: LegBrief; ceilingFt: n
   )
 }
 
-type RoutePart = 'checkpoints' | 'radio' | 'cruise'
+type LegPart = 'overview' | 'route' | 'departure' | 'arrival' | 'winds'
 
-/** The leg's route: checkpoints in order, the radio route when there is one, and the cruise with the winds. */
-export function RouteScreen({ journey, leg, live, brief, isNext }: { journey: Journey; leg: Leg; live: LiveSim; brief: LegBrief | null; isNext: boolean }) {
-  const [part, setPart] = useState<RoutePart>('checkpoints')
-  if (!brief) return <Scroll>{<Empty>Getting the route.</Empty>}</Scroll>
+function AirportPart({ card }: { card: Arrival | null }) {
+  if (!card) return <Empty>Nothing on record for this airport.</Empty>
+  return (
+    <>
+      <div className="t-leg">
+        <h2>{card.ident}</h2>
+        <p className="t-leg-names">{card.name}</p>
+      </div>
+      <Card>
+        <Stats>
+          {card.likely && <Stat label="Likely runway" value={card.likely} />}
+          <Stat label="Pattern" value={num(card.patternAltitudeFt)} unit="ft" />
+          <Stat label="Field" value={num(card.elevationFt)} unit="ft" />
+        </Stats>
+      </Card>
+      <Card title="Runways">
+        <Runways card={card} />
+      </Card>
+      <Card title="Weather">{card.weather ? <Report near={card.weather} ident={card.ident} /> : <Empty>No report nearby.</Empty>}</Card>
+    </>
+  )
+}
+
+/** A leg before it is flown: the numbers, the route, both airports and the winds. */
+export function LegPage({ journey, leg, live, brief, isNext }: { journey: Journey; leg: Leg; live: LiveSim; brief: LegBrief | null; isNext: boolean }) {
+  const [part, setPart] = useState<LegPart>('overview')
   const flying = isNext && live.connected && live.onGround === false && live.lat !== null && live.lon !== null
   const progress = flying ? routeProgress(leg, { lat: live.lat!, lon: live.lon! }) : null
-  const next = progress ? nextCheckpoint(brief.navLog, progress.alongNm) : null
-  const nextIndex = progress ? (next?.index ?? brief.navLog.length) : null
   const segments = leg.vorRoute?.length ? routeSegments(leg) : []
-  const onSegment = progress && segments.length ? currentSegment(leg, progress.alongNm) : null
-  const { cruise } = brief
-  const items: { key: RoutePart; label: string; sub?: string }[] = [
-    { key: 'checkpoints', label: 'Checkpoints', sub: `${brief.navLog.length}` },
-    ...(segments.length ? [{ key: 'radio' as const, label: 'Radio route', sub: `${segments.length} stretches` }] : []),
-    { key: 'cruise', label: 'Cruise', sub: feet(cruise.suggestedFt) }
+  const number = journey.legs.findIndex((other) => other.id === leg.id) + 1
+  const items: { key: LegPart; label: string }[] = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'route', label: 'Route' },
+    { key: 'departure', label: leg.from.ident },
+    { key: 'arrival', label: leg.to.ident },
+    { key: 'winds', label: 'Winds' }
   ]
-  const shown = items.some((item) => item.key === part) ? part : 'checkpoints'
-
-  return (
-    <Picker items={items} picked={shown} onPick={setPart}>
-      <Scroll resetKey={shown}>
+  let body
+  if (!brief) body = <Empty>Getting the leg.</Empty>
+  else if (part === 'overview') {
+    body = (
+      <>
+        <LegTitle leg={leg} sub={`${isNext ? 'Next leg' : 'Leg'} ${number} of ${journey.legs.length}`} />
         <Card>
-          <Profile brief={brief} ceilingFt={journey.limits.maxAltitudeFt} aircraft={progress && live.altFt != null ? { alongNm: progress.alongNm, altFt: live.altFt } : null} />
           <Stats>
-            <Stat label="Cruise" value={num(cruise.suggestedFt)} unit="ft" />
-            <Stat label="Highest ground" value={num(cruise.highestGroundFt)} unit="ft" />
-            <Stat label="Distance" value={String(Math.round(brief.totalNm))} unit="nm" />
-            <Stat label="Course" value={deg(cruise.courseDeg)} unit={cruise.magnetic ? 'mag' : 'true'} />
+            <Stat label="Distance" value={String(Math.round(leg.distanceNm))} unit="nm" />
+            <Stat label="Time" value={hm(leg.minutes)} />
+            <Stat label="Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
+            <Stat label="Cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />
+            <Stat label="Highest ground" value={num(brief.cruise.highestGroundFt)} unit="ft" />
+            <Stat label="Course" value={deg(brief.cruise.courseDeg)} unit={brief.cruise.magnetic ? 'mag' : 'true'} />
           </Stats>
         </Card>
-        {shown === 'checkpoints' && (
-          <Card title="Checkpoints" aside="course, heading, distance, time">
-            <div className="t-list">
-              {brief.navLog.map((row, i) => (
-                <div key={i} className={`t-item${nextIndex !== null && i < nextIndex ? ' done' : ''}${i === nextIndex ? ' on' : ''}`}>
-                  <div className="t-item-main">
-                    <strong>{place(row)}</strong>
-                    {row.ident && <span>{row.name}</span>}
-                  </div>
-                  <div className="t-item-side">
-                    <strong>
-                      {deg(row.courseDeg)}
-                      {row.headingDeg !== null && row.headingDeg !== row.courseDeg ? ` / ${deg(row.headingDeg)}` : ''}
-                    </strong>
-                    <span>
-                      {Math.round(row.legNm)} nm, {clock(row.legMinutes)}, total {clock(row.totalMinutes)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
-        {shown === 'radio' && (
+        <Card title="Terrain">
+          <Profile brief={brief} ceilingFt={journey.limits.maxAltitudeFt} aircraft={progress && live.altFt != null ? { alongNm: progress.alongNm, altFt: live.altFt } : null} />
+        </Card>
+        {brief.departure && <AirportSummary card={brief.departure} role="Departure" />}
+        {brief.arrival && <AirportSummary card={brief.arrival} role="Arrival" />}
+      </>
+    )
+  } else if (part === 'route') {
+    const next = progress ? nextCheckpoint(brief.navLog, progress.alongNm) : null
+    const nextIndex = progress ? (next?.index ?? brief.navLog.length) : null
+    const onSegment = progress && segments.length ? currentSegment(leg, progress.alongNm) : null
+    body = (
+      <>
+        {segments.length > 0 && (
           <Card title="Radio route">
             <div className="t-list">
               {segments.map((segment, i) => (
@@ -265,106 +342,65 @@ export function RouteScreen({ journey, leg, live, brief, isNext }: { journey: Jo
             </div>
           </Card>
         )}
-        {shown === 'cruise' && (
-          <Card title="Winds at each altitude" aside={cruise.winds ? 'forecast' : undefined}>
-            {cruise.winds ? (
-              <div className="t-list">
-                {cruise.winds.map((option) => (
-                  <div key={option.altitudeFt} className={option.altitudeFt === cruise.suggestedFt ? 't-item on' : 't-item'}>
-                    <div className="t-item-main">
-                      <strong>{feet(option.altitudeFt)}</strong>
-                      <span>{option.kts < 1 ? 'Calm' : `${deg(option.fromTrue)} true at ${Math.round(option.kts)} kt`}</span>
-                    </div>
-                    <div className="t-item-side">
-                      <strong>{Math.round(option.gsKts)} kt</strong>
-                      <span>over the ground</span>
-                    </div>
-                  </div>
-                ))}
+        <Card title="Checkpoints" aside="course / heading, distance, time">
+          <div className="t-list">
+            {brief.navLog.map((row, i) => (
+              <div key={i} className={`t-item${nextIndex !== null && i < nextIndex ? ' done' : ''}${i === nextIndex ? ' on' : ''}`}>
+                <div className="t-item-main">
+                  <strong>{place(row)}</strong>
+                  {row.ident && <span>{row.name}</span>}
+                </div>
+                <div className="t-item-side">
+                  <strong>
+                    {deg(row.courseDeg)}
+                    {row.headingDeg !== null && row.headingDeg !== row.courseDeg ? ` / ${deg(row.headingDeg)}` : ''}
+                  </strong>
+                  <span>
+                    {Math.round(row.legNm)} nm, {clock(row.legMinutes)}, total {clock(row.totalMinutes)}
+                  </span>
+                </div>
               </div>
-            ) : (
-              <Empty>No winds forecast.</Empty>
-            )}
-            {cruise.heldByCeiling && <Row label="Held under your ceiling" value={feet(journey.limits.maxAltitudeFt ?? 0)} />}
-          </Card>
-        )}
-      </Scroll>
-    </Picker>
-  )
-}
-
-/** Either end of the leg: runways, pattern and the field's weather. */
-export function AirportsScreen({ leg, brief }: { leg: Leg; brief: LegBrief | null }) {
-  const [end, setEnd] = useState<'departure' | 'arrival'>('departure')
-  const card = brief ? brief[end] : null
-  return (
-    <Picker
-      items={[
-        { key: 'departure', label: leg.from.ident, sub: 'Departure' },
-        { key: 'arrival', label: leg.to.ident, sub: 'Arrival' }
-      ]}
-      picked={end}
-      onPick={setEnd}
-    >
-      <Scroll resetKey={end}>
-        {!brief ? (
-          <Empty>Getting the airport.</Empty>
-        ) : !card ? (
-          <Empty>Nothing on record for this airport.</Empty>
+            ))}
+          </div>
+        </Card>
+      </>
+    )
+  } else if (part === 'winds') {
+    const { cruise } = brief
+    body = (
+      <Card title="Winds at each altitude" aside={cruise.winds ? 'forecast' : undefined}>
+        {cruise.winds ? (
+          <div className="t-list">
+            {cruise.winds.map((option) => (
+              <div key={option.altitudeFt} className={option.altitudeFt === cruise.suggestedFt ? 't-item on' : 't-item'}>
+                <div className="t-item-main">
+                  <strong>{feet(option.altitudeFt)}</strong>
+                  <span>{option.kts < 1 ? 'Calm' : `${deg(option.fromTrue)} true at ${Math.round(option.kts)} kt`}</span>
+                </div>
+                <div className="t-item-side">
+                  <strong>{Math.round(option.gsKts)} kt</strong>
+                  <span>over the ground</span>
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
-          <>
-            <div className="t-leg">
-              <h2>{card.ident}</h2>
-              <p className="t-leg-names">{card.name}</p>
-            </div>
-            <Card>
-              <Stats>
-                {card.likely && <Stat label="Likely runway" value={card.likely} />}
-                <Stat label="Pattern" value={num(card.patternAltitudeFt)} unit="ft" />
-                <Stat label="Field" value={num(card.elevationFt)} unit="ft" />
-              </Stats>
-            </Card>
-            <Card title="Runways">
-              <Runways card={card} />
-            </Card>
-            <Card title="Weather">{card.weather ? <Report near={card.weather} ident={card.ident} /> : <Empty>No report nearby.</Empty>}</Card>
-          </>
+          <Empty>No winds forecast.</Empty>
         )}
-      </Scroll>
-    </Picker>
-  )
-}
+        {cruise.heldByCeiling && <Row label="Held under your ceiling" value={feet(journey.limits.maxAltitudeFt ?? 0)} />}
+      </Card>
+    )
+  } else body = <AirportPart card={brief[part]} />
 
-/** The altimeter where the aircraft is, and each end's report. */
-export function WeatherScreen({ leg, brief, here, connected }: { leg: Leg | null; brief: LegBrief | null; here: WeatherNear | null; connected: boolean }) {
-  const [spot, setSpot] = useState<'here' | 'departure' | 'arrival'>('here')
-  const near = spot === 'here' ? here : (brief?.[spot]?.weather ?? null)
-  const items: { key: 'here' | 'departure' | 'arrival'; label: string; sub?: string }[] = [
-    { key: 'here', label: 'Here', sub: here ? here.weather.ident : undefined },
-    ...(leg
-      ? [
-          { key: 'departure' as const, label: leg.from.ident, sub: 'Departure' },
-          { key: 'arrival' as const, label: leg.to.ident, sub: 'Arrival' }
-        ]
-      : [])
-  ]
   return (
-    <Picker items={items} picked={spot} onPick={setSpot}>
-      <Scroll resetKey={spot}>
-        {near ? (
-          <Card title={near.weather.ident} aside={near.weather.name}>
-            <Report near={near} ident={spot === 'here' ? undefined : spot === 'departure' ? leg?.from.ident : leg?.to.ident} />
-          </Card>
-        ) : (
-          <Empty>{spot === 'here' && !connected ? 'Shows once the sim is running.' : 'No report nearby.'}</Empty>
-        )}
-      </Scroll>
+    <Picker items={items} picked={part} onPick={setPart}>
+      <Scroll resetKey={part}>{body}</Scroll>
     </Picker>
   )
 }
 
-/** The whole Journey as a list of legs. Tapping one shows it on the Route and Airports tabs. */
-export function JourneyScreen({ journey, viewedId, onView }: { journey: Journey; viewedId: string; onView: (legId: string) => void }) {
+/** The whole Journey as a list of legs. Tapping one opens it. */
+export function JourneyPage({ journey, onOpen }: { journey: Journey; onOpen: (legId: string) => void }) {
   const stage = progressOf(journey)
   return (
     <Scroll>
@@ -384,13 +420,7 @@ export function JourneyScreen({ journey, viewedId, onView }: { journey: Journey;
       <Card title="Legs">
         <div className="t-list">
           {journey.legs.map((leg, i) => (
-            <button
-              key={leg.id}
-              type="button"
-              className={`t-item${leg.status === 'flown' ? ' done' : ''}${leg.id === viewedId ? ' on' : ''}`}
-              disabled={leg.status === 'flown'}
-              onClick={() => onView(leg.id)}
-            >
+            <button key={leg.id} type="button" className={`t-item${leg.status === 'flown' ? ' done' : ''}${leg.id === stage.next?.id ? ' on' : ''}`} disabled={leg.status === 'flown'} onClick={() => onOpen(leg.id)}>
               <div className="t-item-main">
                 <strong>
                   {i + 1}. {leg.from.ident} to {leg.to.ident}
@@ -404,6 +434,162 @@ export function JourneyScreen({ journey, viewedId, onView }: { journey: Journey;
             </button>
           ))}
         </div>
+      </Card>
+    </Scroll>
+  )
+}
+
+export function LogbookPage({ flights }: { flights: TabletFlight[] | null }) {
+  if (!flights) return <Scroll>{<Empty>Getting your logbook.</Empty>}</Scroll>
+  const done = flights.filter(({ flight }) => flight.status !== 'in-progress')
+  const minutes = done.reduce((sum, { flight }) => sum + (airMinutes(flight) ?? 0), 0)
+  return (
+    <Scroll>
+      <Card>
+        <Stats>
+          <Stat label="Latest flights" value={String(done.length)} />
+          <Stat label="Time in the air" value={hm(minutes)} />
+          <Stat label="Distance" value={num(done.reduce((sum, { flight }) => sum + flight.distanceNm, 0))} unit="nm" />
+        </Stats>
+      </Card>
+      <Card title="Flights">
+        {done.length === 0 ? (
+          <Empty>No flights logged yet.</Empty>
+        ) : (
+          <div className="t-list">
+            {done.map(({ flight, from, to }) => {
+              const air = airMinutes(flight)
+              const touchdown = flight.landings.length ? flight.landings[flight.landings.length - 1].touchdownFpm : null
+              return (
+                <div key={flight.id} className="t-item">
+                  <div className="t-item-main">
+                    <strong>
+                      {from ?? 'In the air'} to {to ?? 'not landed'}
+                    </strong>
+                    <span>
+                      {day(flight.startedAt)}
+                      {flight.aircraft ? `, ${flight.aircraft.title}` : ''}
+                    </span>
+                  </div>
+                  <div className="t-item-side">
+                    <strong>{air === null ? 'No takeoff' : hm(air)}</strong>
+                    <span>
+                      {Math.round(flight.distanceNm)} nm{touchdown !== null ? `, landed at ${Math.round(Math.abs(touchdown))} fpm` : ''}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+    </Scroll>
+  )
+}
+
+export function HangarPage({ airframes, loadedKey }: { airframes: AirframeRecord[] | null; loadedKey: string | null }) {
+  if (!airframes) return <Scroll>{<Empty>Getting your hangar.</Empty>}</Scroll>
+  const fuel = (record: AirframeRecord) =>
+    Object.keys(record.snapshot.values).reduce((sum, id) => (id.startsWith('fuel.') && id !== 'fuel.selector1' ? sum + (Number((record.snapshot.values as Record<string, unknown>)[id]) || 0) : sum), 0)
+  return (
+    <Scroll>
+      <Card title="Aircraft" aside={String(airframes.length)}>
+        {airframes.length === 0 ? (
+          <Empty>No aircraft yet.</Empty>
+        ) : (
+          <div className="t-list">
+            {airframes.map((record) => (
+              <div key={record.key} className={record.key === loadedKey ? 't-item on' : 't-item'}>
+                <div className="t-item-main">
+                  <strong>{record.nickname ?? record.snapshot.aircraft.title}</strong>
+                  <span>{[record.snapshot.aircraft.atcId, record.snapshot.aircraft.livery].filter(Boolean).join(', ')}</span>
+                </div>
+                <div className="t-item-side">
+                  <strong>{record.location ? record.location.ident : 'Away from an airport'}</strong>
+                  <span>
+                    {record.key === loadedKey ? 'Loaded now, ' : ''}
+                    {Math.round(fuel(record))} gal
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </Scroll>
+  )
+}
+
+const RULES: { title: string; note: string; rows: [string, string][] }[] = [
+  {
+    title: 'VFR cruising altitudes',
+    note: 'United States, more than 3,000 ft above the ground, by magnetic course',
+    rows: [
+      ['000° to 179°', 'Odd thousands plus 500: 3,500, 5,500, 7,500'],
+      ['180° to 359°', 'Even thousands plus 500: 4,500, 6,500, 8,500']
+    ]
+  },
+  {
+    title: 'IFR cruising altitudes',
+    note: 'United States, below 18,000 ft, by magnetic course',
+    rows: [
+      ['000° to 179°', 'Odd thousands: 3,000, 5,000, 7,000'],
+      ['180° to 359°', 'Even thousands: 4,000, 6,000, 8,000']
+    ]
+  }
+]
+
+export function RulesPage({ brief }: { brief: LegBrief | null }) {
+  return (
+    <Scroll>
+      {brief && (
+        <Card title="This leg">
+          <Stats>
+            <Stat label="Course" value={deg(brief.cruise.courseDeg)} unit={brief.cruise.magnetic ? 'mag' : 'true'} />
+            <Stat label="VFR altitudes" value={brief.cruise.eastbound ? 'Odd + 500' : 'Even + 500'} />
+            <Stat label="Planned cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />
+          </Stats>
+        </Card>
+      )}
+      {RULES.map((rule) => (
+        <Card key={rule.title} title={rule.title}>
+          <p className="t-sub">{rule.note}</p>
+          {rule.rows.map(([label, value]) => (
+            <Row key={label} label={label} value={value} />
+          ))}
+        </Card>
+      ))}
+    </Scroll>
+  )
+}
+
+export function SettingsPage({ settings, onChange, facts }: { settings: Settings | null; onChange: (changes: Partial<Settings>) => void; facts: [string, string][] }) {
+  return (
+    <Scroll>
+      {settings ? (
+        <>
+          <Card title="Descent">
+            <Switch
+              label={`Pause the sim ${settings.descent.minutesBefore} min before top of descent`}
+              on={settings.descent.pauseBeforeTod}
+              onChange={(on) => onChange({ descent: { ...settings.descent, pauseBeforeTod: on } })}
+            />
+            <Row label="Descent angle" value={`${settings.descent.angleDeg}°`} />
+            <Row label="Level off above the field" value={feet(settings.descent.arriveAboveFieldFt)} />
+          </Card>
+          <Card title="Weather">
+            <Switch label="Real-world weather and winds" on={settings.weather !== false} onChange={(on) => onChange({ weather: on })} />
+            <Row label="Airport reports" value="aviationweather.gov" />
+            <Row label="Winds aloft" value="Weather data by Open-Meteo.com" />
+          </Card>
+        </>
+      ) : (
+        <Empty>Getting your settings.</Empty>
+      )}
+      <Card title="This tablet">
+        {facts.map(([label, value]) => (
+          <Row key={label} label={label} value={value} />
+        ))}
       </Card>
     </Scroll>
   )
