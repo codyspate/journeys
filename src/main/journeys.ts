@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib'
 import { AirportIndex, airportsFromRows, type AirportRow } from '../core/airports'
 import { applyFlight, createJourney, editRoute, reachOptions, reflow, updateSettings, withoutFlight } from '../core/planner'
 import { BurnMeter } from '../core/burn'
-import { legBrief, type Town, type TownRow, townsFromRows } from '../core/legBrief'
+import { type BriefSources, legBrief, type Town, type TownRow, townsFromRows } from '../core/legBrief'
 import { TerrainGrid } from '../core/terrain'
 import { type VorRow, vorsFromRows } from '../core/vor'
 import type { DescentTarget } from '../core/descent'
@@ -157,13 +157,13 @@ export class JourneyService {
   }
 
   /** A planned leg's kneeboard: terrain profile, cruise altitude, checkpoints and arrival. */
-  brief(journeyId: string, legId: string, wind: Wind | null): LegBrief {
+  brief(journeyId: string, legId: string, wind: Wind | null, weather: Pick<BriefSources, 'aloft' | 'reports'> = {}): LegBrief {
     const journey = this.get(journeyId)
     const leg = journey.legs.find((l) => l.id === legId)
     if (!leg) throw new Error('That leg is no longer on the plan.')
     // Only loaded once someone opens a kneeboard.
     this.towns ??= loadTowns(this.townsPath)
-    return legBrief(journey, leg, { airports: this.airports.all, vors: this.vors, towns: this.towns, ground: this.terrain, wind })
+    return legBrief(journey, leg, { airports: this.airports.all, vors: this.vors, towns: this.towns, ground: this.terrain, wind, ...weather })
   }
 
   /** The next stop of the Journey being flown, for the top-of-descent pause. */

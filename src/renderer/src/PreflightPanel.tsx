@@ -57,7 +57,7 @@ export function PreflightPanel({
 
           <section aria-label="Nav log">
             <h4>Nav log</h4>
-            <WindLine wind={brief.wind} />
+            <WindLine wind={brief.wind} from={brief.windFrom} />
             <NavLogTable rows={brief.navLog} />
             <p className="muted settings-note">{NAV_LOG_NOTE}</p>
           </section>

@@ -1,4 +1,6 @@
-import type { Arrival, ArrivalRunway, CruiseHint, LegBrief, NavLogRow, ProfilePoint, Wind } from '../shared/brief'
+import type { Arrival, ArrivalRunway, CruiseHint, CruiseWind, LegBrief, NavLogRow, ProfilePoint, Wind } from '../shared/brief'
+import type { WeatherNear, WindsAloft } from '../shared/weather'
+import { WEATHER, windAt } from './weather'
 import type { Airport, Journey, Leg, Stop, Vor } from '../shared/journey'
 import { frequencyLabel, isNdbFix } from '../shared/vorCourse'
 import { trackPosition } from './planner'
@@ -28,7 +30,12 @@ export interface BriefSources {
   vors: Vor[]
   towns: Town[]
   ground?: Ground
+  /** The wind at the aircraft now, from the sim. */
   wind: Wind | null
+  /** The forecast winds over the leg at several heights, when they could be fetched. */
+  aloft?: WindsAloft | null
+  /** The latest weather report for or near each end of the leg, by the airport's ident. */
+  reports?: Record<string, WeatherNear | null>
 }
 
 const PROFILE_POINTS = 160
@@ -263,13 +270,34 @@ function navLogOf(leg: Leg, journey: Journey, sources: BriefSources): NavLogRow[
   return rows
 }
 
-function cruiseOf(leg: Leg, journey: Journey, profile: ProfilePoint[], vors: Vor[]): CruiseHint {
+/**
+ * The altitudes a cruise could be flown at, from the lowest that clears the ground upward, with the forecast wind
+ * at each. Never above the ceiling, and without one never above where an unpressurized cabin is comfortable.
+ */
+function cruiseWinds(lowestFt: number, ceilingFt: number | null, courseTrue: number, tasKts: number, aloft: WindsAloft): CruiseWind[] {
+  const top = Math.min(lowestFt + WEATHER.climbSpanFt, ceilingFt ?? Math.max(lowestFt, WEATHER.highestWithoutCeilingFt))
+  const winds: CruiseWind[] = []
+  for (let altitudeFt = lowestFt; altitudeFt <= top; altitudeFt += 2000) {
+    const wind = windAt(aloft, altitudeFt)
+    winds.push({ altitudeFt, fromTrue: wind.fromTrue, kts: wind.kts, gsKts: windTriangle(courseTrue, tasKts, wind).gsKts })
+  }
+  return winds
+}
+
+function cruiseOf(leg: Leg, journey: Journey, profile: ProfilePoint[], vors: Vor[], aloft: WindsAloft | null): CruiseHint {
   const variation = variationNear({ lat: (leg.from.lat + leg.to.lat) / 2, lon: (leg.from.lon + leg.to.lon) / 2 }, vors)
-  const courseDeg = wrap(trueBearing(leg.from, leg.to) - (variation ?? 0))
+  const courseTrue = trueBearing(leg.from, leg.to)
+  const courseDeg = wrap(courseTrue - (variation ?? 0))
   const eastbound = courseDeg === 360 || courseDeg < 180
   const highestGroundFt = profile.length > 0 ? Math.max(...profile.map((p) => p.groundFt)) : (leg.highestTerrainFt ?? 0)
   const { altitudeFt, heldByCeiling } = vfrAltitude(eastbound, highestGroundFt + journey.limits.terrainClearanceFt, journey.limits.maxAltitudeFt)
-  return { courseDeg, magnetic: variation !== null, eastbound, highestGroundFt, suggestedFt: altitudeFt, heldByCeiling }
+  const hint = { courseDeg, magnetic: variation !== null, eastbound, highestGroundFt, heldByCeiling, lowestFt: altitudeFt }
+  if (!aloft || heldByCeiling) return { ...hint, suggestedFt: altitudeFt, winds: null }
+  const winds = cruiseWinds(altitudeFt, journey.limits.maxAltitudeFt, courseTrue, journey.performance.cruiseKts, aloft)
+  // Climbing higher costs time and fuel, so it has to be worth it at each step up.
+  let best = winds[0]
+  for (const option of winds) if (option.gsKts >= best.gsKts + WEATHER.worthClimbingKts) best = option
+  return { ...hint, suggestedFt: best.altitudeFt, winds }
 }
 
 /** Runway figures for the end most into the wind, and which end that is. */
@@ -287,9 +315,17 @@ function runwayInWind(runway: NonNullable<Airport['runways']>[number], wind: Win
   return { ...base, headwindKts: best.head, crosswindKts: best.cross, windEnd: best.end }
 }
 
-function airportCard(ident: string, airports: Airport[], wind: Wind | null): Arrival | null {
+/** The wind a report gives, when it gives one with a direction. */
+function reportedWind(report: WeatherNear | null): Wind | null {
+  const wind = report?.weather.wind
+  return wind && wind.fromTrue !== null ? { fromTrue: wind.fromTrue, kts: wind.kts } : wind && wind.kts < CALM_KTS ? { fromTrue: 0, kts: 0 } : null
+}
+
+function airportCard(ident: string, airports: Airport[], simWind: Wind | null, report: WeatherNear | null): Arrival | null {
   const airport = airports.find((a) => a.ident === ident)
   if (!airport) return null
+  // What the field reports beats the wind wherever the aircraft happens to be.
+  const wind = reportedWind(report) ?? simWind
   const runways = (airport.runways ?? []).map((r) => runwayInWind(r, wind))
   const windy = wind !== null && wind.kts >= CALM_KTS
   // The most headwind, unless that runway's crosswind is far worse than another's.
@@ -302,7 +338,8 @@ function airportCard(ident: string, airports: Airport[], wind: Wind | null): Arr
     elevationFt: airport.elevationFt,
     patternAltitudeFt: Math.round((airport.elevationFt + 1000) / 10) * 10,
     runways,
-    likely: windy && ranked[0] ? ranked[0].windEnd : null
+    likely: windy && ranked[0] ? ranked[0].windEnd : null,
+    weather: report
   }
 }
 
@@ -310,14 +347,19 @@ function airportCard(ident: string, airports: Airport[], wind: Wind | null): Arr
 export function legBrief(journey: Journey, leg: Leg, sources: BriefSources): LegBrief {
   const path = pathOf(leg)
   const { profile, totalNm } = profileOf(path, sources.ground)
+  const cruise = cruiseOf(leg, journey, profile, sources.vors, sources.aloft ?? null)
+  // Headings and times use the forecast wind at the cruise when there is one, and else the wind at the aircraft.
+  const wind = sources.aloft ? windAt(sources.aloft, cruise.suggestedFt) : sources.wind
+  const enRoute = { ...sources, wind }
   return {
     legId: leg.id,
     profile,
     totalNm,
-    cruise: cruiseOf(leg, journey, profile, sources.vors),
-    wind: sources.wind,
-    navLog: navLogOf(leg, journey, sources),
-    departure: airportCard(leg.from.ident, sources.airports, sources.wind),
-    arrival: airportCard(leg.to.ident, sources.airports, sources.wind)
+    cruise,
+    wind,
+    windFrom: sources.aloft ? 'aloft' : sources.wind ? 'sim' : null,
+    navLog: navLogOf(leg, journey, enRoute),
+    departure: airportCard(leg.from.ident, sources.airports, sources.wind, sources.reports?.[leg.from.ident] ?? null),
+    arrival: airportCard(leg.to.ident, sources.airports, sources.wind, sources.reports?.[leg.to.ident] ?? null)
   }
 }

@@ -1,4 +1,5 @@
 import type { LegBrief } from './brief'
+import type { WeatherNear } from './weather'
 import type { JourneySummary } from './summary'
 import type { Books, CabinReading, CarryView, FlightsAccount, PayloadReport } from './carry'
 import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
@@ -129,8 +130,12 @@ export interface JourneysApi {
   searchAirports(query: string): Promise<Airport[]>
   listAirports(): Promise<Airport[]>
   listJourneys(): Promise<Journey[]>
-  /** A planned leg's kneeboard, with the wind at the aircraft now if the sim is running. */
+  /** A planned leg's kneeboard, with winds aloft and airport weather when they can be fetched, and the wind at the aircraft now. */
   legBrief(journeyId: string, legId: string): Promise<LegBrief>
+  /** The latest report with an altimeter from the airport closest to the aircraft. null with weather off, the sim not running, or none near. */
+  weatherHere(): Promise<WeatherNear | null>
+  /** An airport's latest weather report, or the closest reporting airport's. null with weather off or none near. */
+  airportWeather(ident: string): Promise<WeatherNear | null>
   /** A finished Journey looked back on: totals, highlights and a few lighter comparisons. */
   journeySummary(journeyId: string): Promise<JourneySummary>
   /** Whether AI assistants can connect right now, and what an MCP client needs to start the Journeys server. */

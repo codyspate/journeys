@@ -2413,3 +2413,52 @@ table.flights td:nth-child(2) {
     --map-stacked: clamp(160px, 34vh, 240px);
   }
 }
+
+/* Weather: an airport's report, the altimeter where the aircraft is, and winds by altitude. */
+.weather-report {
+  margin: 8px 0;
+}
+
+.weather-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 4px 0;
+}
+
+.weather-facts dt {
+  color: var(--muted);
+}
+
+.weather-facts dd {
+  margin: 0;
+}
+
+.weather-raw {
+  margin: 6px 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.weather-when {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.altimeter-here {
+  margin: 0 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cruise-winds {
+  max-width: 460px;
+  margin: 4px 0 10px;
+}
+
+.maplibregl-popup-content .weather-report {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}

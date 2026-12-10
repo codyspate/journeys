@@ -165,6 +165,16 @@ export function Settings({ onCarryChange }: { onCarryChange?: (on: boolean) => v
               Atlas and each aircraft's flight map. They're always listed in the Logbook either way.
             </span>
           </Toggle>
+
+          <h3>Weather</h3>
+          <Toggle checked={settings.weather !== false} onChange={(on) => void update({ weather: on })} title="Show real-world weather">
+            <span className="muted">
+              The altimeter setting near your aircraft, each airport's latest report, and a cruise altitude that weighs the winds aloft. It is
+              real-world weather, so it matches the sim when the sim uses live weather. To fetch it, Journeys sends a rounded position, never
+              your exact one, to aviationweather.gov and Open-Meteo. With this off, nothing is fetched and the kneeboard uses the wind at
+              your aircraft.
+            </span>
+          </Toggle>
         </>
       )}
 

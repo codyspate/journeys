@@ -89,6 +89,54 @@ describe('legBrief', () => {
   const brief = (wind: { fromTrue: number; kts: number } | null) =>
     legBrief(journey, leg, { airports: [from, to], vors: [], towns: townsAlong, ground: flat, wind })
 
+  describe('with a winds-aloft forecast', () => {
+    const aloftOf = (...levels: [number, number, number][]) => ({ at: 0, levels: levels.map(([altitudeFt, fromTrue, kts]) => ({ altitudeFt, fromTrue, kts })) })
+    const withAloft = (aloft: ReturnType<typeof aloftOf>, maxAltitudeFt: number | null = null) =>
+      legBrief({ ...journey, limits: { ...journey.limits, maxAltitudeFt } }, leg, { airports: [from, to], vors: [], towns: townsAlong, ground: flat, wind: { fromTrue: 90, kts: 40 }, aloft })
+    const lowest = brief(null).cruise.suggestedFt
+
+    it('climbs to a tailwind when it is worth it, and plans headings and times on the wind up there', () => {
+      // Eastbound: a headwind low down, a strong westerly higher up.
+      const b = withAloft(aloftOf([lowest, 90, 15], [lowest + 4000, 270, 30]))
+      expect(b.cruise.lowestFt).toBe(lowest)
+      expect(b.cruise.suggestedFt).toBe(lowest + 4000)
+      expect(b.cruise.winds!.map((option) => option.altitudeFt)).toEqual([lowest, lowest + 2000, lowest + 4000, lowest + 6000])
+      expect(b.cruise.winds![0].gsKts).toBeCloseTo(105, 0)
+      expect(b.windFrom).toBe('aloft')
+      expect(b.wind).toMatchObject({ fromTrue: 270, kts: 30 })
+      expect(b.navLog.at(-1)!.gsKts).toBeCloseTo(150, 0)
+    })
+
+    it('stays at the lowest clear altitude when higher is barely faster, or slower', () => {
+      expect(withAloft(aloftOf([lowest, 270, 10], [lowest + 6000, 270, 12])).cruise.suggestedFt).toBe(lowest)
+      expect(withAloft(aloftOf([lowest, 270, 10], [lowest + 6000, 90, 30])).cruise.suggestedFt).toBe(lowest)
+    })
+
+    it('never suggests above your ceiling, or above 12,500 ft without one', () => {
+      const up = aloftOf([lowest, 90, 20], [20_000, 270, 80])
+      const capped = withAloft(up, lowest + 2500)
+      expect(capped.cruise.suggestedFt).toBe(lowest + 2000)
+      expect(capped.cruise.winds!.at(-1)!.altitudeFt).toBe(lowest + 2000)
+      expect(withAloft(up).cruise.winds!.at(-1)!.altitudeFt).toBeLessThanOrEqual(12_500)
+    })
+
+    it('falls back to the wind at the aircraft without a forecast', () => {
+      const b = brief({ fromTrue: 90, kts: 40 })
+      expect(b.cruise.winds).toBeNull()
+      expect(b.cruise.suggestedFt).toBe(lowest)
+      expect(b.windFrom).toBe('sim')
+      expect(brief(null).windFrom).toBeNull()
+    })
+
+    it('picks the runway from what the arrival field reports, not the wind at the aircraft', () => {
+      const weather = { ident: 'BBB', name: 'BBB', lat: 0, lon: 1, observedAt: 0, raw: '', altimeterHpa: 1013, altimeterInHg: 29.92, wind: { fromTrue: 260, kts: 12, gustKts: null }, visibilitySm: '10+', clouds: [], tempC: 15, dewpointC: 5, category: 'VFR' }
+      const b = legBrief(journey, leg, { airports: [from, to], vors: [], towns: townsAlong, ground: flat, wind: { fromTrue: 90, kts: 20 }, reports: { BBB: { weather, distanceNm: 0 } } })
+      expect(b.arrival!.likely).toBe('27')
+      expect(b.arrival!.weather!.weather.altimeterInHg).toBe(29.92)
+      expect(brief({ fromTrue: 90, kts: 20 }).arrival!.likely).toBe('09')
+    })
+  })
+
   it('lists checkpoints about every 12 nm, ending at the arrival', () => {
     const log = brief(null).navLog
     expect(log.at(-1)).toMatchObject({ kind: 'arrival', ident: 'BBB' })

@@ -1,3 +1,5 @@
+import type { WeatherNear } from './weather'
+
 /** A light kneeboard for one leg: the ground below, a cruise altitude to consider, checkpoints and the arrival. */
 export interface LegBrief {
   legId: string
@@ -5,8 +7,10 @@ export interface LegBrief {
   profile: ProfilePoint[]
   totalNm: number
   cruise: CruiseHint
-  /** The wind at the player's aircraft right now, from the sim. null when the sim isn't running. */
+  /** The wind headings and times allow for: the forecast at the suggested cruise, or else the wind at the aircraft now. */
   wind: Wind | null
+  /** Where that wind is from: the winds-aloft forecast, the sim, or nowhere. */
+  windFrom: 'aloft' | 'sim' | null
   /** Checkpoints in order, ending at the arrival. */
   navLog: NavLogRow[]
   /** The field the leg leaves from, with the runway most into the wind there now. */
@@ -36,6 +40,18 @@ export interface CruiseHint {
   suggestedFt: number
   /** The suggestion is held down by the highest altitude you'll fly, so it doesn't clear the ground by your margin. */
   heldByCeiling: boolean
+  /** The lowest altitude that clears the ground, which is the suggestion in still air. */
+  lowestFt: number
+  /** With a winds-aloft forecast: every altitude weighed, lowest first. null without one. */
+  winds: CruiseWind[] | null
+}
+
+/** One altitude a cruise could be flown at, with the forecast wind there and the speed over the ground it gives. */
+export interface CruiseWind {
+  altitudeFt: number
+  fromTrue: number
+  kts: number
+  gsKts: number
 }
 
 export interface NavLogRow {
@@ -69,8 +85,10 @@ export interface Arrival {
   /** Field elevation plus 1,000 ft, the usual light-aircraft pattern. */
   patternAltitudeFt: number
   runways: ArrivalRunway[]
-  /** The end most into the wind at the aircraft now, when there's wind worth landing into. */
+  /** The end most into the wind, when there's wind worth landing into. */
   likely: string | null
+  /** The latest weather report for the field or the nearest airport that makes them. null when there is none. */
+  weather: WeatherNear | null
 }
 
 export interface ArrivalRunway {

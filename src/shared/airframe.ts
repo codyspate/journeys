@@ -51,6 +51,8 @@ export interface Settings {
   mapStyle: MapStyleId
   /** Shade hills and mountains on every map. */
   terrainShading: boolean
+  /** Fetch real-world airport weather and winds aloft. Missing means on, as in settings saved before it existed. */
+  weather?: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {

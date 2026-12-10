@@ -4,6 +4,7 @@ import type { Leg, RouteLimits } from '../../shared/journey'
 import { errorText } from './errors'
 import { clock } from './flightProgress'
 import { feet } from './legNotes'
+import { WEATHER_NOTE, WeatherReport } from './Weather'
 
 /** The pieces of a leg's briefing, shared by the Journey planner, the preflight briefing and the flight view. */
 
@@ -53,6 +54,7 @@ export function CruiseLine({ cruise, limits }: { cruise: CruiseHint; limits: Rou
           {cruise.magnetic ? ' magnetic' : ' true'}) · highest ground {feet(cruise.highestGroundFt)}
         </span>
       </p>
+      {cruise.winds && <CruiseWinds cruise={cruise} />}
       {cruise.heldByCeiling && (
         <p className="note">
           Held under your {feet(limits.maxAltitudeFt ?? 0)} ceiling, so it doesn't clear the highest ground by your {feet(limits.terrainClearanceFt)}.
@@ -62,12 +64,59 @@ export function CruiseLine({ cruise, limits }: { cruise: CruiseHint; limits: Rou
   )
 }
 
-export function WindLine({ wind }: { wind: Wind | null }) {
+const windOf = (wind: Wind) => (wind.kts < 1 ? 'calm' : `${course(Math.round(wind.fromTrue) || 360)} true at ${Math.round(wind.kts)} kt`)
+
+/** Why this altitude: the forecast wind at each one weighed, and what it does to the speed over the ground. */
+function CruiseWinds({ cruise }: { cruise: CruiseHint }) {
+  const winds = cruise.winds ?? []
+  const chosen = winds.find((option) => option.altitudeFt === cruise.suggestedFt)
+  const lowest = winds[0]
+  if (!chosen || !lowest) return null
+  const gain = Math.round(chosen.gsKts - lowest.gsKts)
+  return (
+    <>
+      <p className="brief-line">
+        {chosen === lowest
+          ? winds.length > 1
+            ? `The lowest altitude clear of the ground. The winds higher up aren't enough faster to be worth the climb.`
+            : 'The lowest altitude clear of the ground.'
+          : `Higher than the ${feet(cruise.lowestFt)} needed to clear the ground: the winds up here make you about ${gain} kt faster over the ground.`}
+      </p>
+      <table className="nav-log cruise-winds">
+        <thead>
+          <tr>
+            <th>Altitude</th>
+            <th>Wind forecast</th>
+            <th>Over the ground</th>
+          </tr>
+        </thead>
+        <tbody>
+          {winds.map((option) => (
+            <tr key={option.altitudeFt} className={option === chosen ? 'next' : undefined}>
+              <td>{feet(option.altitudeFt)}</td>
+              <td>{windOf(option)}</td>
+              <td>{Math.round(option.gsKts)} kt</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted weather-when">
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+          Weather data by Open-Meteo.com
+        </a>
+      </p>
+    </>
+  )
+}
+
+export function WindLine({ wind, from }: { wind: Wind | null; from: LegBrief['windFrom'] }) {
   return (
     <p className="muted brief-line">
-      {wind
-        ? `Wind at your aircraft now: ${course(Math.round(wind.fromTrue) || 360)} true at ${Math.round(wind.kts)} kt. Headings, times and runways allow for it, roughly.`
-        : 'Wind unknown until the sim is running, so headings and times are for still air.'}
+      {wind && from === 'aloft'
+        ? `Wind forecast at the suggested cruise: ${windOf(wind)}. Headings and times allow for it. ${WEATHER_NOTE}`
+        : wind
+          ? `Wind at your aircraft now: ${windOf(wind)}. Headings, times and runways allow for it, roughly.`
+          : 'Wind unknown until the sim is running, so headings and times are for still air.'}
     </p>
   )
 }
@@ -187,10 +236,11 @@ export function AirportCard({ card, role, compact = false }: { card: Arrival; ro
         {card.likely ? (
           <>
             {' '}
-            · likely runway <strong>{card.likely}</strong> for the wind at your aircraft now
+            · likely runway <strong>{card.likely}</strong> for the wind {card.weather?.weather.wind?.fromTrue != null ? `reported at ${card.weather.weather.ident}` : 'at your aircraft now'}
           </>
         ) : null}
       </p>
+      {card.weather && <WeatherReport near={card.weather} ident={card.ident} compact={compact} />}
       {!compact &&
         (card.runways.length > 0 ? (
           <table className="nav-log arrival-runways">

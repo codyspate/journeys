@@ -1,10 +1,12 @@
 import type { FeatureCollection, Point } from 'geojson'
 import { type GeoJSONSource, Map as MapLibreMap, type MapGeoJSONFeature, type MapMouseEvent, NavigationControl, Popup } from 'maplibre-gl'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import type { AirportSize, Journey, RouteEdit } from '../../shared/journey'
 import { airportFeatures, type AirportProperties, journeyMapData, routeIdents, type StopProperties } from './mapData'
 import { isLightMap, lookKey, MapStyleSwitch, shadeTerrain, styleUrl, useMapLook } from './mapLook'
 import { LABEL_FONT } from './mapSetup'
+import { AirportWeather } from './Weather'
 
 // Labels get a halo the opposite of the map under them, so they read on dark and light styles alike.
 const DARK_COLORS = {
@@ -285,20 +287,25 @@ function JourneyMapView({ journey, fallback, onEdit }: JourneyMapProps) {
       const onRoute = routeIdents(current).has(airport.ident)
       const canAdd = current.status === 'active' && !onRoute
       const [lon, lat] = (feature.geometry as Point).coordinates
-      const opened = new Popup({ maxWidth: '280px' }).setLngLat([lon, lat])
-      opened.setDOMContent(
-        airportPopup(
-          airport,
-          onRoute,
-          canAdd
-            ? () => {
-                keepView.current = true
-                opened.remove()
-                add(airport.ident)
-              }
-            : null
-        )
+      const opened = new Popup({ maxWidth: '320px' }).setLngLat([lon, lat])
+      // The airport's weather is fetched once its popup is open, and shown under what is known about the field.
+      const content = airportPopup(
+        airport,
+        onRoute,
+        canAdd
+          ? () => {
+              keepView.current = true
+              opened.remove()
+              add(airport.ident)
+            }
+          : null
       )
+      const holder = document.createElement('div')
+      content.append(holder)
+      const weather = createRoot(holder)
+      weather.render(<AirportWeather ident={airport.ident} compact />)
+      opened.on('close', () => weather.unmount())
+      opened.setDOMContent(content)
       opened.addTo(map)
       popup.current = opened
     }

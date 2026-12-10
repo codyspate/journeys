@@ -28,6 +28,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
+import { WeatherService } from './weather'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
 import { PlaceStore } from './places'
@@ -159,11 +160,41 @@ void app.whenReady().then(() => {
   // The map only needs where airports are and what they're like, not every runway.
   let airportList: Omit<Airport, 'runways'>[] | null = null
   ipcMain.handle('airports:all', () => (airportList ??= journeys.airports.all.map(({ runways: _runways, ...airport }) => airport)))
-  ipcMain.handle('journeys:brief', (_event, journeyId: string, legId: string) => {
+  // Real-world weather, fetched only while the setting is on. Each request gives up after a few seconds.
+  const weather = new WeatherService(async (url) => {
+    const response = await net.fetch(url, { headers: { 'User-Agent': `Journeys/${app.getVersion()} (flight simulator companion app)` }, signal: AbortSignal.timeout(8000) })
+    if (!response.ok) throw new Error(`The weather service answered ${response.status}.`)
+    // No reports in an area comes back as an empty answer.
+    const body = await response.text()
+    return body.trim() ? JSON.parse(body) : []
+  })
+  const weatherOn = () => airframes.settings.weather !== false
+  /** The answer if it comes in time, and null if it is late or fails: weather never holds anything else up. */
+  const soon = <T>(work: Promise<T>, ms = 4000): Promise<T | null> =>
+    Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
+  ipcMain.handle('weather:here', async () => {
+    const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
+    if (!weatherOn() || !sample || sample.lat == null || sample.lon == null) return null
+    return weather.near(sample.lat, sample.lon, true)
+  })
+  ipcMain.handle('weather:airport', async (_event, ident: string) => {
+    const airport = journeys.airports.get(String(ident))
+    if (!weatherOn() || !airport) return null
+    return weather.airport(airport)
+  })
+  ipcMain.handle('journeys:brief', async (_event, journeyId: string, legId: string) => {
     // The wind where the aircraft is now, if the sim is running; a rough guide for any leg.
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
     const wind = sample ? { fromTrue: sample.windDirTrue, kts: sample.windKts } : null
-    return journeys.brief(journeyId, legId, wind)
+    const leg = weatherOn() ? journeys.list().find((journey) => journey.id === journeyId)?.legs.find((candidate) => candidate.id === legId) : undefined
+    if (!leg) return journeys.brief(journeyId, legId, wind)
+    // The forecast wind over the middle of the leg, and what each end reports.
+    const [aloft, from, to] = await Promise.all([
+      soon(weather.aloft((leg.from.lat + leg.to.lat) / 2, (leg.from.lon + leg.to.lon) / 2)),
+      soon(weather.airport(leg.from)),
+      soon(weather.airport(leg.to))
+    ])
+    return journeys.brief(journeyId, legId, wind, { aloft, reports: { [leg.from.ident]: from, [leg.to.ident]: to } })
   })
   ipcMain.handle('journeys:summary', (_event, journeyId: string) => {
     const journey = journeys.get(journeyId)

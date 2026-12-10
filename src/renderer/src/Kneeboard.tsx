@@ -71,7 +71,7 @@ export function Kneeboard({
           <CruiseLine cruise={brief.cruise} limits={limits} />
           <TerrainProfile profile={brief.profile} totalNm={brief.totalNm} cruiseFt={brief.cruise.suggestedFt} ceilingFt={limits.maxAltitudeFt} />
           <h4>Nav log</h4>
-          <WindLine wind={brief.wind} />
+          <WindLine wind={brief.wind} from={brief.windFrom} />
           <NavLogTable rows={brief.navLog} />
           <p className="muted settings-note">{NAV_LOG_NOTE}</p>
           {brief.departure && <AirportCard card={brief.departure} role="Departure" />}

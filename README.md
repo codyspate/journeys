@@ -25,6 +25,9 @@ of your travels. It never tells you what you can't do.
   the likely runway for the wind. All suggestions; nothing is enforced and nothing goes to the sim.
 - **Logs every flight in detail.** Path, times, fuel, landing rate, stalls and overspeeds. See any flight on a map colored
   by altitude, height above ground or speed, add notes, and screenshots taken during a flight are added automatically.
+- **Real-world weather where it helps.** The altimeter setting near your aircraft, any airport's latest report from a
+  click on the map, and a suggested cruise altitude that weighs the winds aloft. It matches the sim when the sim uses live
+  weather.
 - **Shows where you've been.** An atlas of every flight and airport, per-aircraft flight maps, and a live map of the flight
   you're on.
 - **Helps you get set up.** A home screen with your next leg, and an optional pause before top of descent so you have time
@@ -34,8 +37,8 @@ of your travels. It never tells you what you can't do.
 
 ![A flight over the Sierra colored by height above ground, with a note](docs/images/flight.png)
 
-Everything stays on your computer. There are no accounts, and Journeys only connects to the internet for map tiles and
-updates.
+Everything stays on your computer. There are no accounts, and Journeys only connects to the internet for map tiles,
+updates and, unless you turn it off, weather. Weather is asked for by a rounded position, never your exact one.
 
 ## Getting started
 
@@ -145,6 +148,9 @@ The workflow tests, builds and publishes the installer, and installed copies upd
   `scripts/build-terrain.py`.
 - Maps: [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors via [OpenMapTiles](https://openmaptiles.org/).
+- Airport weather reports: the [Aviation Weather Center](https://aviationweather.gov/) of the US National Weather
+  Service (public domain). Winds aloft: [Weather data by Open-Meteo.com](https://open-meteo.com/), licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), under its free terms for non-commercial use.
 - Sim connection: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL-3.0).
 
 Microsoft Flight Simulator is a trademark of Microsoft. Journeys isn't affiliated with or endorsed by Microsoft.

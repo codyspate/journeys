@@ -15,6 +15,7 @@ import { LiveFlightMap } from './LiveFlightMap'
 import { legNotes } from './legNotes'
 import { PreflightPanel } from './PreflightPanel'
 import { restoreSummary } from './RestoreResult'
+import { AltimeterHere } from './Weather'
 
 const REFRESH_MS = 3000
 const OFFLINE: LiveSim = {
@@ -312,6 +313,8 @@ export function Home({ onJourney, onOpenHangar, onOpenLogbook, top }: HomeProps)
               </div>
             )}
           </div>
+
+          <AltimeterHere connected={named.connected} />
 
           {mode === 'flying' && (
             <FlightPanel
