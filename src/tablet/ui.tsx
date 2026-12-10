@@ -8,23 +8,21 @@ export const feet = (value: number) => `${num(value)} ft`
 export const deg = (value: number) => `${String(Math.round(value) % 360 || 360).padStart(3, '0')}°`
 export const clock = (minutes: number) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, '0')}`
 
-export type PageKey = 'flight' | 'leg' | 'journey' | 'logbook' | 'hangar' | 'rules' | 'settings'
+export type PageKey = 'map' | 'plan' | 'airports' | 'journey' | 'logbook' | 'more'
 
-const ICONS: Record<PageKey | 'menu', string> = {
-  flight: 'M21 15.5v-2l-7.5-4.7V4a1.5 1.5 0 0 0-3 0v4.8L3 13.5v2l7.5-2.3V18l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5v-4.8z',
-  leg: 'M6 3a3 3 0 0 1 1 5.8V14a2 2 0 0 0 2 2h6.2a3 3 0 1 1 0 2H9a4 4 0 0 1-4-4V8.8A3 3 0 0 1 6 3z',
+const ICONS: Record<PageKey, string> = {
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zm7 .3v11.5l4 1.3V7.6z',
+  plan: 'M6 3a3 3 0 0 1 1 5.8V14a2 2 0 0 0 2 2h6.2a3 3 0 1 1 0 2H9a4 4 0 0 1-4-4V8.8A3 3 0 0 1 6 3z',
+  airports: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-1.3 4h2.6v10h-2.6z',
   journey: 'M4 5h3v3H4zm5 .5h11v2H9zM4 10.5h3v3H4zm5 .5h11v2H9zM4 16h3v3H4zm5 .5h11v2H9z',
   logbook: 'M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 15a.8.8 0 0 0 0 1.6h10V18zM9 7v2h7V7z',
-  hangar: 'M12 4 3 9v11h3v-7h12v7h3V9zM8 15h8v2H8zm0 3h8v2H8z',
-  rules: 'M6 3h9l4 4v14H6zm2 7v2h8v-2zm0 4v2h8v-2zm0-8v2h5V6z',
-  settings: 'M4 6h9v2H4zm13 0h3v2h-3zM14 4.5h2v5h-2zM4 11h3v2H4zm7 0h9v2h-9zM8 9.5h2v5H8zM4 16h10v2H4zm14 0h2v2h-2zm-3-1.5h2v5h-2z',
-  menu: 'M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z'
+  more: 'M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
 }
 
-export function Icon({ name }: { name: PageKey | 'menu' }) {
+export function Icon({ name }: { name: PageKey }) {
   return (
     <svg className="t-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={ICONS[name]} />
+      <path d={ICONS[name]} fillRule="evenodd" />
     </svg>
   )
 }

@@ -145,6 +145,20 @@ void app.whenReady().then(() => {
         return { flight: { ...flight, events: [] }, from: flight.startedAirborne ? null : at(flight.origin), to: at(flight.destination) }
       })
   }
+  // SPIKE. Airports for the tablet's map: the ones with the longest runways inside what the map shows.
+  if (tabletCalls) {
+    tabletCalls.tabletAirportsIn = (asked: unknown, most: unknown) => {
+      const box = (asked ?? {}) as Record<string, unknown>
+      const [south, west, north, east] = ['south', 'west', 'north', 'east'].map((side) => Number(box[side]))
+      if (![south, west, north, east].every(Number.isFinite)) return []
+      const inLon = (lon: number) => (west <= east ? lon >= west && lon <= east : lon >= west || lon <= east)
+      return journeys.airports.all
+        .filter((airport) => airport.lat >= south && airport.lat <= north && inLon(airport.lon))
+        .sort((a, b) => b.runwayFt - a.runwayFt)
+        .slice(0, Math.max(1, Math.min(80, Number(most) || 30)))
+        .map(({ ident, name, lat, lon, runwayFt }) => ({ ident, name, lat, lon, runwayFt }))
+    }
+  }
   ipcMain.handle('logbook:delete', (_event, flightId: string) => {
     const flight = logbook.flightsByIds([flightId])[0]
     if (!flight) return

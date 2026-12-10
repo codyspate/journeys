@@ -6,9 +6,11 @@ import type { CabinReading } from '../shared/carry'
 import type { Journey, Leg } from '../shared/journey'
 import type { JourneysApi } from '../shared/types'
 import type { WeatherNear } from '../shared/weather'
+import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
-import { FlightPage, HangarPage, JourneyPage, LegPage, LogbookPage, RulesPage, SettingsPage, type TabletFlight } from './screens'
-import { Empty, Icon, type PageKey, Scroll } from './ui'
+import type { Bounds, MapAirport } from './map'
+import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, type TabletFlight } from './screens'
+import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
 /**
@@ -151,20 +153,20 @@ function useCovered(holder: RefObject<HTMLDivElement | null>) {
 }
 
 const PAGES: { key: PageKey; label: string }[] = [
-  { key: 'flight', label: 'In flight' },
-  { key: 'leg', label: 'Next leg' },
+  { key: 'map', label: 'Map' },
+  { key: 'plan', label: 'Flight plan' },
+  { key: 'airports', label: 'Airports' },
   { key: 'journey', label: 'Journey' },
   { key: 'logbook', label: 'Logbook' },
-  { key: 'hangar', label: 'Hangar' },
-  { key: 'rules', label: 'Flight rules' },
-  { key: 'settings', label: 'Settings' }
+  { key: 'more', label: 'More' }
 ]
+
+const airportsIn = (bounds: Bounds, most: number) => call('tabletAirportsIn', [bounds, most]) as Promise<MapAirport[]>
 
 function Tablet() {
   const holder = useRef<HTMLDivElement>(null)
   const covered = useCovered(holder)
-  const [page, setPage] = useState<PageKey>('flight')
-  const [menuOpen, setMenuOpen] = useState(true)
+  const [page, setPage] = useState<PageKey>('map')
   const [viewedId, setViewedId] = useState<string | null>(null)
   const [weatherAsk, setWeatherAsk] = useState(0)
   const [settingsAsk, setSettingsAsk] = useState(0)
@@ -177,7 +179,7 @@ function Tablet() {
   const here = usePolled<WeatherNear | null>(sim.connected ? () => window.journeys.weatherHere() : null, 120_000, `here-${sim.connected}-${weatherAsk}`)
   const cabin = usePolled<CabinReading | null>(flying ? () => window.journeys.cabinReading() : null, 20_000, 'cabin')
   const flights = usePolled<TabletFlight[]>(page === 'logbook' ? () => call('tabletFlights', []) as Promise<TabletFlight[]> : null, 60_000, 'flights')
-  const airframes = usePolled<AirframeRecord[]>(page === 'hangar' ? () => window.journeys.listAirframes() : null, 60_000, 'airframes')
+  const airframes = usePolled<AirframeRecord[]>(page === 'more' ? () => window.journeys.listAirframes() : null, 60_000, 'airframes')
 
   const journey = journeys.value ? currentJourney(journeys.value) : null
   const nextLeg: Leg | null = journey ? (progressOf(journey).next ?? null) : null
@@ -189,8 +191,19 @@ function Tablet() {
   const brief = other ? viewedBrief.value : nextBrief.value
 
   const change = (changes: Partial<Settings>) => void window.journeys.updateSettings(changes).then(() => setSettingsAsk((n) => n + 1))
-  const status = DEMO ? 'Demo values' : live.failed ? 'Desktop app not answering' : sim.connected ? (sim.aircraftName ?? 'Connected') : 'Waiting for the sim'
-  const title = page === 'leg' && other && viewed ? `${viewed.from.ident} to ${viewed.to.ident}` : (PAGES.find((item) => item.key === page)?.label ?? '')
+  const state = live.failed ? 'Desktop app not answering' : flying ? 'In flight' : sim.connected ? 'On the ground' : 'Waiting for the sim'
+  const aircraftName = DEMO ? 'Demo values' : sim.connected ? (sim.aircraftName ?? '') : ''
+  // The leg in the title: the one being looked at on the planning pages, the next one everywhere else.
+  const titled = page === 'plan' || page === 'airports' ? viewed : nextLeg
+  const toGo = titled && titled.id === nextLeg?.id && flying && sim.lat !== null && sim.lon !== null ? routeProgress(titled, { lat: sim.lat, lon: sim.lon }).toGoNm : null
+  const gs = sim.gsKts ?? 0
+  const under = titled
+    ? toGo !== null
+      ? `${Math.round(toGo)} nm to go${gs > 30 ? `, ${clock((toGo / gs) * 60)}` : ''}`
+      : `${Math.round(titled.distanceNm)} nm, ${clock(titled.minutes)}`
+    : journeys.value
+      ? 'No Journey is under way'
+      : ''
   const waiting = <Scroll>{<Empty>{journeys.value ? 'No Journey is under way.' : 'Getting your Journey.'}</Empty>}</Scroll>
   const facts: [string, string][] = [
     ['Desktop app', live.failed ? 'Not answering' : live.value ? 'Answering' : 'Not asked yet'],
@@ -203,75 +216,85 @@ function Tablet() {
   ]
 
   return (
-    <div className={menuOpen ? 'tablet' : 'tablet menu-shut'} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
+    <div className="tablet" ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
       <header className="t-bar">
-        <button type="button" className="t-bar-button" aria-label={menuOpen ? 'Hide the menu' : 'Show the menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-          <Icon name="menu" />
-        </button>
-        <h1>{title}</h1>
-        <span className={`t-status${live.failed ? ' bad' : sim.connected ? ' good' : ''}`}>{status}</span>
-      </header>
-      <div className="t-frame">
-        <nav className="t-menu" aria-label="Journeys">
-          {PAGES.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={item.key === page ? 'on' : undefined}
-              aria-current={item.key === page ? 'page' : undefined}
-              aria-label={item.label}
-              onClick={() => {
-                if (item.key === 'leg') setViewedId(null)
-                setPage(item.key)
-              }}
-            >
-              <Icon name={item.key} />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="t-body">
-          {page === 'flight' ? (
-            <FlightPage
-              journey={journey}
-              leg={nextLeg}
-              live={sim}
-              brief={nextBrief.value}
-              descent={settings.value?.descent ?? null}
-              onPause={(on) => settings.value && change({ descent: { ...settings.value.descent, pauseBeforeTod: on } })}
-              here={here.value}
-              onRefreshWeather={() => setWeatherAsk((n) => n + 1)}
-              cabin={cabin.value}
-            />
-          ) : page === 'leg' ? (
-            journey && viewed ? (
-              <LegPage key={viewed.id} journey={journey} leg={viewed} live={sim} brief={brief} isNext={!other} />
-            ) : (
-              waiting
-            )
-          ) : page === 'journey' ? (
-            journey ? (
-              <JourneyPage
-                journey={journey}
-                onOpen={(legId) => {
-                  setViewedId(legId === nextLeg?.id ? null : legId)
-                  setPage('leg')
-                }}
-              />
-            ) : (
-              waiting
-            )
-          ) : page === 'logbook' ? (
-            <LogbookPage flights={flights.value} />
-          ) : page === 'hangar' ? (
-            <HangarPage airframes={airframes.value} loadedKey={sim.aircraftKey} />
-          ) : page === 'rules' ? (
-            <RulesPage brief={nextBrief.value} />
+        <span className={`t-bar-side t-status${live.failed ? ' bad' : flying ? ' good' : ''}`}>{state}</span>
+        <div className="t-bar-mid">
+          {titled ? (
+            <h1>
+              {titled.from.ident}
+              <svg className="t-arrow" viewBox="0 0 24 12" aria-label="to">
+                <path d="M0 5h17V1l7 5-7 5V7H0z" />
+              </svg>
+              {titled.to.ident}
+            </h1>
           ) : (
-            <SettingsPage settings={settings.value} onChange={change} facts={facts} />
+            <h1>Journeys</h1>
           )}
+          <span>{under}</span>
         </div>
+        <span className="t-bar-side right">{aircraftName}</span>
+      </header>
+      <div className="t-body">
+        {page === 'map' ? (
+          <MapPage
+            leg={nextLeg}
+            live={sim}
+            brief={nextBrief.value}
+            descent={settings.value?.descent ?? null}
+            onPause={(on) => settings.value && change({ descent: { ...settings.value.descent, pauseBeforeTod: on } })}
+            here={here.value}
+            onRefreshWeather={() => setWeatherAsk((n) => n + 1)}
+            cabin={cabin.value}
+            airportsIn={airportsIn}
+          />
+        ) : page === 'plan' ? (
+          journey && viewed ? (
+            <PlanPage journey={journey} leg={viewed} live={sim} brief={brief} isNext={!other} />
+          ) : (
+            waiting
+          )
+        ) : page === 'airports' ? (
+          viewed ? (
+            <AirportsPage key={viewed.id} leg={viewed} brief={brief} />
+          ) : (
+            waiting
+          )
+        ) : page === 'journey' ? (
+          journey ? (
+            <JourneyPage
+              journey={journey}
+              onOpen={(legId) => {
+                setViewedId(legId === nextLeg?.id ? null : legId)
+                setPage('plan')
+              }}
+            />
+          ) : (
+            waiting
+          )
+        ) : page === 'logbook' ? (
+          <LogbookPage flights={flights.value} />
+        ) : (
+          <MorePage airframes={airframes.value} loadedKey={sim.aircraftKey} brief={nextBrief.value} settings={settings.value} onChange={change} facts={facts} />
+        )}
       </div>
+      <nav className="t-tabs" aria-label="Journeys">
+        {PAGES.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={item.key === page ? 'on' : undefined}
+            aria-current={item.key === page ? 'page' : undefined}
+            onClick={() => {
+              if (item.key === 'map') setViewedId(null)
+              setPage(item.key)
+            }}
+          >
+            <Icon name={item.key} />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }

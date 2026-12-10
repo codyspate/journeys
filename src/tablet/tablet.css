@@ -9,6 +9,7 @@
   height: 100%;
   overflow: hidden;
   --bg: #0b111b;
+  --chrome: #05080d;
   --panel: #151e2d;
   --raised: #1d2839;
   --line: #2a3548;
@@ -91,31 +92,29 @@
   height: 100%;
 }
 
-/* Top bar */
+/* Top bar: where the flight is, with the leg in the middle */
 .t-bar {
   display: flex;
   flex: none;
   align-items: center;
   height: 56px;
-  padding: 0 16px 0 8px;
-  background: var(--panel);
+  padding: 0 14px;
+  background: var(--chrome);
   border-bottom: 1px solid var(--line);
 }
 
-.t-bar h1 {
-  flex: none;
-  margin: 0 14px 0 6px;
-  font-size: 20px;
-}
-
-.t-status {
+.t-bar-side {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
-  text-align: right;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.t-bar-side.right {
+  text-align: right;
 }
 
 .t-status.good {
@@ -126,12 +125,31 @@
   color: var(--bad);
 }
 
-.t-bar-button {
+.t-bar-mid {
   flex: none;
-  width: 48px;
-  height: 48px;
+  max-width: 60%;
   text-align: center;
-  border-radius: 24px;
+}
+
+.t-bar-mid h1 {
+  font-size: 20px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.t-bar-mid span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.t-arrow {
+  display: inline-block;
+  width: 22px;
+  height: 11px;
+  margin: 0 8px;
+  fill: var(--accent);
 }
 
 .t-icon {
@@ -142,55 +160,41 @@
   fill: currentColor;
 }
 
-/* The side menu: icons with names, or icons alone when shut. */
-.t-frame {
+/* Bottom tabs */
+.t-tabs {
   display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.t-menu {
   flex: none;
-  width: 184px;
-  padding: 10px 8px;
-  overflow: hidden;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
+  height: 60px;
+  padding: 4px 4px;
+  background: var(--chrome);
+  border-top: 1px solid var(--line);
 }
 
-.t-menu button {
-  display: flex;
-  align-items: center;
-  width: 100%;
+.t-tabs button {
+  flex: 1;
   height: 52px;
-  margin-bottom: 4px;
-  padding: 0 12px;
+  margin: 0 2px;
+  padding-top: 5px;
   color: var(--muted);
+  text-align: center;
   white-space: nowrap;
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
-.t-menu button span {
-  margin-left: 14px;
-  font-size: 15px;
+.t-tabs button span {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
 }
 
-.t-menu button.on {
+.t-tabs button.on {
   color: #14100a;
   background: var(--accent);
 }
 
-.t-menu button.on span {
+.t-tabs button.on span {
   font-family: var(--bold);
   font-weight: 600;
-}
-
-.menu-shut .t-menu {
-  width: 64px;
-}
-
-.menu-shut .t-menu button span {
-  display: none;
 }
 
 .t-body {
@@ -541,30 +545,447 @@
   background: var(--bad);
 }
 
-/* Terrain profile */
-.t-profile {
+/* The map page: readouts, map, then the leg from the side */
+.t-split {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.d-strip {
+  display: flex;
+  flex: none;
+  padding: 6px 4px 7px;
+  background: #101826;
+  border-bottom: 1px solid var(--line);
+}
+
+.d-cell {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.d-label {
   display: block;
-  width: 100%;
-  height: 120px;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.d-value {
+  display: block;
+  font-family: var(--bold);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.d-value small {
+  margin-left: 2px;
+  font-family: var(--regular);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.t-split-map {
+  position: relative;
+  flex: 3;
+  min-height: 0;
+}
+
+.t-split-low {
+  display: flex;
+  flex: 2;
+  min-height: 0;
   background: var(--bg);
+}
+
+.m-map {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  background: #16202e;
+  cursor: move;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.m-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+}
+
+.m-over {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.m-route-edge {
+  fill: none;
+  stroke: #1a0f1c;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m-route {
+  fill: none;
+  stroke: #ff5ad1;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m-airport {
+  fill: #0d1420;
+  stroke: #e8eef8;
+  stroke-width: 2;
+}
+
+.m-end {
+  fill: var(--accent);
+  stroke: #14100a;
+  stroke-width: 2.5;
+}
+
+.m-station {
+  fill: #0d1420;
+  stroke: #7fd1ff;
+  stroke-width: 2;
+}
+
+.m-station-dot {
+  fill: #7fd1ff;
+}
+
+.m-town {
+  fill: #e8eef8;
+  stroke: #0d1420;
+  stroke-width: 1.5;
+}
+
+.m-plane {
+  fill: #ffffff;
+  stroke: #0d1420;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.m-label text {
+  font-family: var(--bold);
+  font-size: 13px;
+  font-weight: 600;
+  fill: #ffffff;
+}
+
+.m-label .m-halo {
+  fill: none;
+  stroke: #0d1420;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.m-label.small text {
+  font-size: 11px;
+}
+
+.m-label.end text {
+  font-size: 15px;
+}
+
+.m-label.station text {
+  fill: #bfe6ff;
+}
+
+.m-label.station .m-halo {
+  fill: none;
+}
+
+.m-tools {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+}
+
+.m-tools button {
+  width: 46px;
+  height: 44px;
+  margin-right: 6px;
+  font-family: var(--bold);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 44px;
+  color: var(--text);
+  text-align: center;
+  background: rgba(5, 8, 13, 0.86);
   border-radius: 8px;
 }
 
-.t-ground {
-  fill: #3d5a47;
+.m-tools button.wide {
+  width: auto;
+  padding: 0 14px;
+  font-size: 14px;
 }
 
-.t-cruise {
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-dasharray: 8 6;
+.m-tools button.on {
+  color: var(--accent);
 }
 
-.t-you {
-  stroke: #7fd1ff;
+.m-tools button:disabled {
+  opacity: 0.4;
+}
+
+.m-north {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  font-family: var(--bold);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 30px;
+  text-align: center;
+  background: rgba(5, 8, 13, 0.86);
+  border-radius: 15px;
+}
+
+.m-credit {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  color: #d5dbe6;
+  background: rgba(5, 8, 13, 0.6);
+  border-radius: 4px;
+}
+
+.m-chips {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+
+.m-chip {
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  background: rgba(5, 8, 13, 0.86);
+  border-radius: 8px;
+}
+
+.m-chip strong {
+  display: block;
+  font-size: 15px;
+}
+
+.m-chip span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.p-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  padding: 0 10px 0 14px;
+  background: #101826;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.p-fact {
+  flex: none;
+  margin-right: 22px;
+}
+
+.p-fact span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.p-fact strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.15;
+  color: #7fd1ff;
+}
+
+.p-fact strong.low {
+  color: var(--bad);
+}
+
+.p-seg {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  background: var(--chrome);
+  border-radius: 9px;
+}
+
+.p-seg button {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  border-radius: 7px;
+}
+
+.p-seg button.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+}
+
+.p-profile {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.p-profile svg {
+  display: block;
+}
+
+.p-sky {
+  fill: #1c3558;
+}
+
+.p-grid {
+  stroke: rgba(255, 255, 255, 0.14);
   stroke-width: 1;
 }
 
-.t-you-dot {
-  fill: #7fd1ff;
+.p-tick {
+  font-family: var(--regular);
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.p-path {
+  fill: none;
+  stroke: #46e0d0;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.p-pill {
+  fill: #2a3548;
+}
+
+.p-pill-text {
+  font-family: var(--bold);
+  font-size: 12px;
+  font-weight: 600;
+  fill: #ffffff;
+}
+
+.p-you-line {
+  stroke: #ffffff;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.p-you-ring {
+  fill: rgba(60, 150, 255, 0.45);
+}
+
+.p-you {
+  fill: #ffffff;
+}
+
+/* The flight plan table */
+.t-table {
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.t-tr {
+  display: flex;
+  align-items: center;
+  min-height: 50px;
+  padding: 6px 10px 6px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.t-tr span {
+  flex: none;
+  width: 62px;
+  font-size: 15px;
+  text-align: right;
+}
+
+.t-tr .c-name {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding-right: 8px;
+  text-align: left;
+}
+
+.t-tr .c-name strong {
+  display: block;
+  font-size: 16px;
+}
+
+.t-tr .c-name small {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.t-tr.head {
+  min-height: 34px;
+  background: #101826;
+  border-top: 0;
+}
+
+.t-tr.head span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.t-tr.done {
+  opacity: 0.45;
+}
+
+.t-tr.on {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 #ff5ad1;
+}
+
+.t-tr.total span {
+  font-family: var(--bold);
+  font-weight: 600;
 }
