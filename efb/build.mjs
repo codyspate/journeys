@@ -35,15 +35,40 @@ const bundle = (entry, outfile) =>
 
 await bundle(join(here, 'src', 'JourneysApp.js'), join(app, 'JourneysApp.js'))
 copyFileSync(join(here, 'src', 'app-icon.svg'), join(app, 'Assets', 'app-icon.svg'))
-copyFileSync(join(tablet, 'journeys-tablet.js'), join(app, 'journeys-tablet.js'))
+// Written with plain ASCII only, so the sim cannot misread the file's encoding.
+const asciiOnly = (text) => text.replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+writeFileSync(join(app, 'journeys-tablet.js'), asciiOnly(readFileSync(join(tablet, 'journeys-tablet.js'), 'utf8')))
 
 // The tablet is one page shared by every app, so Journeys' styles must apply only inside its own element.
 const SCOPE = '.journeys-efb'
+// The sim's browser ignores `gap` between flexed items. The same space, as margins on the items, is written after
+// each such rule. (Grids are not read at all there: the tablet's own stylesheet lays those few out another way.)
+const gapsAsMargins = (css) =>
+  css.walkRules((rule) => {
+    if (rule.parent.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return
+    let gap = null
+    let grid = false
+    let column = false
+    rule.walkDecls((decl) => {
+      if (decl.prop === 'gap') gap = decl.value.split(/\s+/)
+      if (decl.prop === 'display' && /grid/.test(decl.value)) grid = true
+      if (decl.prop === 'flex-direction' && /column/.test(decl.value)) column = true
+    })
+    if (!gap || grid || /calc|var/.test(gap.join(''))) return
+    const [row, col = row] = gap
+    const items = rule.cloneAfter({ selectors: rule.selectors.map((selector) => `${selector} > *`) })
+    items.removeAll()
+    if (column) items.append({ prop: 'margin-bottom', value: row })
+    else items.append({ prop: 'margin-right', value: col }, { prop: 'margin-bottom', value: row })
+  })
+
 const scoped = postcss([
+  gapsAsMargins,
   (css) =>
     css.walkRules((rule) => {
       if (rule.parent.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return
       rule.selectors = rule.selectors.map((selector) => {
+        if (selector.startsWith(SCOPE) || selector.startsWith('.efb-view')) return selector
         if (/^(:root|html|body)$/.test(selector)) return SCOPE
         if (/^(:root|html|body)\b/.test(selector)) return selector.replace(/^(:root|html|body)/, SCOPE)
         return `${SCOPE} ${selector}`

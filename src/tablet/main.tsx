@@ -1,4 +1,4 @@
-import { Component, type ReactNode, useEffect, useState } from 'react'
+import { Component, type ReactNode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveSim } from '../shared/airframe'
 import type { Journey } from '../shared/journey'
@@ -71,12 +71,54 @@ function Tablet() {
     }
   }, [])
 
+  // The sim's browser does not scroll by itself: the wheel, a drag and two buttons all move the screen.
+  const screen = useRef<HTMLElement>(null)
+  const [fonts, setFonts] = useState('')
+  useEffect(() => {
+    const element = screen.current
+    if (!element) return
+    const heading = element.querySelector('h2, h1')
+    setFonts(`text font ${getComputedStyle(element).fontFamily}${heading ? ` · heading font ${getComputedStyle(heading).fontFamily}` : ''}`)
+    let from: { y: number; top: number } | null = null
+    const wheel = (event: WheelEvent) => {
+      element.scrollTop += event.deltaY
+    }
+    const down = (event: MouseEvent) => {
+      from = { y: event.clientY, top: element.scrollTop }
+    }
+    const move = (event: MouseEvent) => {
+      if (from) element.scrollTop = from.top - (event.clientY - from.y)
+    }
+    const up = () => {
+      from = null
+    }
+    element.addEventListener('wheel', wheel)
+    element.addEventListener('mousedown', down)
+    element.addEventListener('mousemove', move)
+    element.addEventListener('mouseup', up)
+    element.addEventListener('mouseleave', up)
+    return () => {
+      element.removeEventListener('wheel', wheel)
+      element.removeEventListener('mousedown', down)
+      element.removeEventListener('mousemove', move)
+      element.removeEventListener('mouseup', up)
+      element.removeEventListener('mouseleave', up)
+    }
+  }, [journeys === null])
+  const page = (direction: number) => {
+    if (screen.current) screen.current.scrollTop += direction * screen.current.clientHeight * 0.8
+  }
+
   const journey = journeys ? currentJourney(journeys) : null
   const leg = journey ? (progressOf(journey).next ?? null) : null
   const mode = homeMode(live, leg)
 
   return (
-    <main className="tablet">
+    <main className="tablet" ref={screen}>
+      <p className="muted tablet-facts">
+        Spike facts · page {location.origin} · {navigator.userAgent} · desktop app {problem ? 'not answering' : journeys ? 'answering' : 'not asked yet'} · {fonts} ·
+        characters: dot [·] degree [°] arrow [→] dash [—] · number {(12345.6).toLocaleString()}
+      </p>
       <p className="eyebrow">Journeys · {live.connected ? 'connected to the sim' : 'the desktop app is waiting for the sim'}</p>
       {problem && (
         <p className="error" role="alert">
@@ -91,9 +133,14 @@ function Tablet() {
       ) : (
         journeys && <p className="muted">No Journey is under way. Plan one in Journeys on your desktop.</p>
       )}
-      <p className="muted tablet-facts">
-        Spike facts · page {location.origin} · {navigator.userAgent} · desktop app {problem ? 'not answering' : journeys ? 'answering' : 'not asked yet'}
-      </p>
+      <div className="tablet-scroll">
+        <button type="button" onClick={() => page(-1)}>
+          Up
+        </button>
+        <button type="button" onClick={() => page(1)}>
+          Down
+        </button>
+      </div>
     </main>
   )
 }
