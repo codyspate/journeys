@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Tablet stand-in</title>
+    <style>
+      body { margin: 0; background: #555; font: 14px sans-serif; color: #fff; }
+      header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+      header img { width: 28px; height: 28px; }
+      #screen { width: 1000px; height: 640px; margin: 0 auto; background: #000; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <header><img id="icon" alt="" /><span id="title">loading</span><span>· this page's own text must keep this plain font</span></header>
+    <div id="screen"></div>
+    <script>
+      // The sim's own globals, which its SDK expects to find. Only enough of them for the SDK to load.
+      const anything = () => new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : anything()), apply: () => anything(), construct: () => anything() })
+      for (const name of ['SimVar', 'Coherent', 'Avionics', 'RegisterViewListener', 'GetStoredData', 'SetStoredData', 'LaunchFlowEvent', 'Utils', 'Simplane', 'GameState', 'Name_Z', 'LatLongAlt', 'BaseInstrument', 'Facilities', 'RunwayDesignator', 'GeoPoint', 'NearestSearch', 'Include', 'OS', 'ViewListener', 'EmptyCallback', 'UINavigation', 'InputBar', 'TemplateElement', 'ButtonElement', 'UIElement', 'g_modDebugMgr']) window[name] = anything()
+    </script>
+    <script src="./msfssdk-iife.js"></script>
+    <script src="./os.js"></script>
+  </body>
+</html>

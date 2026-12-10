@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, type ReactNode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveSim } from '../shared/airframe'
 import type { Journey } from '../shared/journey'
@@ -18,11 +18,26 @@ import './tablet.css'
 const DESKTOP = 'http://127.0.0.1:19741'
 const CALLS = ['liveSim', 'listJourneys', 'legBrief', 'weatherHere', 'airportWeather', 'getSettings'] as const
 
-async function call(method: string, args: unknown[]): Promise<unknown> {
-  const response = await fetch(`${DESKTOP}/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, args }) })
-  const answer = (await response.json()) as { result?: unknown; error?: string }
-  if (!response.ok) throw new Error(answer.error ?? `The desktop app answered ${response.status}.`)
-  return answer.result
+/** Plain XMLHttpRequest: the sim's built-in browser is old, and this is the one request style sure to be there. */
+function call(method: string, args: unknown[]): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('POST', `${DESKTOP}/call`)
+    request.setRequestHeader('content-type', 'application/json')
+    request.timeout = 15_000
+    request.onload = () => {
+      try {
+        const answer = JSON.parse(request.responseText) as { result?: unknown; error?: string }
+        if (request.status === 200) resolve(answer.result)
+        else reject(new Error(answer.error ?? `The desktop app answered ${request.status}.`))
+      } catch {
+        reject(new Error(`The desktop app answered ${request.status} with something unreadable.`))
+      }
+    }
+    request.onerror = () => reject(new Error('no answer from the desktop app'))
+    request.ontimeout = () => reject(new Error('the desktop app took too long'))
+    request.send(JSON.stringify({ method, args }))
+  })
 }
 
 const api: Record<string, unknown> = {}
@@ -76,14 +91,33 @@ function Tablet() {
       ) : (
         journeys && <p className="muted">No Journey is under way. Plan one in Journeys on your desktop.</p>
       )}
+      <p className="muted tablet-facts">
+        Spike facts · page {location.origin} · {navigator.userAgent} · desktop app {problem ? 'not answering' : journeys ? 'answering' : 'not asked yet'}
+      </p>
     </main>
   )
 }
 
+/** A screen that fails says so on the tablet, where there is no console to look at. */
+class Guard extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null }
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error) }
+  }
+  render() {
+    return this.state.error ? <pre className="error tablet-facts">Journeys hit a problem on the tablet: {this.state.error}</pre> : this.props.children
+  }
+}
+
 /** Puts the tablet screen into an element. The in-sim app calls this once its own page is on screen. */
 export function mountJourneys(element: HTMLElement): () => void {
+  element.classList.add('journeys-efb')
   const root = createRoot(element)
-  root.render(<Tablet />)
+  root.render(
+    <Guard>
+      <Tablet />
+    </Guard>
+  )
   return () => root.unmount()
 }
 

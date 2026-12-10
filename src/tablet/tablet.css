@@ -1,8 +1,16 @@
 .tablet {
+  display: block;
   box-sizing: border-box;
   height: 100%;
   padding: 16px 20px;
   overflow-y: auto;
   color: var(--text);
   background: var(--bg);
+}
+
+.tablet-facts {
+  margin-top: 24px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
