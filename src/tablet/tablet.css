@@ -1,88 +1,486 @@
-/* SPIKE. The sim's tablet runs a browser from about 2016 (Coherent GT, Chrome 49): no grid, no flex gaps, and it
-   does not scroll a page by itself. These rules give the tablet screen a layout that old browser understands. */
-/* The same box the SDK's template app gives its own view. */
+/* SPIKE. The tablet app's own look. Written for the sim's browser (Coherent GT, about Safari 11): flex boxes and
+   margins only, no gap, no grid, no clamp. Every size is for a finger: nothing to tap is under 48px. */
 .journeys-efb {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-}
-
-.tablet {
-  display: block;
-  box-sizing: border-box;
-  height: 100%;
-  padding: 16px 20px 72px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  --bg: #0b111b;
+  --panel: #151e2d;
+  --raised: #1d2839;
+  --line: #2a3548;
+  --text: #eef2f8;
+  --muted: #93a1b8;
+  --accent: #f2b544;
+  --good: #5fd08a;
+  --bad: #ff7a70;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.35;
   color: var(--text);
   background: var(--bg);
 }
 
-/* The tablet draws its own clock and status over the top of every app. */
-.efb-view .tablet {
-  padding-top: 64px;
+/* On the tablet, the tablet's own font: it has every character the sim shows. */
+.efb-view .journeys-efb {
+  font-family: inherit;
 }
 
-.tablet-scroll {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
+.journeys-efb * {
+  box-sizing: border-box;
 }
 
-.tablet-scroll button {
-  display: block;
-  width: 64px;
-  margin-top: 8px;
-  padding: 10px 0;
-  opacity: 0.85;
+.journeys-efb h1,
+.journeys-efb h2,
+.journeys-efb h3,
+.journeys-efb p {
+  margin: 0;
+  font-weight: 600;
 }
 
-.tablet-facts {
-  margin: 0 0 12px;
-  font-size: 11px;
-  white-space: pre-wrap;
-  word-break: break-all;
+.journeys-efb p {
+  font-weight: 400;
 }
 
-.tablet .vor-route ol {
-  display: table;
-  width: 100%;
+.journeys-efb button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  cursor: pointer;
 }
 
-.tablet .vor-route li {
-  display: table-row;
-}
-
-.tablet .vor-route li > span {
-  display: table-cell;
-  padding: 1px 14px 1px 0;
-  vertical-align: top;
-}
-
-.tablet .readouts,
-.tablet .summary-numbers {
+.tablet {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
 }
 
-.tablet .readouts > *,
-.tablet .summary-numbers > * {
-  width: 33%;
+/* Top bar */
+.t-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 56px;
+  padding: 0 8px 0 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.t-bar h1 {
+  margin-right: 14px;
+  font-size: 20px;
+}
+
+.t-status {
+  flex: 1;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.t-status.good {
+  color: var(--good);
+}
+
+.t-status.bad {
+  color: var(--bad);
+}
+
+.journeys-efb .t-bar-button {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  text-align: center;
+  border-radius: 24px;
+}
+
+.journeys-efb .t-bar-button[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.t-icon {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  fill: currentColor;
+}
+
+.journeys-efb .t-chip {
+  flex: none;
+  min-height: 48px;
+  padding: 10px 20px;
+  font-size: 14px;
+  color: #14100a;
+  background: var(--accent);
+}
+
+/* Body and bottom tabs */
+.t-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.t-scroll {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 16px 16px 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.t-tabs {
+  display: flex;
+  flex: none;
+  height: 64px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .t-tabs button {
+  flex: 1;
+  padding-top: 9px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.t-tabs button span {
+  display: block;
+  margin-top: 3px;
+}
+
+.journeys-efb .t-tabs button.on {
+  color: var(--accent);
+}
+
+/* A list to pick from beside its detail: a strip across the top, or a side bar on a wide tablet. */
+.t-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.t-side {
+  display: flex;
+  flex: none;
+  padding: 10px 12px 0;
+}
+
+.journeys-efb .t-side button {
+  flex: 1;
+  min-height: 52px;
+  margin: 0 4px;
+  padding: 6px 12px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.journeys-efb .t-side button.on {
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.t-side-label {
+  display: block;
+  font-weight: 600;
+}
+
+.t-side-sub {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.t-detail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tablet.wide .t-picker {
+  flex-direction: row;
+}
+
+.tablet.wide .t-side {
+  flex-direction: column;
+  width: 172px;
+  padding: 16px 0 16px 12px;
+  border-right: 1px solid var(--line);
+}
+
+.journeys-efb .tablet.wide .t-side button {
+  flex: none;
+  margin: 0 12px 8px 0;
+  text-align: left;
+}
+
+/* Headings, cards, numbers */
+.t-leg {
+  margin: 0 4px 14px;
+}
+
+.t-leg h2 {
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.t-to {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.t-leg-sub {
+  font-size: 13px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.t-leg-names {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.t-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.t-card-head {
+  display: flex;
+  align-items: baseline;
   margin-bottom: 10px;
 }
 
-.tablet .weather-facts {
-  display: block;
+.t-card-head h3 {
+  flex: none;
+  margin-right: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.t-card-aside {
+  flex: 1;
   overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.tablet .weather-facts dt {
-  float: left;
-  clear: left;
-  width: 110px;
+.t-stats {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: -10px;
 }
 
-.tablet .weather-facts dd {
-  margin: 0 0 2px 110px;
+.t-stat {
+  width: 33.33%;
+  min-width: 132px;
+  margin-bottom: 10px;
+  padding-right: 10px;
+}
+
+.t-stat-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.t-stat-value {
+  display: block;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.t-stat-value small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.t-stats + .t-row,
+.t-stats + .t-list {
+  margin-top: 20px;
+}
+
+.t-row {
+  display: flex;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.t-row-label {
+  flex: none;
+  width: 42%;
+  padding-right: 10px;
+  color: var(--muted);
+}
+
+.t-row-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.t-row-value.strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.t-big {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.journeys-efb .t-big {
+  font-weight: 600;
+}
+
+.t-sub {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.journeys-efb .t-sub {
+  margin-bottom: 8px;
+}
+
+.t-empty {
+  padding: 28px 8px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.t-raw {
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--bg);
+  border-radius: 8px;
+}
+
+.journeys-efb .t-raw {
+  margin-top: 10px;
+}
+
+/* Lists of things with a value at the right */
+.t-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.t-list > .t-item:first-child {
+  border-top: 0;
+}
+
+.journeys-efb button.t-item {
+  border-top: 1px solid var(--line);
+}
+
+.t-item-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.t-item-side {
+  flex: none;
+  max-width: 58%;
+  text-align: right;
+}
+
+.t-item strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.t-item span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.t-item.done {
+  opacity: 0.45;
+}
+
+.t-item.on {
+  margin: 0 -10px;
+  padding: 8px 10px;
+  width: auto;
+  background: var(--raised);
+  border-top-color: transparent;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.journeys-efb button.t-item.on {
+  width: calc(100% + 20px);
+  padding: 8px 10px;
+}
+
+.t-item.on + .t-item {
+  border-top-color: transparent;
+}
+
+/* Terrain profile */
+.t-profile {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-bottom: 14px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+
+.t-ground {
+  fill: #3d5a47;
+}
+
+.t-cruise {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+
+.t-you {
+  stroke: #7fd1ff;
+  stroke-width: 1;
+}
+
+.t-you-dot {
+  fill: #7fd1ff;
 }

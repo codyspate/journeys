@@ -7,12 +7,16 @@
       body { margin: 0; background: #555; font: 14px sans-serif; color: #fff; }
       header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
       header img { width: 28px; height: 28px; }
-      #screen { width: 1000px; height: 640px; margin: 0 auto; background: #000; overflow: hidden; }
+      #screen { position: relative; width: 640px; height: 900px; margin: 0 auto; background: #000; overflow: hidden; font-family: Georgia, serif; }
+      /* Stand-ins for the tablet's own clock and dock, which sit over every app. */
+      #clock, #dock { position: absolute; left: 0; right: 0; z-index: 5; text-align: right; padding: 8px 14px; background: rgba(90, 110, 150, 0.55); }
+      #clock { top: 0; height: 36px; }
+      #dock { bottom: 0; height: 52px; text-align: center; }
     </style>
   </head>
   <body>
     <header><img id="icon" alt="" /><span id="title">loading</span><span>· this page's own text must keep this plain font</span></header>
-    <div id="screen"></div>
+    <div style="position: relative; width: 640px; margin: 0 auto"><div id="screen"></div><div id="clock">22:55 UTC</div><div id="dock">tablet dock</div></div>
     <script>
       // The sim's own globals, which its SDK expects to find. Only enough of them for the SDK to load.
       const anything = () => new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : anything()), apply: () => anything(), construct: () => anything() })
