@@ -10,7 +10,8 @@ import { descentAhead, nextCheckpoint, routeProgress } from '../renderer/src/fli
 import { progressOf } from '../renderer/src/homeState'
 import { currentSegment, guidance, pointLabel } from '../renderer/src/VorRouteList'
 import { reportedAt, skyText, windText } from '../renderer/src/Weather'
-import { type Bounds, type MapAirport, MoveMap, Profile } from './map'
+import type { LegExtras } from '../shared/tabletMap'
+import { type MapSource, MoveMap, Profile } from './map'
 import { Action, Card, clock, deg, Empty, feet, Meter, num, Picker, Row, Scroll, Stat, Stats, Switch } from './ui'
 
 /** SPIKE. The tablet's pages. Each shows values to read at a glance; none explains itself in sentences. */
@@ -120,7 +121,9 @@ export function MapPage({
   here,
   onRefreshWeather,
   cabin,
-  airportsIn
+  source,
+  weather,
+  extras
 }: {
   leg: Leg | null
   live: LiveSim
@@ -130,7 +133,10 @@ export function MapPage({
   here: WeatherNear | null
   onRefreshWeather: () => void
   cabin: CabinReading | null
-  airportsIn: (bounds: Bounds, most: number) => Promise<MapAirport[]>
+  source: MapSource
+  /** Real-world weather is on, so radar and winds can show. */
+  weather: boolean
+  extras: LegExtras | null
 }) {
   const [pane, setPane] = useState<'profile' | 'flight'>('profile')
   const flying = live.connected && (live.onGround === false || live.flightId !== null)
@@ -169,13 +175,16 @@ export function MapPage({
       </>
     )
   }
-  const overFt = brief ? (progress && live.altFt != null ? live.altFt : brief.cruise.suggestedFt) - brief.cruise.highestGroundFt : null
+  // In flight, the ground that matters is what is still ahead.
+  const ahead = brief && progress ? brief.profile.filter((point) => point.alongNm >= progress.alongNm - 2) : []
+  const highestFt = brief ? (ahead.length ? Math.max(...ahead.map((point) => point.groundFt)) : brief.cruise.highestGroundFt) : null
+  const overFt = brief && highestFt !== null ? (progress && live.altFt != null ? live.altFt : brief.cruise.suggestedFt) - highestFt : null
 
   return (
     <div className="t-split">
       {readouts && <div className="d-strip">{readouts}</div>}
       <div className="t-split-map">
-        <MoveMap leg={leg} brief={brief} live={live} airportsIn={airportsIn} />
+        <MoveMap leg={leg} brief={brief} live={live} source={source} weather={weather} />
         <div className="m-chips">
           {station && stretch && (
             <div className="m-chip">
@@ -200,10 +209,10 @@ export function MapPage({
         </div>
       </div>
       <div className="p-head">
-        {brief && (
+        {highestFt !== null && (
           <div className="p-fact">
-            <span>Highest</span>
-            <strong>{feet(brief.cruise.highestGroundFt)}</strong>
+            <span>{ahead.length ? 'Highest ahead' : 'Highest'}</span>
+            <strong>{feet(highestFt)}</strong>
           </div>
         )}
         {overFt !== null && (
@@ -224,7 +233,7 @@ export function MapPage({
       <div className="t-split-low">
         {pane === 'profile' ? (
           leg && brief ? (
-            <Profile leg={leg} brief={brief} descent={descent} aircraft={progress && live.altFt != null ? { alongNm: progress.alongNm, altFt: live.altFt } : null} />
+            <Profile leg={leg} brief={brief} descent={descent} aircraft={progress && live.altFt != null ? { alongNm: progress.alongNm, altFt: live.altFt } : null} extras={extras} />
           ) : (
             <Empty>{leg ? 'Getting the leg.' : 'No Journey leg.'}</Empty>
           )
@@ -628,6 +637,9 @@ export function SettingsPage({ settings, onChange, facts }: { settings: Settings
             <Row label="Airport reports" value="aviationweather.gov" />
             <Row label="Winds aloft" value="Weather data by Open-Meteo.com" />
             <Row label="Map terrain" value="Terrain Tiles (Mapzen, on AWS)" />
+            <Row label="Map borders, water, roads" value="Made with Natural Earth" />
+            <Row label="Airspace" value="FAA: United States and close by" />
+            <Row label="Radar" value="RainViewer" />
           </Card>
         </>
       ) : (

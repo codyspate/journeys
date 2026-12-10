@@ -1,17 +1,21 @@
-import { type MouseEvent as ReactMouseEvent, type RefObject, useEffect, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { windAt } from '../core/weather'
 import type { LiveSim } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
 import type { DescentSettings, Leg } from '../shared/journey'
+import type { BasemapView, Bounds, LegExtras, MapAirspace, MapPath } from '../shared/tabletMap'
 import { frequencyLabel, isVor } from '../shared/vorCourse'
 import { Empty, num } from './ui'
 
 /**
  * SPIKE. The tablet's moving map and its side view of the leg. Both are drawn here from scratch for the sim's
- * older browser, which can't run the desktop app's map: the ground is tinted by height from open elevation tiles,
- * and the route, stations, airports and aircraft are drawn over it.
+ * older browser, which can't run the desktop app's map. The ground is tinted by height from open elevation tiles;
+ * borders, water, roads and towns come from the desktop app, cut to the view; airspace, radar, the route, stations,
+ * airports and the aircraft are drawn over them.
  */
 
 type Point = { lat: number; lon: number }
+type Px = { x: number; y: number }
 
 export interface MapAirport extends Point {
   ident: string
@@ -19,7 +23,14 @@ export interface MapAirport extends Point {
   runwayFt: number
 }
 
-export type Bounds = { south: number; west: number; north: number; east: number }
+/** Where the map gets what it draws. Everything comes from the desktop app, so the tablet talks to nothing else. */
+export interface MapSource {
+  airportsIn: (bounds: Bounds, most: number) => Promise<MapAirport[]>
+  basemapIn: (bounds: Bounds, zoom: number) => Promise<BasemapView | null>
+  airspaceIn: (bounds: Bounds, zoom: number) => Promise<MapAirspace[]>
+  /** A map picture as a data: address, or null when there is none. */
+  tile: (kind: 'terrain' | 'radar', zoom: number, x: number, y: number) => Promise<string | null>
+}
 
 /** An element's size in pixels, looked at again now and then, since the sim's browser has no way to be told. */
 export function useSize(ref: RefObject<HTMLElement | null>) {
@@ -46,6 +57,8 @@ export function useSize(ref: RefObject<HTMLElement | null>) {
 const TILE = 256
 const MIN_ZOOM = 3
 const MAX_ZOOM = 10
+/** The radar pictures stop at this zoom; closer in, they are stretched. */
+const RADAR_MAX_ZOOM = 7
 const world = (zoom: number) => TILE * Math.pow(2, zoom)
 const xOf = (lon: number, zoom: number) => ((lon + 180) / 360) * world(zoom)
 const yOf = (lat: number, zoom: number) => {
@@ -58,8 +71,6 @@ const latOf = (y: number, zoom: number) => {
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))
 }
 
-// Open elevation tiles on AWS (Mapzen's Terrain Tiles), free to use with credit. The desktop app shades its map from the same ones.
-const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'
 const WATER = [26, 54, 86]
 /** Height in feet to a color, low green to high pale rock. */
 const RAMP: [number, number, number, number][] = [
@@ -71,6 +82,7 @@ const RAMP: [number, number, number, number][] = [
   [13000, 196, 190, 184]
 ]
 
+/** Turns an elevation tile (height packed into red, green and blue) into shaded ground. */
 function tint(image: ImageData, metersPerPixel: number) {
   const { data } = image
   const heights = new Float32Array(TILE * TILE)
@@ -104,7 +116,7 @@ function tint(image: ImageData, metersPerPixel: number) {
 let tinted: Record<string, ImageData> = {}
 let tintedCount = 0
 
-function TerrainTile({ zoom, x, y, left, top }: { zoom: number; x: number; y: number; left: number; top: number }) {
+function TerrainTile({ source, zoom, x, y, left, top }: { source: MapSource; zoom: number; x: number; y: number; left: number; top: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const context = ref.current?.getContext('2d')
@@ -116,7 +128,6 @@ function TerrainTile({ zoom, x, y, left, top }: { zoom: number; x: number; y: nu
     }
     let current = true
     const image = new Image()
-    image.crossOrigin = 'anonymous'
     image.onload = () => {
       if (!current) return
       try {
@@ -136,12 +147,43 @@ function TerrainTile({ zoom, x, y, left, top }: { zoom: number; x: number; y: nu
         context.clearRect(0, 0, TILE, TILE)
       }
     }
-    image.src = `${TERRAIN_TILES}/${key}.png`
+    source.tile('terrain', zoom, x, y).then(
+      (address) => {
+        if (current && address) image.src = address
+      },
+      () => undefined
+    )
     return () => {
       current = false
     }
+    // The source is the same object for the life of the app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, x, y])
   return <canvas ref={ref} className="m-tile" width={TILE} height={TILE} style={{ left, top }} />
+}
+
+const radarKept: Record<string, { at: number; address: string }> = {}
+
+function RadarTile({ source, zoom, x, y, left, top, size }: { source: MapSource; zoom: number; x: number; y: number; left: number; top: number; size: number }) {
+  const key = `${zoom}/${x}/${y}`
+  const known = radarKept[key] && Date.now() - radarKept[key].at < 5 * 60_000 ? radarKept[key].address : null
+  const [address, setAddress] = useState<string | null>(known)
+  useEffect(() => {
+    if (known) return
+    let current = true
+    source.tile('radar', zoom, x, y).then(
+      (got) => {
+        if (got) radarKept[key] = { at: Date.now(), address: got }
+        if (current) setAddress(got)
+      },
+      () => undefined
+    )
+    return () => {
+      current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return address ? <img className="m-radar" alt="" src={address} style={{ left, top, width: size, height: size }} /> : null
 }
 
 /** Text that stays readable over any ground: a dark outline drawn under the letters. */
@@ -177,17 +219,29 @@ function fit(points: Point[], size: { w: number; h: number }): { center: Point; 
   return { center: { lat: latOf((yOf(north, zoom) + yOf(south, zoom)) / 2, zoom), lon: (west + east) / 2 }, zoom }
 }
 
-export function MoveMap({
-  leg,
-  brief,
-  live,
-  airportsIn
-}: {
-  leg: Leg | null
-  brief: LegBrief | null
-  live: LiveSim
-  airportsIn: (bounds: Bounds, most: number) => Promise<MapAirport[]>
-}) {
+/** What was fetched for one view, with the spot its drawing is measured from. */
+interface Drawn {
+  zoom: number
+  originX: number
+  originY: number
+  base: BasemapView | null
+  air: MapAirspace[]
+}
+
+/** Lines as one drawing instruction, in pixels from an origin, so moving the map moves them without redrawing. */
+const trace = (paths: MapPath[], zoom: number, originX: number, originY: number, closed = false) =>
+  paths
+    .map((path) => {
+      let d = ''
+      for (let i = 0; i < path.length; i += 2) d += `${i ? 'L' : 'M'}${(xOf(path[i], zoom) - originX).toFixed(1)} ${(yOf(path[i + 1], zoom) - originY).toFixed(1)}`
+      return closed ? `${d}Z` : d
+    })
+    .join('')
+
+/** Ceiling over floor in hundreds of feet, as charts print them: 100/SFC, 40/12. */
+const shelf = (area: { floorFt: number; ceilingFt: number }) => `${Math.round(area.ceilingFt / 100)}/${area.floorFt <= 0 ? 'SFC' : Math.round(area.floorFt / 100)}`
+
+export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null; brief: LegBrief | null; live: LiveSim; source: MapSource; weather: boolean }) {
   const holder = useRef<HTMLDivElement>(null)
   const size = useSize(holder)
   const aircraft = live.connected && live.lat !== null && live.lon !== null ? { lat: live.lat, lon: live.lon } : null
@@ -195,6 +249,9 @@ export function MoveMap({
   const [follow, setFollow] = useState(true)
   const [view, setView] = useState<{ center: Point; zoom: number } | null>(null)
   const [airports, setAirports] = useState<MapAirport[]>([])
+  const [drawn, setDrawn] = useState<Drawn | null>(null)
+  const [showAirspace, setShowAirspace] = useState(true)
+  const [showRadar, setShowRadar] = useState(true)
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
 
   const route: Point[] = leg ? [leg.from, ...(leg.vorRoute ?? []), leg.to] : []
@@ -204,8 +261,8 @@ export function MoveMap({
   const center = following ? aircraft! : (view?.center ?? whole.center)
   const cx = xOf(center.lon, zoom)
   const cy = yOf(center.lat, zoom)
-  const px = (point: Point) => ({ x: xOf(point.lon, zoom) - cx + size.w / 2, y: yOf(point.lat, zoom) - cy + size.h / 2 })
-  const inView = (at: { x: number; y: number }, margin = 20) => at.x > -margin && at.y > -margin && at.x < size.w + margin && at.y < size.h + margin
+  const px = (point: Point): Px => ({ x: xOf(point.lon, zoom) - cx + size.w / 2, y: yOf(point.lat, zoom) - cy + size.h / 2 })
+  const inView = (at: Px, margin = 20) => at.x > -margin && at.y > -margin && at.x < size.w + margin && at.y < size.h + margin
 
   const bounds: Bounds = {
     south: latOf(cy + size.h / 2, zoom),
@@ -213,39 +270,75 @@ export function MoveMap({
     west: lonOf(cx - size.w / 2, zoom),
     east: lonOf(cx + size.w / 2, zoom)
   }
-  const boundsKey = size.w ? [bounds.south, bounds.west, bounds.north, bounds.east].map((value) => value.toFixed(zoom > 7 ? 1 : 0)).join(',') : ''
-  const ask = useRef(airportsIn)
-  ask.current = airportsIn
+  // Rounded to about a sixth of the view, so a small move doesn't ask again; what is asked for reaches past the edges.
+  const grain = size.w ? Math.max(0.05, (bounds.east - bounds.west) / 6) : 1
+  const snap = (value: number) => Math.round(value / grain) * grain
+  const boundsKey = size.w ? `${zoom}:${[bounds.south, bounds.west, bounds.north, bounds.east].map((value) => snap(value).toFixed(2)).join(',')}` : ''
   useEffect(() => {
     if (!boundsKey) return
     let current = true
+    const wide: Bounds = { south: snap(bounds.south) - grain, west: snap(bounds.west) - grain, north: snap(bounds.north) + grain, east: snap(bounds.east) + grain }
     const timer = setTimeout(() => {
-      ask.current(bounds, 36).then(
+      source.airportsIn(bounds, 36).then(
         (found) => current && setAirports(found),
         () => undefined
       )
-    }, 350)
+      Promise.all([source.basemapIn(wide, zoom).catch(() => null), source.airspaceIn(wide, zoom).catch(() => [])]).then(([base, air]) => {
+        if (current) setDrawn({ zoom, originX: xOf(wide.west, zoom), originY: yOf(wide.north, zoom), base, air })
+      })
+    }, 300)
     return () => {
       current = false
       clearTimeout(timer)
     }
-    // The key stands for the bounds, rounded so a small move doesn't ask again.
+    // The key stands for the view; the source is the same object for the life of the app.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey])
 
+  const ground = useMemo(() => {
+    if (!drawn?.base) return null
+    const { base, zoom: z, originX, originY } = drawn
+    return {
+      lakes: trace(base.lakes, z, originX, originY, true),
+      rivers: trace(base.rivers, z, originX, originY),
+      roads: trace(base.roads, z, originX, originY),
+      smallRoads: trace(base.smallRoads, z, originX, originY),
+      states: trace(base.states, z, originX, originY),
+      borders: trace(base.borders, z, originX, originY)
+    }
+  }, [drawn])
+  const air = useMemo(() => {
+    if (!drawn) return null
+    const of = (cls: string) =>
+      trace(
+        drawn.air.filter((area) => area.cls === cls).map((area) => area.ring),
+        drawn.zoom,
+        drawn.originX,
+        drawn.originY,
+        true
+      )
+    return { B: of('B'), C: of('C'), D: of('D') }
+  }, [drawn])
+  const fresh = drawn !== null && drawn.zoom === zoom
+  const shift = drawn ? `translate(${(drawn.originX - cx + size.w / 2).toFixed(1)} ${(drawn.originY - cy + size.h / 2).toFixed(1)})` : undefined
+
   const tiles: { key: string; x: number; y: number; left: number; top: number }[] = []
+  const radar: { key: string; x: number; y: number; left: number; top: number }[] = []
+  const radarZoom = Math.min(zoom, RADAR_MAX_ZOOM)
+  const radarSize = TILE * Math.pow(2, zoom - radarZoom)
   if (size.w > 0) {
-    const count = Math.pow(2, zoom)
-    const firstX = Math.floor((cx - size.w / 2) / TILE)
-    const lastX = Math.floor((cx + size.w / 2) / TILE)
-    const firstY = Math.max(0, Math.floor((cy - size.h / 2) / TILE))
-    const lastY = Math.min(count - 1, Math.floor((cy + size.h / 2) / TILE))
-    for (let ty = firstY; ty <= lastY; ty++) {
-      for (let tx = firstX; tx <= lastX; tx++) {
-        const wrapped = ((tx % count) + count) % count
-        tiles.push({ key: `${zoom}/${tx}/${ty}`, x: wrapped, y: ty, left: Math.round(tx * TILE - cx + size.w / 2), top: Math.round(ty * TILE - cy + size.h / 2) })
+    const cover = (tile: number, tileZoom: number, into: typeof tiles) => {
+      const count = Math.pow(2, tileZoom)
+      const firstY = Math.max(0, Math.floor((cy - size.h / 2) / tile))
+      const lastY = Math.min(count - 1, Math.floor((cy + size.h / 2) / tile))
+      for (let ty = firstY; ty <= lastY; ty++) {
+        for (let tx = Math.floor((cx - size.w / 2) / tile); tx <= Math.floor((cx + size.w / 2) / tile); tx++) {
+          into.push({ key: `${tileZoom}/${tx}/${ty}`, x: ((tx % count) + count) % count, y: ty, left: Math.round(tx * tile - cx + size.w / 2), top: Math.round(ty * tile - cy + size.h / 2) })
+        }
       }
     }
+    cover(TILE, zoom, tiles)
+    if (weather && showRadar) cover(radarSize, radarZoom, radar)
   }
 
   const setZoom = (next: number) => setView({ center, zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)) })
@@ -265,26 +358,90 @@ export function MoveMap({
 
   const ends = leg ? [leg.from.ident, leg.to.ident] : []
   const routePx = route.map(px)
-  const towns = zoom >= 7 && brief ? brief.navLog.filter((row) => row.kind === 'town') : []
+  const checkpoints = zoom >= 7 && brief ? brief.navLog.filter((row) => row.kind === 'town') : []
   const plane = aircraft ? px(aircraft) : null
-  // Airports with the longest runways first, leaving out any that would sit on top of the route or each other.
-  const taken = [...routePx, ...towns.map(px)]
-  const shown: { airport: MapAirport; at: { x: number; y: number } }[] = []
+  // Labels in order of what matters, leaving out any that would sit on top of one already placed.
+  const taken: Px[] = [...routePx, ...checkpoints.map(px)]
+  const clear = (at: Px, wide: number) => inView(at, 0) && !taken.some((other) => Math.abs(other.x - at.x) < wide && Math.abs(other.y - at.y) < 26)
+  const shown: { airport: MapAirport; at: Px }[] = []
   for (const airport of airports) {
     if (ends.indexOf(airport.ident) >= 0) continue
     const at = px(airport)
-    if (!inView(at, 0) || taken.some((other) => Math.abs(other.x - at.x) < 70 && Math.abs(other.y - at.y) < 26)) continue
+    if (!clear(at, 70)) continue
     taken.push(at)
     shown.push({ airport, at })
   }
+  const towns: { name: string; at: Px }[] = []
+  for (const town of fresh && drawn?.base ? drawn.base.towns : []) {
+    const at = px(town)
+    if (!clear(at, 90)) continue
+    taken.push(at)
+    towns.push({ name: town.name, at })
+  }
+  const shelves =
+    fresh && showAirspace && zoom >= 8 && drawn
+      ? drawn.air
+          .filter((area) => area.cls !== 'D')
+          .map((area) => {
+            // Labeled at the middle of its north edge, which is where a shelf is narrowest to read across.
+            let north = -90
+            let lon = 0
+            for (let i = 0; i < area.ring.length; i += 2) {
+              if (area.ring[i + 1] > north) {
+                north = area.ring[i + 1]
+                lon = area.ring[i]
+              }
+            }
+            const at = px({ lat: north, lon })
+            return { area, at: { x: at.x, y: at.y + 14 } }
+          })
+          .filter(({ at }) => inView(at, 0))
+      : []
+
+  const credits = ['Natural Earth', 'Terrain Tiles']
+  if (showAirspace) credits.push('FAA')
+  if (weather && showRadar) credits.push('RainViewer')
 
   return (
     <div className="m-map" ref={holder} onMouseDown={down} onMouseMove={move} onMouseUp={up} onMouseLeave={up}>
       {tiles.map((tile) => (
-        <TerrainTile key={tile.key} zoom={zoom} x={tile.x} y={tile.y} left={tile.left} top={tile.top} />
+        <TerrainTile key={tile.key} source={source} zoom={zoom} x={tile.x} y={tile.y} left={tile.left} top={tile.top} />
+      ))}
+      {size.w > 0 && fresh && ground && (
+        <svg className="m-over" width={size.w} height={size.h}>
+          <g transform={shift}>
+            <path d={ground.lakes} className="b-lake" />
+            <path d={ground.rivers} className="b-river" />
+            <path d={ground.smallRoads} className="b-road small" />
+            <path d={ground.roads} className="b-road-edge" />
+            <path d={ground.roads} className="b-road" />
+            <path d={ground.states} className="b-state" />
+            <path d={ground.borders} className="b-border-edge" />
+            <path d={ground.borders} className="b-border" />
+          </g>
+        </svg>
+      )}
+      {radar.map((tile) => (
+        <RadarTile key={tile.key} source={source} zoom={radarZoom} x={tile.x} y={tile.y} left={tile.left} top={tile.top} size={radarSize} />
       ))}
       {size.w > 0 && (
         <svg className="m-over" width={size.w} height={size.h}>
+          {fresh && showAirspace && air && (
+            <g transform={shift}>
+              <path d={air.D} className="a-ring d" />
+              <path d={air.C} className="a-ring c" />
+              <path d={air.B} className="a-ring b" />
+            </g>
+          )}
+          {shelves.map(({ area, at }, i) => (
+            <Label key={`shelf-${i}`} x={at.x} y={at.y} text={shelf(area)} kind={`shelf ${area.cls.toLowerCase()}`} anchor="middle" />
+          ))}
+          {towns.map((town) => (
+            <g key={`town-${town.name}-${town.at.x.toFixed(0)}`}>
+              <rect x={town.at.x - 3} y={town.at.y - 3} width={6} height={6} className="m-town-dot" />
+              <Label x={town.at.x + 8} y={town.at.y + 4} text={town.name} kind="town" />
+            </g>
+          ))}
           {shown.map(({ airport, at }) => (
             <g key={airport.ident}>
               <circle cx={at.x} cy={at.y} r={5} className="m-airport" />
@@ -293,11 +450,11 @@ export function MoveMap({
           ))}
           {routePx.length > 1 && <polyline points={routePx.map((at) => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')} className="m-route-edge" />}
           {routePx.length > 1 && <polyline points={routePx.map((at) => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')} className="m-route" />}
-          {towns.map((row, i) => {
+          {checkpoints.map((row, i) => {
             const at = px(row)
             if (!inView(at)) return null
             return (
-              <g key={`town-${i}`}>
+              <g key={`checkpoint-${i}`}>
                 <rect x={at.x - 4} y={at.y - 4} width={8} height={8} transform={`rotate(45 ${at.x.toFixed(1)} ${at.y.toFixed(1)})`} className="m-town" />
                 <Label x={at.x + 10} y={at.y + 4} text={row.name} kind="small" />
               </g>
@@ -351,8 +508,18 @@ export function MoveMap({
           {flying ? 'Aircraft' : 'Whole leg'}
         </button>
       </div>
-      <span className="m-north">N</span>
-      <span className="m-credit">Terrain Tiles</span>
+      <div className="m-layers">
+        <span className="m-north">N</span>
+        <button type="button" className={showAirspace ? 'on' : undefined} aria-pressed={showAirspace} onClick={() => setShowAirspace(!showAirspace)}>
+          Airspace
+        </button>
+        {weather && (
+          <button type="button" className={showRadar ? 'on' : undefined} aria-pressed={showRadar} onClick={() => setShowRadar(!showRadar)}>
+            Radar
+          </button>
+        )}
+      </div>
+      <span className="m-credit">{credits.join(', ')}</span>
     </div>
   )
 }
@@ -364,17 +531,33 @@ const step = (span: number, about: number) => {
   return (lead < 1.5 ? 1 : lead < 3.5 ? 2 : lead < 7.5 ? 5 : 10) * size
 }
 
-/** The leg from the side: the ground, the planned cruise and descent, the checkpoints, and the aircraft. */
+/**
+ * A wind barb with its foot at 0,0 and its staff pointing up, to be turned to where the wind is from: a long
+ * stroke for each 10 kt, a short one for 5, a flag for 50.
+ */
+function barb(kts: number): string {
+  let left = Math.round(kts / 5) * 5
+  let d = 'M0 0V-20'
+  let at = -20
+  for (; left >= 50; left -= 50, at += 6) d += `M0 ${at}L9 ${at + 2}L0 ${at + 5}Z`
+  for (; left >= 10; left -= 10, at += 4) d += `M0 ${at}L9 ${at - 4}`
+  if (left >= 5) d += `M0 ${at === -20 ? at + 4 : at}L5 ${(at === -20 ? at + 4 : at) - 2}`
+  return d
+}
+
+/** The leg from the side: the ground, airspace, winds, the planned cruise and descent, the checkpoints, and the aircraft. */
 export function Profile({
   leg,
   brief,
   descent,
-  aircraft
+  aircraft,
+  extras
 }: {
   leg: Leg
   brief: LegBrief
   descent: DescentSettings | null
   aircraft: { alongNm: number; altFt: number } | null
+  extras: LegExtras | null
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const size = useSize(holder)
@@ -391,6 +574,7 @@ export function Profile({
   const x = (nm: number) => left + (Math.max(0, Math.min(totalNm, nm)) / (totalNm || 1)) * w
   const y = (ft: number) => top + h - (Math.max(0, Math.min(ceiling, ft)) / ceiling) * h
   const ground = [`${left},${top + h}`, ...profile.map((point) => `${x(point.alongNm).toFixed(1)},${y(point.groundFt).toFixed(1)}`), `${left + w},${top + h}`].join(' ')
+  const groundAt = (nm: number) => profile.reduce((best, point) => (Math.abs(point.alongNm - nm) < Math.abs(best.alongNm - nm) ? point : best), profile[0]).groundFt
 
   const levelOffFt = descent && brief.arrival ? brief.arrival.elevationFt + descent.arriveAboveFieldFt : null
   const todNm = levelOffFt !== null && descent ? Math.max(0, totalNm - Math.max(0, cruise.suggestedFt - levelOffFt) / (Math.tan((descent.angleDeg * Math.PI) / 180) * 6076.12)) : totalNm
@@ -414,6 +598,17 @@ export function Profile({
       return true
     })
 
+  // Winds at two heights between each pair of height lines, wherever that is clear of the ground.
+  const barbs = (extras?.winds ?? []).flatMap((column) =>
+    feetTicks
+      .flatMap((ft) => [ft + feetStep / 4, ft + (feetStep * 3) / 4])
+      .filter((ft) => ft < ceiling && ft > groundAt(column.alongNm) + feetStep / 4)
+      // Kept a barb's length inside each end, so none hangs off the edge.
+      .map((ft) => ({ nm: Math.max(totalNm * 0.03, Math.min(totalNm * 0.97, column.alongNm)), ft, wind: windAt({ at: 0, levels: column.levels }, ft) }))
+  )
+  // An area only as wide as a line still needs to be seen.
+  const areas = (extras?.airspace ?? []).filter((area) => area.floorFt < ceiling).map((area) => ({ ...area, x1: x(area.fromNm), width: Math.max(3, x(area.toNm) - x(area.fromNm)) }))
+
   return (
     <div className="p-profile" ref={holder}>
       {size.w > 0 && (
@@ -436,6 +631,23 @@ export function Profile({
           {pills.map((pill) => (
             <line key={`drop-${pill.text}-${pill.at}`} x1={x(pill.at)} x2={x(pill.at)} y1={top} y2={top + h} className="p-grid" />
           ))}
+          {areas.map((area, i) => (
+            <g key={`area-${i}`} className={`p-area ${area.cls.toLowerCase()}`}>
+              <rect x={area.x1} y={y(area.ceilingFt)} width={area.width} height={Math.max(2, y(area.floorFt) - y(area.ceilingFt))} />
+              {area.width > 16 && (
+                <text x={area.x1 + area.width / 2} y={y(area.ceilingFt) + 13} textAnchor="middle">
+                  {area.cls}
+                </text>
+              )}
+            </g>
+          ))}
+          {barbs.map((item, i) =>
+            item.wind.kts < 3 ? (
+              <circle key={`barb-${i}`} cx={x(item.nm)} cy={y(item.ft)} r={3} className="p-barb" />
+            ) : (
+              <path key={`barb-${i}`} d={barb(item.wind.kts)} transform={`translate(${x(item.nm).toFixed(1)} ${y(item.ft).toFixed(1)}) rotate(${Math.round(item.wind.fromTrue)})`} className="p-barb" />
+            )
+          )}
           <polygon points={ground} fill="url(#p-ground)" />
           <polyline points={path.join(' ')} className="p-path" />
           {nmTicks.map((nm) => (

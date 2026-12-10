@@ -8,7 +8,8 @@ import type { JourneysApi } from '../shared/types'
 import type { WeatherNear } from '../shared/weather'
 import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
-import type { Bounds, MapAirport } from './map'
+import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabletMap'
+import type { MapAirport, MapSource } from './map'
 import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
@@ -58,8 +59,10 @@ if (DEMO) {
   }
   api.liveSim = async (): Promise<LiveSim> => {
     const next = await leg()
-    const to = next?.vorRoute?.[0] ?? next?.to
-    const part = 0.55
+    // `?demo=0.9` puts the aircraft that share of the way from departure to arrival; plain `?demo` leaves it early on.
+    const share = Number((/demo=([\d.]+)/.exec(location.search) ?? [])[1])
+    const to = share ? next?.to : (next?.vorRoute?.[0] ?? next?.to)
+    const part = share || 0.55
     return {
       connected: true,
       aircraftKey: 'demo',
@@ -69,7 +72,7 @@ if (DEMO) {
       onGround: false,
       nearAirport: null,
       headingTrue: 14,
-      altFt: 13480,
+      altFt: share > 0.9 ? 5200 : 13480,
       gsKts: 164,
       paused: false,
       flightId: 'demo'
@@ -161,7 +164,12 @@ const PAGES: { key: PageKey; label: string }[] = [
   { key: 'more', label: 'More' }
 ]
 
-const airportsIn = (bounds: Bounds, most: number) => call('tabletAirportsIn', [bounds, most]) as Promise<MapAirport[]>
+const source: MapSource = {
+  airportsIn: (bounds: Bounds, most: number) => call('tabletAirportsIn', [bounds, most]) as Promise<MapAirport[]>,
+  basemapIn: (bounds, zoom) => call('tabletBasemapIn', [bounds, zoom]) as Promise<BasemapView | null>,
+  airspaceIn: (bounds, zoom) => call('tabletAirspaceIn', [bounds, zoom]) as Promise<MapAirspace[]>,
+  tile: (kind, zoom, x, y) => call('tabletTile', [kind, zoom, x, y]) as Promise<string | null>
+}
 
 function Tablet() {
   const holder = useRef<HTMLDivElement>(null)
@@ -189,6 +197,7 @@ function Tablet() {
   const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}`)
   const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}`)
   const brief = other ? viewedBrief.value : nextBrief.value
+  const extras = usePolled<LegExtras | null>(journey && nextLeg ? () => call('tabletLegExtras', [journey.id, nextLeg.id]) as Promise<LegExtras | null> : null, 600_000, `extras-${journey?.id}-${nextLeg?.id}`)
 
   const change = (changes: Partial<Settings>) => void window.journeys.updateSettings(changes).then(() => setSettingsAsk((n) => n + 1))
   const state = live.failed ? 'Desktop app not answering' : flying ? 'In flight' : sim.connected ? 'On the ground' : 'Waiting for the sim'
@@ -246,7 +255,9 @@ function Tablet() {
             here={here.value}
             onRefreshWeather={() => setWeatherAsk((n) => n + 1)}
             cabin={cabin.value}
-            airportsIn={airportsIn}
+            source={source}
+            weather={settings.value?.weather !== false}
+            extras={extras.value}
           />
         ) : page === 'plan' ? (
           journey && viewed ? (

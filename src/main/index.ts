@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { classifyAircraft } from '../core/aircraftClass'
 import { AirframeTracker } from '../core/airframes'
+import { airspaceAlong, airspaceIn, type AirspaceRow, alongRoute } from '../core/airspace'
+import { type Basemap, basemapIn, type PlaceRow, townsIn } from '../core/basemap'
 import { checkDescent, DescentWatcher } from '../core/descent'
 import { journeySummary } from '../core/journeySummary'
 import { FlightRecorder, hasPosition } from '../core/recorder'
@@ -21,6 +23,7 @@ import {
   SIM_PAUSED_ITSELF,
   type TelemetrySample
 } from '../shared/logbook'
+import type { BasemapView, Bounds, LegExtras } from '../shared/tabletMap'
 import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
@@ -157,6 +160,78 @@ void app.whenReady().then(() => {
         .sort((a, b) => b.runwayFt - a.runwayFt)
         .slice(0, Math.max(1, Math.min(80, Number(most) || 30)))
         .map(({ ident, name, lat, lon, runwayFt }) => ({ ident, name, lat, lon, runwayFt }))
+    }
+  }
+  // SPIKE. What the tablet's map draws under and over the route. Each file is read the first time it is wanted.
+  if (tabletCalls) {
+    const resource = <T,>(name: string) => {
+      let kept: T | null = null
+      return () => (kept ??= JSON.parse(readFileSync(join(app.getAppPath(), 'resources', name), 'utf8')) as T)
+    }
+    const basemap = resource<Basemap>('basemap.json')
+    const places = resource<PlaceRow[]>('places.json')
+    const airspace = resource<AirspaceRow[]>('airspace.json')
+    const boundsOf = (asked: unknown): Bounds | null => {
+      const box = (asked ?? {}) as Record<string, unknown>
+      const bounds = { south: Number(box.south), west: Number(box.west), north: Number(box.north), east: Number(box.east) }
+      return Object.values(bounds).every(Number.isFinite) ? bounds : null
+    }
+    const zoomOf = (asked: unknown) => Math.max(0, Math.min(12, Math.round(Number(asked)) || 0))
+    tabletCalls.tabletBasemapIn = (asked: unknown, zoom: unknown): BasemapView | null => {
+      const bounds = boundsOf(asked)
+      return bounds ? { ...basemapIn(basemap(), bounds, zoomOf(zoom)), towns: townsIn(places(), bounds, zoomOf(zoom), 14) } : null
+    }
+    tabletCalls.tabletAirspaceIn = (asked: unknown, zoom: unknown) => {
+      const bounds = boundsOf(asked)
+      return bounds ? airspaceIn(airspace(), bounds, zoomOf(zoom)) : []
+    }
+    // The airspace a leg crosses and the winds along it, for the side view.
+    tabletCalls.tabletLegExtras = async (journeyId: unknown, legId: unknown): Promise<LegExtras | null> => {
+      const leg = journeys.list().find((journey) => journey.id === journeyId)?.legs.find((candidate) => candidate.id === legId)
+      if (!leg) return null
+      const route = [leg.from, ...(leg.vorRoute ?? []), leg.to]
+      const spots = alongRoute(route, Math.max(20, leg.distanceNm / 6))
+      const columns = weatherOn() ? await Promise.all(spots.map((spot) => soon(weather.aloft(spot.lat, spot.lon)))) : []
+      const winds = spots.flatMap((spot, i) => (columns[i] ? [{ alongNm: spot.alongNm, levels: columns[i]!.levels }] : []))
+      return { airspace: airspaceAlong(airspace(), route), winds: winds.length ? winds : null }
+    }
+    // Map pictures, fetched here so the tablet only ever talks to this computer. Kept in memory for a while.
+    const tiles = new Map<string, { at: number; value: Promise<string | null> }>()
+    let radarFrame: { at: number; path: Promise<string | null> } | null = null
+    const picture = async (url: string): Promise<string | null> => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+      if (!response.ok) return null
+      return `data:image/png;base64,${Buffer.from(await response.arrayBuffer()).toString('base64')}`
+    }
+    const latestRadar = () => {
+      if (!radarFrame || Date.now() - radarFrame.at > 5 * 60_000) {
+        const path = fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: AbortSignal.timeout(8000) })
+          .then((response) => response.json() as Promise<{ host?: string; radar?: { past?: { path?: string }[] } }>)
+          .then((maps) => (maps.host && maps.radar?.past?.length ? `${maps.host}${maps.radar.past[maps.radar.past.length - 1].path}` : null))
+          .catch(() => null)
+        radarFrame = { at: Date.now(), path }
+      }
+      return radarFrame.path
+    }
+    tabletCalls.tabletTile = (kind: unknown, z: unknown, x: unknown, y: unknown) => {
+      const [zoom, column, row] = [z, x, y].map((value) => Math.round(Number(value)))
+      const count = Math.pow(2, zoom)
+      if (!(zoom >= 0 && zoom <= 12 && column >= 0 && column < count && row >= 0 && row < count)) return null
+      if (kind !== 'terrain' && kind !== 'radar') return null
+      if (kind === 'radar' && (!weatherOn() || zoom > 7)) return null
+      const key = `${kind}/${zoom}/${column}/${row}`
+      const known = tiles.get(key)
+      if (known && Date.now() - known.at < (kind === 'radar' ? 5 * 60_000 : 24 * 3_600_000)) return known.value
+      const value =
+        kind === 'terrain'
+          ? picture(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${column}/${row}.png`)
+          : latestRadar().then((frame) => (frame ? picture(`${frame}/256/${zoom}/${column}/${row}/2/1_1.png`) : null))
+      const kept = value.catch(() => null)
+      if (tiles.size > 600) tiles.clear()
+      tiles.set(key, { at: Date.now(), value: kept })
+      // A picture that didn't come is asked for again next time.
+      void kept.then((got) => got === null && tiles.get(key)?.value === kept && tiles.delete(key))
+      return kept
     }
   }
   ipcMain.handle('logbook:delete', (_event, flightId: string) => {
