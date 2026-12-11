@@ -1672,3 +1672,132 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+/* Planning in portrait: the list, then what was picked from it, one at a time */
+.pl.narrow .pl-list {
+  flex: 1;
+  width: auto;
+  border-right: 0;
+}
+
+.pl.narrow .pl-detail {
+  flex-direction: column;
+}
+
+.pl.narrow .pl-map {
+  flex: 2;
+  min-height: 200px;
+}
+
+.pl.narrow .pl-plan {
+  flex: 3;
+  width: auto;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+
+.pl-seg {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  margin-bottom: 10px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+
+.journeys-efb .pl-seg button {
+  flex: 1;
+  height: 40px;
+  color: var(--muted);
+  text-align: center;
+  border-radius: 8px;
+}
+
+.journeys-efb .pl-seg button.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+}
+
+.journeys-efb .pl-back {
+  height: 44px;
+  padding: 0 14px;
+  margin: 0 0 10px;
+  color: var(--accent);
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+.pl-journal {
+  margin-top: 6px;
+  font-size: 14px;
+  font-style: italic;
+}
+
+/* Home pieces: readiness, fuel choices, places, the finished-Journey summary */
+.journeys-efb .h-wide {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+}
+
+.h-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.t-card-head + .h-place {
+  border-top: 0;
+}
+
+.h-place-main {
+  flex: 1;
+  min-width: 180px;
+  padding-right: 10px;
+}
+
+.h-place-main strong {
+  display: block;
+  font-size: 16px;
+}
+
+.h-place-main span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.h-tag {
+  flex: none;
+  padding: 3px 10px;
+  margin-right: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+.h-tag.home {
+  color: var(--good);
+}
+
+.h-tag.want {
+  color: var(--accent);
+}
+
+.journeys-efb .h-place .f-link {
+  height: 44px;
+}
+
+.h-summary-title {
+  margin-bottom: 12px;
+  font-family: var(--bold);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+}

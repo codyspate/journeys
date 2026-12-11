@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import type { FlightJournal } from '../shared/logbook'
 import type { LiveSim } from '../shared/airframe'
 import { type Airport, type Journey, type JourneySettings, type Leg, NO_LIMITS, type Performance, PERFORMANCE_PRESETS, type RouteEdit, type RouteLimits } from '../shared/journey'
 import { isVor, routeSegments } from '../shared/vorCourse'
@@ -7,6 +8,7 @@ import { currentJourney, hoursMinutes } from '../renderer/src/homeState'
 import { legNotes } from '../renderer/src/legNotes'
 import { guidance, pointLabel } from '../renderer/src/VorRouteList'
 import { type MapSource, MoveMap } from './map'
+import { Places, SummaryCard } from './home'
 import { Card, Empty, Scroll, Switch } from './ui'
 
 /**
@@ -14,7 +16,7 @@ import { Card, Empty, Scroll, Switch } from './ui'
  * Only in the desktop window for now, since the tablet can't yet ask the desktop app to change a Journey.
  */
 
-function Field({ label, children, small }: { label: string; children: ReactNode; small?: boolean }) {
+export function Field({ label, children, small }: { label: string; children: ReactNode; small?: boolean }) {
   return (
     <label className={small ? 'f-field small' : 'f-field'}>
       <span>{label}</span>
@@ -39,7 +41,7 @@ function NumberBox({ label, value, onChange, optional }: { label: string; value:
 }
 
 /** Finds an airport by ICAO, city or name, with the matches listed under the box to pick from. */
-function AirportBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+export function AirportBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const [results, setResults] = useState<Airport[]>([])
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -130,7 +132,11 @@ function SettingsFields({ settings, onChange }: { settings: JourneySettings; onC
       <h4 className="f-head">Terrain and water</h4>
       <div className="f-row">
         <NumberBox label="Highest you'll fly (ft)" value={limits.maxAltitudeFt} onChange={limit('maxAltitudeFt')} optional />
-        <NumberBox label="Terrain clearance (ft)" value={limits.terrainClearanceFt} onChange={(value) => onChange({ ...settings, limits: { ...limits, terrainClearanceFt: value ?? 0 } })} />
+        <NumberBox
+          label="Terrain clearance (ft)"
+          value={limits.terrainClearanceFt}
+          onChange={(value) => onChange({ ...settings, limits: { ...limits, terrainClearanceFt: value ?? 0 } })}
+        />
         <NumberBox label="Highest airport (ft)" value={limits.maxAirportElevationFt} onChange={limit('maxAirportElevationFt')} optional />
         <NumberBox label="Longest water crossing (nm)" value={limits.maxWaterNm} onChange={limit('maxWaterNm')} optional />
       </div>
@@ -154,10 +160,10 @@ function SettingsFields({ settings, onChange }: { settings: JourneySettings; onC
   )
 }
 
-function NewJourney({ onCreated }: { onCreated: (journey: Journey) => void }) {
+function NewJourney({ onCreated, from = '', to = '', back }: { onCreated: (journey: Journey) => void; from?: string; to?: string; back?: ReactNode }) {
   const [name, setName] = useState('')
-  const [origin, setOrigin] = useState('')
-  const [destination, setDestination] = useState('')
+  const [origin, setOrigin] = useState(from)
+  const [destination, setDestination] = useState(to)
   const [settings, setSettings] = useState<JourneySettings>({ performance: PERFORMANCE_PRESETS[0], maxLegMinutes: 180, limits: NO_LIMITS })
   const [error, setError] = useState<string | null>(null)
   const create = async () => {
@@ -170,6 +176,7 @@ function NewJourney({ onCreated }: { onCreated: (journey: Journey) => void }) {
   }
   return (
     <Scroll>
+      {back}
       <div className="t-leg">
         <h2>Plan a Journey</h2>
       </div>
@@ -271,7 +278,8 @@ function LegCard({
   changing,
   onChanging,
   onEdit,
-  onBrief
+  onBrief,
+  journal
 }: {
   journey: Journey
   leg: Leg
@@ -280,6 +288,8 @@ function LegCard({
   onChanging: (on: boolean) => void
   onEdit: (edit: RouteEdit) => void
   onBrief: (legId: string) => void
+  /** The note and photos kept for this leg's flight, once flown. */
+  journal?: FlightJournal
 }) {
   const [radio, setRadio] = useState(false)
   const editable = journey.status === 'active' && leg.status === 'planned'
@@ -311,6 +321,12 @@ function LegCard({
             {note}
           </p>
         ))}
+      {journal?.note && <p className="pl-journal">{journal.note}</p>}
+      {journal && journal.photoCount > 0 && (
+        <p className="f-note">
+          {journal.photoCount} {journal.photoCount === 1 ? 'photo' : 'photos'} in the Logbook
+        </p>
+      )}
       {editable && changing && (
         <ChangeAirport
           label={isDestination ? 'New destination' : `Stop instead of ${ident}`}
@@ -436,7 +452,30 @@ function RouteSettings({ settings, onApply }: { settings: JourneySettings; onApp
   )
 }
 
-export function PlanningPage({ live, source, weather, onChanged, onBrief }: { live: LiveSim; source: MapSource; weather: boolean; onChanged: () => void; onBrief: (journeyId: string, legId: string) => void }) {
+export function PlanningPage({
+  wide,
+  live,
+  source,
+  weather,
+  onChanged,
+  onBrief,
+  account
+}: {
+  /** Room for the list, the map and the plan side by side. Otherwise one at a time, portrait. */
+  wide: boolean
+  live: LiveSim
+  source: MapSource
+  weather: boolean
+  onChanged: () => void
+  onBrief: (journeyId: string, legId: string) => void
+  /** What the open Journey earned and cost, when passengers and cargo are on. */
+  account?: (journey: Journey) => ReactNode
+}) {
+  const [section, setSection] = useState<'journeys' | 'places'>('journeys')
+  // In portrait: the list, or what was picked from it.
+  const [view, setView] = useState<'list' | 'detail'>('detail')
+  const [prefill, setPrefill] = useState<{ from?: string; to?: string; key: number }>({ key: 0 })
+  const [journals, setJournals] = useState<Record<string, FlightJournal>>({})
   const [journeys, setJourneys] = useState<Journey[] | null>(null)
   // null with `fresh` set is the new-Journey form; null without it waits for the list to pick the Journey under way.
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -447,7 +486,8 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
   // Re-planning a long Journey takes a few seconds, so the page says it is at work.
   const [busy, setBusy] = useState(0)
 
-  const replace = (journey: Journey) => setJourneys((all) => (all?.some((known) => known.id === journey.id) ? all.map((known) => (known.id === journey.id ? journey : known)) : [journey, ...(all ?? [])]))
+  const replace = (journey: Journey) =>
+    setJourneys((all) => (all?.some((known) => known.id === journey.id) ? all.map((known) => (known.id === journey.id ? journey : known)) : [journey, ...(all ?? [])]))
   useEffect(() => {
     void window.journeys.listJourneys().then((list) => {
       setJourneys(list)
@@ -484,38 +524,86 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
     void run(() => window.journeys.editRoute(id, change))
   }
   const open = (journey: Journey) => {
+    setView('detail')
+    setSection('journeys')
     setFresh(false)
     setSelectedId(journey.id)
     setChanging(null)
     void run(() => window.journeys.openJourney(journey.id))
   }
 
+  const flownIds = selected?.legs.flatMap((leg) => (leg.flightId ? [leg.flightId] : [])).join(',') ?? ''
+  useEffect(() => {
+    if (!flownIds) return setJournals({})
+    void window.journeys.flightJournals(flownIds.split(',')).then(setJournals)
+  }, [flownIds])
+  const here = live.nearAirport?.ident
+  const planTo = (to: string) => {
+    setPrefill((current) => ({ from: here, to, key: current.key + 1 }))
+    setSection('journeys')
+    setFresh(true)
+    setView('detail')
+  }
+  const back = wide ? null : (
+    <button type="button" className="pl-back" onClick={() => setView('list')}>
+      Back to Journeys
+    </button>
+  )
   const planned = selected?.legs.filter((leg) => leg.status === 'planned') ?? []
   const stops = selected ? [selected.origin, ...selected.legs.map((leg) => leg.to)] : []
   const canChangeOrigin = selected?.status === 'active' && selected.legs.every((leg) => leg.status === 'planned')
 
+  const places = <Places from={here} onPlan={planTo} />
   return (
-    <div className="pl">
-      <div className="pl-list">
-        <button type="button" className={fresh ? 'pl-new on' : 'pl-new'} onClick={() => setFresh(true)}>
-          New Journey
-        </button>
-        <div className="pl-list-scroll">
-          {journeys?.map((journey) => (
-            <button key={journey.id} type="button" className={journey.id === selected?.id ? 'pl-pick on' : 'pl-pick'} onClick={() => open(journey)}>
-              <strong>{journey.name}</strong>
-              <span>
-                {journey.legs.filter((leg) => leg.status === 'flown').length} of {journey.legs.length} legs flown
-                {journey.status === 'complete' ? ', complete' : ''}
-              </span>
+    <div className={wide ? 'pl' : 'pl narrow'}>
+      {(wide || view === 'list') && (
+        <div className="pl-list">
+          <div className="pl-seg">
+            <button type="button" className={section === 'journeys' ? 'on' : undefined} aria-pressed={section === 'journeys'} onClick={() => setSection('journeys')}>
+              Journeys
             </button>
-          ))}
-          {journeys?.length === 0 && <Empty>Nothing planned yet.</Empty>}
+            <button type="button" className={section === 'places' ? 'on' : undefined} aria-pressed={section === 'places'} onClick={() => setSection('places')}>
+              Places
+            </button>
+          </div>
+          {section === 'journeys' && (
+            <button
+              type="button"
+              className={fresh ? 'pl-new on' : 'pl-new'}
+              onClick={() => {
+                setPrefill((current) => ({ key: current.key + 1 }))
+                setFresh(true)
+                setView('detail')
+              }}
+            >
+              New Journey
+            </button>
+          )}
+          <div className="pl-list-scroll">
+            {section === 'journeys' &&
+              journeys?.map((journey) => (
+                <button key={journey.id} type="button" className={journey.id === selected?.id ? 'pl-pick on' : 'pl-pick'} onClick={() => open(journey)}>
+                  <strong>{journey.name}</strong>
+                  <span>
+                    {journey.legs.filter((leg) => leg.status === 'flown').length} of {journey.legs.length} legs flown
+                    {journey.status === 'complete' ? ', complete' : ''}
+                  </span>
+                </button>
+              ))}
+            {section === 'journeys' && journeys?.length === 0 && <Empty>Nothing planned yet.</Empty>}
+            {section === 'places' && !wide && places}
+          </div>
         </div>
-      </div>
-      {fresh || !selected ? (
+      )}
+      {!(wide || view === 'detail') ? null : section === 'places' && wide ? (
+        <Scroll>{places}</Scroll>
+      ) : fresh || !selected ? (
         fresh ? (
           <NewJourney
+            key={prefill.key}
+            from={prefill.from}
+            to={prefill.to}
+            back={back}
             onCreated={(journey) => {
               replace(journey)
               setFresh(false)
@@ -525,6 +613,7 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
           />
         ) : (
           <Scroll>
+            {back}
             <Empty>Getting your Journeys.</Empty>
           </Scroll>
         )
@@ -535,6 +624,7 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
           </div>
           <div className="pl-plan">
             <Scroll>
+              {back}
               <div className="t-leg">
                 <p className="t-leg-sub">
                   {selected.status === 'complete'
@@ -567,6 +657,8 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
                   Working out the route.
                 </p>
               )}
+              {selected.status === 'complete' && <SummaryCard journey={selected} />}
+              {account?.(selected)}
               <Card title="Legs">
                 {canChangeOrigin && (
                   <div className="pl-leg">
@@ -597,6 +689,7 @@ export function PlanningPage({ live, source, weather, onChanged, onBrief }: { li
                     onChanging={(on) => setChanging(on ? leg.to.ident : null)}
                     onEdit={edit}
                     onBrief={(legId) => onBrief(selected.id, legId)}
+                    journal={leg.flightId ? journals[leg.flightId] : undefined}
                   />
                 ))}
                 {selected.status === 'active' && (

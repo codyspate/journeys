@@ -130,7 +130,8 @@ export function MapPage({
   source,
   weather,
   extras,
-  wide = false
+  wide = false,
+  above
 }: {
   leg: Leg | null
   live: LiveSim
@@ -146,6 +147,8 @@ export function MapPage({
   extras: LegExtras | null
   /** A wide window: the map, the side view and the flight details all show at once. */
   wide?: boolean
+  /** Cards to show first in the Flight pane. */
+  above?: ReactNode
 }) {
   const [pane, setPane] = useState<'profile' | 'flight'>('profile')
   const flying = live.connected && (live.onGround === false || live.flightId !== null)
@@ -243,6 +246,7 @@ export function MapPage({
     )
   const flight = (
     <Scroll>
+      {above}
       {upcoming && (
         <div className="t-table">
           <div className="t-tr head">

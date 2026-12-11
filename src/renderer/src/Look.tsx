@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { EfbApp } from '../../tablet/app'
 import { App } from './App'
 
@@ -25,11 +25,18 @@ export function Look() {
     }
     setFresh(next)
   }
+  // Side-by-side panes need room; a narrower window gets the tablet's one-column layout.
+  const [wide, setWide] = useState(() => window.innerWidth >= 1100)
+  useEffect(() => {
+    const measure = () => setWide(window.innerWidth >= 1100)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
   const call = useCallback((method: string, args: unknown[]) => window.journeys.efbCall(method, args), [])
   if (!fresh) return <App onNewLook={() => pick(true)} />
   return (
     <div className="journeys-efb efb-window">
-      <EfbApp call={call} wide onLeave={() => pick(false)} />
+      <EfbApp call={call} wide={wide} desk onLeave={() => pick(false)} />
     </div>
   )
 }

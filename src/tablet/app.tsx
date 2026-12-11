@@ -8,6 +8,7 @@ import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
 import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabletMap'
 import type { MapAirport, MapSource } from './map'
+import { ReachCard, ReadyCard, useReach } from './home'
 import { PlanningPage } from './planning'
 import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
@@ -123,7 +124,21 @@ export type EfbCall = (method: string, args: unknown[]) => Promise<unknown>
  * The whole app. On the tablet it fills the sim's screen; in the desktop window it is `wide`, with the map, side view
  * and flight details side by side.
  */
-export function EfbApp({ call, wide = false, demo = false, onLeave }: { call: EfbCall; wide?: boolean; demo?: boolean; onLeave?: () => void }) {
+export function EfbApp({
+  call,
+  wide = false,
+  desk = false,
+  demo = false,
+  onLeave
+}: {
+  call: EfbCall
+  /** At least about 1100px across: panes sit side by side. Otherwise everything is one column, portrait. */
+  wide?: boolean
+  /** In the desktop window, where Journeys can be planned and everything changed. The sim's tablet only reads. */
+  desk?: boolean
+  demo?: boolean
+  onLeave?: () => void
+}) {
   const source = useMemo<MapSource>(
     () => ({
       airportsIn: (bounds: Bounds, most: number) => call('tabletAirportsIn', [bounds, most]) as Promise<MapAirport[]>,
@@ -165,6 +180,7 @@ export function EfbApp({ call, wide = false, demo = false, onLeave }: { call: Ef
     `extras-${journey?.id}-${nextLeg?.id}`
   )
 
+  const reach = useReach(desk)
   const change = (changes: Partial<Settings>) => void window.journeys.updateSettings(changes).then(() => setSettingsAsk((n) => n + 1))
   const state = live.failed ? 'Desktop app not answering' : flying ? 'In flight' : sim.connected ? 'On the ground' : 'Waiting for the sim'
   const aircraftName = demo ? 'Demo values' : sim.connected ? (sim.aircraftName ?? '') : ''
@@ -237,6 +253,16 @@ export function EfbApp({ call, wide = false, demo = false, onLeave }: { call: Ef
             weather={settings.value?.weather !== false}
             extras={extras.value}
             wide={wide}
+            above={
+              desk && nextLeg ? (
+                <>
+                  <ReadyCard leg={nextLeg} live={sim} />
+                  {reach && journey && reach.journeyId === journey.id && flying && (
+                    <ReachCard reach={reach} onAccept={(ident) => void window.journeys.editRoute(journey.id, { kind: 'add', ident }).then(() => setJourneysAsk((n) => n + 1))} />
+                  )}
+                </>
+              ) : null
+            }
           />
         ) : page === 'plan' ? (
           journey && viewed ? (
@@ -250,8 +276,9 @@ export function EfbApp({ call, wide = false, demo = false, onLeave }: { call: Ef
           ) : (
             waiting
           )
-        ) : page === 'journey' && wide ? (
+        ) : page === 'journey' && desk ? (
           <PlanningPage
+            wide={wide}
             live={sim}
             source={source}
             weather={settings.value?.weather !== false}
