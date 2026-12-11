@@ -863,16 +863,21 @@
   fill: #f4e9c9;
 }
 
-/* Airspace, in the colors charts use: blue for B, magenta for C, dashed blue for D */
+/* Airspace: blue for classes A, B and D, magenta for C, red to stay out of, orange for care, grey for the rest */
 .a-ring {
   fill: none;
   stroke-linejoin: round;
 }
 
-.a-ring.b {
+.a-ring.b,
+.a-ring.a {
   fill: rgba(60, 120, 255, 0.07);
   stroke: #3f7dff;
   stroke-width: 2.5;
+}
+
+.a-ring.a {
+  stroke-width: 1.6;
 }
 
 .a-ring.c {
@@ -887,11 +892,42 @@
   stroke-dasharray: 6 4;
 }
 
+.a-ring.p {
+  fill: rgba(255, 70, 60, 0.22);
+  stroke: #ff463c;
+  stroke-width: 2;
+}
+
+.a-ring.r {
+  fill: rgba(255, 70, 60, 0.08);
+  stroke: #ff463c;
+  stroke-width: 1.6;
+}
+
+.a-ring.q {
+  fill: rgba(255, 160, 40, 0.06);
+  stroke: #ffa028;
+  stroke-width: 1.4;
+}
+
+.a-ring.m {
+  stroke: #b98a5a;
+  stroke-width: 1.4;
+  stroke-dasharray: 8 4;
+}
+
+.a-ring.z {
+  stroke: rgba(235, 240, 250, 0.7);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+}
+
 .m-label.shelf text {
   font-size: 11px;
 }
 
-.m-label.shelf.b text {
+.m-label.shelf.b text,
+.m-label.shelf.a text {
   fill: #a9c6ff;
 }
 
@@ -904,6 +940,8 @@
 }
 
 .p-area rect {
+  fill: rgba(63, 125, 255, 0.2);
+  stroke: #3f7dff;
   stroke-width: 1.5;
 }
 
@@ -911,16 +949,11 @@
   font-family: var(--bold);
   font-size: 11px;
   font-weight: 600;
+  fill: #e6edfb;
 }
 
 .p-area.b rect {
   fill: rgba(63, 125, 255, 0.28);
-  stroke: #3f7dff;
-}
-
-.p-area.b text,
-.p-area.d text {
-  fill: #cfe0ff;
 }
 
 .p-area.c rect {
@@ -928,14 +961,32 @@
   stroke: #d646c8;
 }
 
-.p-area.c text {
-  fill: #f6c9f2;
+.p-area.d rect {
+  fill: rgba(63, 125, 255, 0.14);
+  stroke-dasharray: 4 3;
 }
 
-.p-area.d rect {
-  fill: rgba(63, 125, 255, 0.16);
-  stroke: #3f7dff;
-  stroke-dasharray: 4 3;
+.p-area.r rect,
+.p-area.p rect {
+  fill: rgba(255, 70, 60, 0.24);
+  stroke: #ff463c;
+}
+
+.p-area.q rect {
+  fill: rgba(255, 160, 40, 0.18);
+  stroke: #ffa028;
+}
+
+.p-area.m rect {
+  fill: rgba(185, 138, 90, 0.18);
+  stroke: #b98a5a;
+  stroke-dasharray: 6 3;
+}
+
+.p-area.z rect {
+  fill: rgba(235, 240, 250, 0.08);
+  stroke: rgba(235, 240, 250, 0.7);
+  stroke-dasharray: 3 3;
 }
 
 .p-barb {

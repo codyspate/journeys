@@ -317,7 +317,7 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
         drawn.originY,
         true
       )
-    return { B: of('B'), C: of('C'), D: of('D') }
+    return ['Z', 'M', 'Q', 'R', 'P', 'D', 'C', 'A', 'B'].map((cls) => ({ cls, d: of(cls) }))
   }, [drawn])
   const fresh = drawn !== null && drawn.zoom === zoom
   const shift = drawn ? `translate(${(drawn.originX - cx + size.w / 2).toFixed(1)} ${(drawn.originY - cy + size.h / 2).toFixed(1)})` : undefined
@@ -381,7 +381,7 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
   const shelves =
     fresh && showAirspace && zoom >= 8 && drawn
       ? drawn.air
-          .filter((area) => area.cls !== 'D')
+          .filter((area) => area.cls === 'A' || area.cls === 'B' || area.cls === 'C')
           .map((area) => {
             // Labeled at the middle of its north edge, which is where a shelf is narrowest to read across.
             let north = -90
@@ -399,7 +399,7 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
       : []
 
   const credits = ['Natural Earth', 'Terrain Tiles']
-  if (showAirspace) credits.push('FAA')
+  if (showAirspace) credits.push('openAIP')
   if (weather && showRadar) credits.push('RainViewer')
 
   return (
@@ -428,9 +428,9 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
         <svg className="m-over" width={size.w} height={size.h}>
           {fresh && showAirspace && air && (
             <g transform={shift}>
-              <path d={air.D} className="a-ring d" />
-              <path d={air.C} className="a-ring c" />
-              <path d={air.B} className="a-ring b" />
+              {air.map((kind) => (
+                <path key={kind.cls} d={kind.d} className={`a-ring ${kind.cls.toLowerCase()}`} />
+              ))}
             </g>
           )}
           {shelves.map(({ area, at }, i) => (

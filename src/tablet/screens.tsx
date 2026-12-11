@@ -638,7 +638,7 @@ export function SettingsPage({ settings, onChange, facts }: { settings: Settings
             <Row label="Winds aloft" value="Weather data by Open-Meteo.com" />
             <Row label="Map terrain" value="Terrain Tiles (Mapzen, on AWS)" />
             <Row label="Map borders, water, roads" value="Made with Natural Earth" />
-            <Row label="Airspace" value="FAA: United States and close by" />
+            <Row label="Airspace" value="openAIP (openaip.net), CC BY-NC" />
             <Row label="Radar" value="RainViewer" />
           </Card>
         </>
