@@ -91,6 +91,11 @@ export interface LiveSim {
   /** The airport the aircraft is at or over, within a few miles. */
   nearAirport: ParkedLocation | null
   headingTrue: number | null
+  /** The way the aircraft is moving over the ground, true. Null on the ground or when the sim doesn't say. */
+  trackTrue: number | null
+  /** The sim's own clock, in minutes after midnight: local time where the aircraft is, and UTC. */
+  simLocalMin: number | null
+  simZuluMin: number | null
   altFt: number | null
   gsKts: number | null
   /** True while the sim has paused itself or the player paused it. */

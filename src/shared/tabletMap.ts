@@ -64,3 +64,11 @@ export interface LegExtras {
   /** null when weather is off or the forecast didn't come. */
   winds: WindColumn[] | null
 }
+
+/** A place the player is navigating straight to, apart from the planned route. Kept by the tablet, not the Journey. */
+export interface DirectTo {
+  ident: string
+  name: string
+  lat: number
+  lon: number
+}
