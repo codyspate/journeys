@@ -1942,3 +1942,55 @@
   text-transform: uppercase;
   opacity: 0.75;
 }
+
+/*
+ * Flat layout, everywhere: sections run edge to edge under a slim header band, as an aviation app's tables do, in
+ * place of boxed cards. Rows stay tall enough for a mouse in the cockpit.
+ */
+.journeys-efb .t-scroll {
+  padding: 0 0 24px;
+}
+
+.t-page > * {
+  margin-right: 16px;
+  margin-left: 16px;
+}
+
+.t-page > .t-card,
+.t-page > .t-table,
+.fl .t-page > *,
+.fp-page .t-page > * {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.journeys-efb .t-card {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 10px 16px 8px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.journeys-efb .t-card-head {
+  align-items: center;
+  min-height: 34px;
+  margin: -10px -16px 8px;
+  padding: 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .t-table {
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+.journeys-efb .t-card .t-table {
+  margin-right: -16px;
+  margin-left: -16px;
+  border-bottom: 0;
+}

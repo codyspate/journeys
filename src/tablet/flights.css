@@ -385,10 +385,6 @@
  * Flat layout: sections run edge to edge under a slim header band, as an aviation app's tables do, in place of
  * boxed cards. Rows stay tall enough for a mouse in the cockpit.
  */
-.fl .t-scroll {
-  padding: 0 0 24px;
-}
-
 .fl-head {
   margin: 0;
   padding: 12px 16px 0;

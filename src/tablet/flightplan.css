@@ -723,11 +723,6 @@
  * Flat layout: sections run edge to edge under a slim header band, as an aviation app's tables do, in place of
  * boxed cards. Rows stay tall enough for a mouse in the cockpit, and options still open in place.
  */
-.fp-page .t-scroll {
-  padding: 0 0 24px;
-}
-
-.fp-page .t-card,
 .fp-panel {
   margin: 0;
   padding: 0 16px 4px;
@@ -736,7 +731,6 @@
   border-radius: 0;
 }
 
-.fp-page .t-card-head,
 .fp-panel-head {
   align-items: center;
   min-height: 34px;
@@ -790,11 +784,4 @@
 .fp-sync-panel {
   margin: 0 16px 10px;
   border-radius: 8px;
-}
-
-.fp-page .t-table {
-  margin: 0;
-  border-right: 0;
-  border-left: 0;
-  border-radius: 0;
 }
