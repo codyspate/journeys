@@ -19,6 +19,9 @@ files:
 extraResources:
   - from: out/mcp
     to: mcp
+  # The tablet app for the sim, copied into its Community folder when the player turns that on.
+  - from: out/efb/journeys-efb
+    to: efb/journeys-efb
 
 win:
   target:

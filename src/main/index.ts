@@ -12,17 +12,9 @@ import { journeySummary } from '../core/journeySummary'
 import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
-import { airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
+import { type EfbInstallState, airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
 import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
-import {
-  type AircraftFlight,
-  type Atlas,
-  isUnfinished,
-  type LogbookFlight,
-  type PhotoSettings,
-  SIM_PAUSED_ITSELF,
-  type TelemetrySample
-} from '../shared/logbook'
+import { type AircraftFlight, type Atlas, isUnfinished, type LogbookFlight, type PhotoSettings, SIM_PAUSED_ITSELF, type TelemetrySample } from '../shared/logbook'
 import type { BasemapView, Bounds, LegExtras } from '../shared/tabletMap'
 import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
@@ -31,6 +23,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
+import { syncEfb } from './efbInstall'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
 import { WeatherService } from './weather'
 import { payloadPort } from './payload'
@@ -97,11 +90,12 @@ void app.whenReady().then(() => {
     console.error('Could not back up before the new version:', error)
   }
 
-  // SPIKE, only with JOURNEYS_TABLET=1: answer a few read-only calls over localhost for a tablet screen in the sim.
-  // The calls are the same ones the window makes, so they are picked up as they are registered below.
-  // The calls only the new look makes (map data, tiles) are always here for the window; the localhost server is not.
+  // SPIKE. A few read-only calls answered over localhost for the tablet app in the sim. The calls are the same ones
+  // the window makes, so they are picked up as they are registered below. The server only listens while the player
+  // has the tablet app setting on, or with JOURNEYS_TABLET=1 for trying it out.
   const tabletCalls: Record<string, (...args: unknown[]) => unknown> = {}
-  if (process.env.JOURNEYS_TABLET === '1') {
+  let setTabletLink: (on: boolean) => void = () => {}
+  {
     const TABLET_CALLS: Record<string, string> = {
       liveSim: 'sim:live',
       listJourneys: 'journeys:list',
@@ -129,10 +123,21 @@ void app.whenReady().then(() => {
       handle(channel, listener)
     }
     const tablet = new TabletServer(calls, [SIM_ORIGIN, ...(process.env.JOURNEYS_TABLET_ORIGINS ?? '').split(',').filter(Boolean)])
-    tablet.start().then(
-      () => console.log(`[tablet] listening on http://127.0.0.1:${TABLET_PORT}`),
-      (error) => console.error('[tablet] could not start:', error)
-    )
+    let listening = false
+    setTabletLink = (on) => {
+      const wanted = on || process.env.JOURNEYS_TABLET === '1'
+      if (wanted === listening) return
+      listening = wanted
+      if (!wanted) return void tablet.stop()
+      tablet.start().then(
+        () => console.log(`[tablet] listening on http://127.0.0.1:${TABLET_PORT}`),
+        (error) => {
+          listening = false
+          console.error('[tablet] could not start:', error)
+        }
+      )
+    }
+    setTabletLink(false)
     app.on('will-quit', () => tablet.stop())
   }
 
@@ -164,7 +169,7 @@ void app.whenReady().then(() => {
   }
   // SPIKE. What the tablet's map draws under and over the route. Each file is read the first time it is wanted.
   if (tabletCalls) {
-    const resource = <T,>(name: string) => {
+    const resource = <T>(name: string) => {
       let kept: T | null = null
       return () => (kept ??= JSON.parse(readFileSync(join(app.getAppPath(), 'resources', name), 'utf8')) as T)
     }
@@ -187,7 +192,10 @@ void app.whenReady().then(() => {
     }
     // The airspace a leg crosses and the winds along it, for the side view.
     tabletCalls.tabletLegExtras = async (journeyId: unknown, legId: unknown): Promise<LegExtras | null> => {
-      const leg = journeys.list().find((journey) => journey.id === journeyId)?.legs.find((candidate) => candidate.id === legId)
+      const leg = journeys
+        .list()
+        .find((journey) => journey.id === journeyId)
+        ?.legs.find((candidate) => candidate.id === legId)
       if (!leg) return null
       const route = [leg.from, ...(leg.vorRoute ?? []), leg.to]
       const spots = alongRoute(route, Math.max(20, leg.distanceNm / 6))
@@ -313,8 +321,7 @@ void app.whenReady().then(() => {
   })
   const weatherOn = () => airframes.settings.weather !== false
   /** The answer if it comes in time, and null if it is late or fails: weather never holds anything else up. */
-  const soon = <T>(work: Promise<T>, ms = 4000): Promise<T | null> =>
-    Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
+  const soon = <T>(work: Promise<T>, ms = 4000): Promise<T | null> => Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
   ipcMain.handle('weather:here', async () => {
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
     if (!weatherOn() || !sample || sample.lat == null || sample.lon == null) return null
@@ -329,7 +336,12 @@ void app.whenReady().then(() => {
     // The wind where the aircraft is now, if the sim is running; a rough guide for any leg.
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
     const wind = sample ? { fromTrue: sample.windDirTrue, kts: sample.windKts } : null
-    const leg = weatherOn() ? journeys.list().find((journey) => journey.id === journeyId)?.legs.find((candidate) => candidate.id === legId) : undefined
+    const leg = weatherOn()
+      ? journeys
+          .list()
+          .find((journey) => journey.id === journeyId)
+          ?.legs.find((candidate) => candidate.id === legId)
+      : undefined
     if (!leg) return journeys.brief(journeyId, legId, wind)
     // The forecast wind over the middle of the leg, and what each end reports.
     const [aloft, from, to] = await Promise.all([
@@ -388,8 +400,7 @@ void app.whenReady().then(() => {
     }
     return candidates.sort((a, b) => b.at - a.at)[0] ?? null
   }
-  const awayReason = (key: string, lat: number, lon: number) =>
-    airframes.settings.noTeleport ? awayFromHome(homeOf(key), lat, lon) : null
+  const awayReason = (key: string, lat: number, lon: number) => (airframes.settings.noTeleport ? awayFromHome(homeOf(key), lat, lon) : null)
 
   let offer: RestoreOffer | null = null
   const tracker = new AirframeTracker(
@@ -418,8 +429,7 @@ void app.whenReady().then(() => {
     airframes.delete(key)
     tracker.forget(key)
   })
-  const airportAt = (point: { lat: number; lon: number } | null) =>
-    point ? journeys.airports.nearest(point.lat, point.lon, AT_AIRPORT_NM) : null
+  const airportAt = (point: { lat: number; lon: number } | null) => (point ? journeys.airports.nearest(point.lat, point.lon, AT_AIRPORT_NM) : null)
   const withPath = (flight: LogbookFlight, points: number): AircraftFlight => ({
     flight,
     fromIdent: flight.startedAirborne ? null : (airportAt(flight.origin)?.ident ?? null),
@@ -430,10 +440,16 @@ void app.whenReady().then(() => {
   const onMaps = (flight: LogbookFlight) => airframes.settings.showUnfinishedFlights || !isUnfinished(flight)
   ipcMain.handle('airframes:flights', (_event, key: string): AircraftFlight[] => {
     const [title, livery] = splitAirframeKey(key)
-    return logbook.flightsFor(title, livery).filter(onMaps).map((flight) => withPath(flight, POINTS_PER_AIRCRAFT_FLIGHT))
+    return logbook
+      .flightsFor(title, livery)
+      .filter(onMaps)
+      .map((flight) => withPath(flight, POINTS_PER_AIRCRAFT_FLIGHT))
   })
   ipcMain.handle('logbook:atlas', (): Atlas => {
-    const flights = logbook.listFlights(ATLAS_FLIGHTS).filter(onMaps).map((flight) => withPath(flight, POINTS_PER_ATLAS_FLIGHT))
+    const flights = logbook
+      .listFlights(ATLAS_FLIGHTS)
+      .filter(onMaps)
+      .map((flight) => withPath(flight, POINTS_PER_ATLAS_FLIGHT))
     // Every airport landed at or departed from, and the countries they're in.
     const visited = new Map<string, { ident: string; name: string; country: string }>()
     for (const { flight } of flights) {
@@ -445,11 +461,9 @@ void app.whenReady().then(() => {
     }
     return { flights, airports: [...visited.values()], countries: [...new Set([...visited.values()].map((a) => a.country))].sort() }
   })
-  ipcMain.handle('airframes:current',() => (sim.status.connected ? tracker.currentKey : null))
+  ipcMain.handle('airframes:current', () => (sim.status.connected ? tracker.currentKey : null))
   ipcMain.handle('airframes:history', (_event, key: string) => airframes.history(key))
-  ipcMain.handle('airframes:save', async (_event, key: string, name: string) =>
-    airframes.saveManual(key, await tracker.captureNow(key), name)
-  )
+  ipcMain.handle('airframes:save', async (_event, key: string, name: string) => airframes.saveManual(key, await tracker.captureNow(key), name))
   ipcMain.handle('airframes:restore', (_event, key: string, saveId: string | null, options: RestoreOptions | null) => {
     const snapshot = saveId ? airframes.getSave(saveId).snapshot : airframes.get(key)?.snapshot
     if (!snapshot) throw new Error('That aircraft has no saved state yet.')
@@ -513,7 +527,9 @@ void app.whenReady().then(() => {
     (carryService ??= new CarryService(join(userData, 'carrying.db'), {
       airports: journeys.airports,
       airframes: () =>
-        airframes.list().map((airframe) => ({ key: airframe.key, name: airframe.nickname ?? splitAirframeKey(airframe.key)[0], location: whereIs(airframe.key, airframe.location?.ident) })),
+        airframes
+          .list()
+          .map((airframe) => ({ key: airframe.key, name: airframe.nickname ?? splitAirframeKey(airframe.key)[0], location: whereIs(airframe.key, airframe.location?.ident) })),
       flightsFor: (key) => logbook.flightsFor(...splitAirframeKey(key)),
       samples: (flightId) => logbook.samples(flightId),
       nextStops: () =>
@@ -577,7 +593,14 @@ void app.whenReady().then(() => {
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 10_000 ? lastSample : null
     // Asked of the sim now: the aircraft may have been changed since it was last looked at.
     const loaded = sim.status.connected ? await tracker.confirmAircraft() : null
-    const reason = whyNotLoad({ connected: sim.status.connected, loadedKey: loaded, aircraftKey: key, aircraftName: load.name, onGround: sample ? Boolean(sample.onGround) : null, gsKts: sample ? sample.gsKts : null })
+    const reason = whyNotLoad({
+      connected: sim.status.connected,
+      loadedKey: loaded,
+      aircraftKey: key,
+      aircraftName: load.name,
+      onGround: sample ? Boolean(sample.onGround) : null,
+      gsKts: sample ? sample.gsKts : null
+    })
     if (reason) throw new Error(reason)
     return work(load)
   }
@@ -594,10 +617,22 @@ void app.whenReady().then(() => {
   })
 
   ipcMain.handle('settings:get', () => airframes.settings)
+  // The tablet app in the sim: copied there and kept current while its setting is on, and answered while Journeys runs.
+  let efbState: EfbInstallState = { state: 'off', folder: null }
+  const syncTablet = () => {
+    const on = airframes.settings.efbInstall === true
+    efbState = on ? syncEfb() : { state: 'off', folder: null }
+    if (efbState.state === 'failed') console.error('[tablet] could not copy the tablet app:', efbState.message)
+    setTabletLink(on)
+    return efbState
+  }
+  syncTablet()
+  ipcMain.handle('efb:installState', () => syncTablet())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
     if (changes.descent) checkDescent({ ...airframes.settings.descent, ...changes.descent })
     const settings = airframes.updateSettings(changes)
     if ('shareWithAssistants' in changes) await syncAssistantEndpoint()
+    if ('efbInstall' in changes) syncTablet()
     return settings
   })
 

@@ -2,7 +2,7 @@ import type { LegBrief } from './brief'
 import type { WeatherNear } from './weather'
 import type { JourneySummary } from './summary'
 import type { Books, CabinReading, CarryView, FlightsAccount, PayloadReport } from './carry'
-import type { AirframeRecord, AirframeSave, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
+import type { AirframeRecord, AirframeSave, EfbInstallState, LiveSim, RestoreOffer, Settings, UntrackedFlight } from './airframe'
 import type { Airport, CreateJourneyInput, Journey, JourneySettings, Place, PlaceKind, ReachOptions, RouteEdit, TopOfDescent } from './journey'
 import type { AircraftFlight, Atlas, FlightJournal, FlightPhoto, LogbookFlight, PhotoSettings, TrackPoint } from './logbook'
 
@@ -216,4 +216,6 @@ export interface JourneysApi {
   onUntracked(listener: (untracked: UntrackedFlight | null) => void): () => void
   /** SPIKE. Map data for the new look, by the same names the sim's tablet asks for. */
   efbCall(method: string, args: unknown[]): Promise<unknown>
+  /** The tablet app in the sim: whether it is installed and current. Looks again, and copies it when the setting is on. */
+  efbInstallState(): Promise<EfbInstallState>
 }

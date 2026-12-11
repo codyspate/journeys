@@ -53,6 +53,20 @@ export interface Settings {
   terrainShading: boolean
   /** Fetch real-world airport weather and winds aloft. Missing means on, as in settings saved before it existed. */
   weather?: boolean
+  /**
+   * Keep the Journeys tablet app in the sim's Community folder, replace it when Journeys updates, and answer it
+   * while Journeys runs. Missing means off.
+   */
+  efbInstall?: boolean
+}
+
+/** What happened the last time Journeys looked at the tablet app in the sim. */
+export interface EfbInstallState {
+  /** `no-sim`: the sim's Community folder wasn't found. `no-package`: this copy of Journeys carries no tablet app. */
+  state: 'off' | 'installed' | 'updated' | 'current' | 'no-sim' | 'no-package' | 'failed'
+  /** Where the tablet app is, or would be. */
+  folder: string | null
+  message?: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
