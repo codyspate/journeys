@@ -1,0 +1,442 @@
+/* SPIKE. The Hangar in the new look. Flex boxes and margins only, as in tablet.css; nothing to tap is under 44px. */
+.journeys-efb .hg {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The list of aircraft: the whole page in portrait, a pane down the left when wide */
+.journeys-efb .hg-list {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .hg-list.wide {
+  flex: none;
+  width: 380px;
+  background: var(--chrome);
+  border-right: 1px solid var(--line);
+}
+
+/* A row to tap: an aircraft in the list, a flight in an aircraft's flights */
+.journeys-efb .hg-pick {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .t-card-head + .hg-pick {
+  border-top-color: transparent;
+}
+
+.journeys-efb .hg-pick.on {
+  background: var(--raised);
+  border-top-color: transparent;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.journeys-efb .hg-pick.on + .hg-pick {
+  border-top-color: transparent;
+}
+
+.journeys-efb .hg-pick-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.journeys-efb .hg-pick-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.journeys-efb .hg-pick-side {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+
+.journeys-efb .hg-pick-main strong,
+.journeys-efb .hg-pick-side strong {
+  display: block;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+}
+
+.journeys-efb .hg-pick-main span,
+.journeys-efb .hg-pick-side span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.journeys-efb .hg-pick-main .hg-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  font-family: var(--bold);
+  font-size: 12px;
+  font-weight: 600;
+  color: #14100a;
+  background: var(--good);
+  border-radius: 9px;
+}
+
+/* One aircraft, opened */
+.journeys-efb .hg-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .hg-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 10px 16px 8px;
+  background: var(--panel);
+}
+
+.journeys-efb .hg-back {
+  flex: none;
+  height: 44px;
+  margin-right: 14px;
+  padding: 0 16px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+.journeys-efb .hg-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.journeys-efb .hg-title h2 {
+  overflow: hidden;
+  font-size: 26px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.journeys-efb .hg-title .t-leg-names {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The segmented strip */
+.journeys-efb .hg-seg {
+  display: flex;
+  flex: none;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .hg-seg-b {
+  flex: 1;
+  height: 48px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+
+.journeys-efb .hg-seg-b.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* The same strip inside a card, for a choice between two */
+.journeys-efb .t-card .hg-seg {
+  margin-bottom: 6px;
+  padding: 3px;
+  background: var(--chrome);
+  border-bottom: 0;
+  border-radius: 10px;
+}
+
+.journeys-efb .t-card .hg-seg-b {
+  height: 44px;
+  border-bottom: 0;
+  border-radius: 8px;
+}
+
+.journeys-efb .t-card .hg-seg-b.on {
+  color: #14100a;
+  background: var(--accent);
+}
+
+.journeys-efb .hg-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What just happened: saving, saved, a problem, or how a restore went */
+.journeys-efb .hg-status {
+  flex: none;
+  padding: 10px 16px 6px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .hg-busy,
+.journeys-efb .hg-message {
+  margin-bottom: 4px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.journeys-efb .hg-message {
+  color: var(--good);
+}
+
+.journeys-efb .hg-outcome p {
+  font-size: 15px;
+}
+
+.journeys-efb .hg-dim {
+  color: var(--muted);
+}
+
+.journeys-efb .hg-outcome .hg-warning {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.journeys-efb .hg-report {
+  max-height: 240px;
+  margin: 4px 0 8px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.journeys-efb .hg-tr {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .hg-tr span {
+  flex: none;
+  width: 84px;
+  text-align: right;
+}
+
+.journeys-efb .hg-tr .hg-td-name {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding-right: 8px;
+  text-align: left;
+}
+
+.journeys-efb .hg-tr .hg-td-result {
+  width: 120px;
+  color: var(--muted);
+}
+
+.journeys-efb .hg-tr.head {
+  border-top: 0;
+}
+
+.journeys-efb .hg-tr.head span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.journeys-efb .hg-tr.mismatch .hg-td-result {
+  color: var(--bad);
+}
+
+.journeys-efb .hg-tr.restored .hg-td-result {
+  color: var(--good);
+}
+
+/* Things to do: links in a row, a question asked once more, a box with its button */
+.journeys-efb .hg-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.journeys-efb .hg-link {
+  display: inline-block;
+  flex: none;
+  height: 44px;
+  margin-right: 22px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.journeys-efb .hg-link.bad {
+  color: var(--bad);
+}
+
+.journeys-efb .hg-link:disabled,
+.journeys-efb .hg-go:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.journeys-efb .hg-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.journeys-efb .hg-ask p {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 16px 8px 0;
+  font-size: 15px;
+}
+
+.journeys-efb .hg-go {
+  display: inline-block;
+  flex: none;
+  height: 44px;
+  margin: 0 16px 10px 0;
+  padding: 0 18px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.journeys-efb .hg-form {
+  margin-top: 4px;
+}
+
+.journeys-efb .hg-form .hg-link {
+  margin-bottom: 10px;
+}
+
+.journeys-efb .hg-field {
+  min-width: 180px;
+}
+
+.journeys-efb .hg-field input {
+  height: 44px;
+}
+
+.journeys-efb .hg-group .t-row:first-of-type {
+  border-top: 0;
+}
+
+/* One save in an aircraft's saves */
+.journeys-efb .hg-save {
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .t-card-head + .hg-save {
+  border-top: 0;
+}
+
+.journeys-efb .hg-save-top {
+  display: flex;
+  align-items: flex-start;
+}
+
+.journeys-efb .hg-save-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.journeys-efb .hg-save-side {
+  flex: none;
+  text-align: right;
+}
+
+.journeys-efb .hg-save-top strong {
+  display: block;
+  font-size: 17px;
+  word-wrap: break-word;
+}
+
+.journeys-efb .hg-save-top span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The map of where it has been, filling what is left under the strip */
+.journeys-efb .hg-mapcol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .hg-mapbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 16px;
+  background: #101826;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .hg-mapbar-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.journeys-efb .hg-mapbar-main strong {
+  display: block;
+  font-size: 17px;
+}
+
+.journeys-efb .hg-mapbar-main span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.journeys-efb .hg-mapbar .hg-link {
+  margin-right: 0;
+}
+
+.journeys-efb .hg-map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}

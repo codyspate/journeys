@@ -1,0 +1,312 @@
+/* SPIKE. Settings, your data, updates and the app-wide notices in the new look. Flex boxes and margins only, as in
+   tablet.css: no gap, no grid, no clamp. Nothing to tap is under 44px. */
+
+.st-screen {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.st-wide .t-page {
+  max-width: 1180px;
+}
+
+.st-cols {
+  display: flex;
+  align-items: flex-start;
+}
+
+.st-col {
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+}
+
+.st-col:last-child {
+  margin-right: 0;
+}
+
+/* A switch and the line under it */
+.st-set {
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .t-card-head + .st-set,
+.st-set:first-child {
+  border-top: 0;
+}
+
+.st-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.st-set .st-hint {
+  margin: -4px 64px 12px 0;
+}
+
+.st-hint.st-lead {
+  margin-bottom: 12px;
+}
+
+.st-hint.st-status {
+  margin-top: 14px;
+}
+
+.st-hint.st-none {
+  padding: 10px 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.st-note {
+  padding: 10px 12px;
+  margin: 4px 0 10px;
+  font-size: 14px;
+  word-wrap: break-word;
+  background: var(--raised);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+
+/* A few choices side by side */
+.st-choice {
+  padding: 4px 0 14px;
+}
+
+.st-choice-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.st-seg {
+  display: flex;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.journeys-efb .st-seg button {
+  flex: 1;
+  height: 44px;
+  padding: 0 6px;
+  font-size: 15px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  border-left: 1px solid var(--line);
+}
+
+.journeys-efb .st-seg button:first-child {
+  border-left: 0;
+}
+
+.journeys-efb .st-seg button.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--raised);
+}
+
+/* Things to press */
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.journeys-efb .st-go,
+.journeys-efb .st-plain {
+  flex: none;
+  height: 44px;
+  padding: 0 18px;
+  margin: 0 12px 8px 0;
+  font-family: var(--bold);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 10px;
+}
+
+.journeys-efb .st-go {
+  color: #14100a;
+  background: var(--accent);
+}
+
+.journeys-efb .st-plain {
+  color: var(--accent);
+  background: var(--raised);
+}
+
+.journeys-efb .st-quiet {
+  flex: none;
+  height: 44px;
+  padding: 0 10px;
+  margin: 0 4px 8px 0;
+  font-size: 14px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.journeys-efb .st-go:disabled,
+.journeys-efb .st-plain:disabled,
+.journeys-efb .st-quiet:disabled {
+  opacity: 0.4;
+}
+
+.journeys-efb .st-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.journeys-efb .st-link:hover {
+  text-decoration: underline;
+}
+
+/* Top of descent */
+.st-timing {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.st-fields {
+  margin-top: 20px;
+}
+
+.journeys-efb .st-num {
+  width: 170px;
+}
+
+.journeys-efb .st-num input {
+  height: 44px;
+}
+
+/* A folder with its Remove */
+.st-line {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+
+.st-line-main {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 10px 10px 0;
+  font-size: 14px;
+  word-wrap: break-word;
+}
+
+.journeys-efb .st-line .st-quiet {
+  margin: 0;
+}
+
+.st-line + .st-actions,
+.st-none + .st-actions {
+  margin-top: 10px;
+}
+
+/* Connecting an AI app */
+.st-connect .st-choice {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.st-pre {
+  max-height: 220px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+  overflow: auto;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Asking once more before a restore */
+.st-ask {
+  padding: 14px;
+  margin-bottom: 10px;
+  background: var(--raised);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+
+.st-ask-title {
+  margin-bottom: 12px;
+  font-size: 17px;
+}
+
+.st-ask .t-stats {
+  margin-bottom: 8px;
+}
+
+.st-ask .st-hint {
+  margin-top: 10px;
+}
+
+/* Notices: slim bars under the top bar */
+.st-notices {
+  flex: none;
+  width: 100%;
+}
+
+.st-bar {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px 6px 16px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--muted);
+}
+
+.st-bar.warn {
+  border-left-color: var(--accent);
+}
+
+.st-bar.good {
+  border-left-color: var(--good);
+}
+
+.st-bar-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 12px 6px 0;
+  font-size: 14px;
+  line-height: 1.35;
+  word-wrap: break-word;
+}
+
+.st-bar-error {
+  margin-top: 4px;
+  color: var(--bad);
+}
+
+.st-bar-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.journeys-efb .st-bar .st-go,
+.journeys-efb .st-bar .st-quiet {
+  margin: 0 0 0 6px;
+}
+
+.journeys-efb .st-bar .st-go {
+  padding: 0 14px;
+  font-size: 14px;
+}

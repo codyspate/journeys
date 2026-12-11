@@ -1,0 +1,338 @@
+/* SPIKE. The Logbook page of the new look. Flex boxes and margins only, as in tablet.css. */
+.lb {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lb-flights {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The list of flights: the whole page in portrait, a column at the left when wide */
+.lb-list {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lb.wide .lb-list {
+  flex: none;
+  width: 420px;
+  border-right: 1px solid var(--line);
+}
+
+.lb-list.lb-hidden {
+  display: none;
+}
+
+.journeys-efb .lb-pick {
+  width: 100%;
+}
+
+.lb-pick:first-child .t-item,
+.lb-pick.on + .lb-pick .t-item {
+  border-top-color: transparent;
+}
+
+.lb-none {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* One flight: Back, its map, then everything else scrolling under it */
+.lb-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lb-back {
+  flex: none;
+  padding: 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.lb-map {
+  position: relative;
+  flex: none;
+  height: 36%;
+  min-height: 220px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lb.wide .lb-map {
+  height: 44%;
+}
+
+.lb-nopath {
+  flex: none;
+  padding: 14px 20px;
+  font-size: 14px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.lb-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lb-carried {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Text buttons, tall enough for a finger */
+.lb-links {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.journeys-efb .lb-link {
+  display: inline-block;
+  height: 44px;
+  margin-right: 20px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.journeys-efb .lb-link.bad {
+  color: var(--bad);
+}
+
+.journeys-efb .lb-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lb-delete {
+  margin: 4px 4px 12px;
+}
+
+/* The flight from start to end as a line */
+.lb-seg {
+  display: flex;
+  margin-bottom: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.journeys-efb .lb-seg-btn {
+  flex: 1;
+  height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  border-radius: 9px;
+}
+
+.journeys-efb .lb-seg-btn.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--raised);
+}
+
+.lb-profile {
+  display: block;
+  width: 100%;
+  height: 130px;
+  background: var(--bg);
+  border-radius: 8px;
+  cursor: crosshair;
+}
+
+.lb-profile-line {
+  fill: none;
+  stroke: #5ec8ff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lb-profile-fill {
+  fill: #5ec8ff;
+  fill-opacity: 0.14;
+  stroke: none;
+}
+
+.lb-profile-at {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.lb-profile-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Note and photos */
+.journeys-efb .lb-note {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 10px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+}
+
+.journeys-efb .lb-note:focus {
+  border-color: var(--accent);
+}
+
+.lb-photos {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -10px;
+}
+
+.lb-photo {
+  width: 33.33%;
+  min-width: 150px;
+  padding-right: 10px;
+  margin-bottom: 6px;
+}
+
+.journeys-efb .lb-thumb {
+  width: 100%;
+  height: 110px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.lb-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lb-photo-time {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* A photo at full size, over the whole page */
+.lb-box {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: rgba(3, 6, 10, 0.94);
+}
+
+.lb-box-pic {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 16px;
+}
+
+.lb-box-pic img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+}
+
+.lb-box-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--chrome);
+  border-top: 1px solid var(--line);
+}
+
+.lb-box-when {
+  flex: 1;
+  min-width: 180px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.journeys-efb .lb-box-close {
+  height: 44px;
+  padding: 0 20px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+/* Everywhere flown: the map over the totals in portrait, beside them when wide */
+.lb-atlas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lb .lb-atlas-map {
+  flex: 1;
+  height: auto;
+  min-height: 260px;
+}
+
+.lb-atlas-info {
+  flex: none;
+  max-height: 46%;
+  padding: 16px 16px 4px;
+  overflow-y: auto;
+}
+
+.lb.wide .lb-atlas {
+  flex-direction: row;
+}
+
+.lb.wide .lb-atlas-map {
+  height: auto;
+  border-right: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+.lb.wide .lb-atlas-info {
+  width: 400px;
+  max-height: none;
+}

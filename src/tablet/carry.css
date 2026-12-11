@@ -1,0 +1,348 @@
+/* SPIKE. Passengers and cargo in the new look. Everything here is under .journeys-efb and prefixed cy-. */
+
+/* Panes: one column in portrait, a list beside its detail when wide */
+.journeys-efb .cy-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .cy-column > .t-scroll {
+  height: auto;
+  min-height: 0;
+}
+
+.journeys-efb .cy-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .cy-side {
+  display: flex;
+  flex: none;
+  width: 480px;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.journeys-efb .cy-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.journeys-efb .cy-main > .t-scroll {
+  height: auto;
+  min-height: 0;
+}
+
+.journeys-efb .cy-under {
+  display: flex;
+  flex: none;
+  height: 48%;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The map of where the offers go */
+.journeys-efb .cy-map {
+  position: relative;
+  flex: none;
+  height: 230px;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .cy-map.fill {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-bottom: 0;
+}
+
+/* Lists to tap */
+.journeys-efb .cy-list {
+  margin-top: 4px;
+}
+
+.journeys-efb .cy-pick {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  text-align: left;
+}
+
+.journeys-efb .cy-pick:first-child .t-item {
+  border-top-color: transparent;
+}
+
+.journeys-efb .cy-pick .t-item-side strong {
+  font-size: 17px;
+}
+
+.journeys-efb .cy-faded .t-item-main,
+.journeys-efb .cy-faded .t-item-side {
+  opacity: 0.5;
+}
+
+/* Buttons */
+.journeys-efb .cy-go,
+.journeys-efb .cy-btn {
+  display: inline-block;
+  height: 46px;
+  padding: 0 18px;
+  margin: 12px 12px 0 0;
+  font-family: var(--bold);
+  font-weight: 600;
+  text-align: center;
+  border-radius: 10px;
+}
+
+.journeys-efb .cy-go {
+  color: #14100a;
+  background: var(--accent);
+}
+
+.journeys-efb .cy-btn {
+  color: var(--accent);
+  background: var(--raised);
+}
+
+.journeys-efb .cy-btn.bad {
+  color: var(--bad);
+}
+
+.journeys-efb .cy-go:disabled,
+.journeys-efb .cy-btn:disabled {
+  opacity: 0.4;
+}
+
+.journeys-efb .cy-go.cy-inline {
+  margin: 0 0 10px;
+}
+
+.journeys-efb .cy-back {
+  display: block;
+  height: 44px;
+  padding: 0 16px 0 4px;
+  margin-bottom: 4px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.journeys-efb .cy-field input,
+.journeys-efb .cy-field select {
+  height: 46px;
+}
+
+.journeys-efb .cy-field {
+  min-width: 200px;
+}
+
+.journeys-efb .cy-field.small {
+  min-width: 0;
+}
+
+/* The period strip inside the books */
+.journeys-efb .cy-segs {
+  display: flex;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .cy-seg {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  border-bottom: 3px solid transparent;
+}
+
+.journeys-efb .cy-seg.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* Tags, money, comfort */
+.journeys-efb .cy-tags {
+  margin: 10px 0 2px;
+}
+
+.journeys-efb .cy-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  margin: 0 6px 6px 0;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+.journeys-efb .cy-tag.hot {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+}
+
+.journeys-efb .cy-money {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+}
+
+.journeys-efb .cy-money.in {
+  color: var(--good);
+}
+
+.journeys-efb .cy-money.out,
+.journeys-efb .cy-low {
+  color: var(--bad);
+}
+
+.journeys-efb .cy-comfort {
+  display: flex;
+  align-items: center;
+}
+
+.journeys-efb .cy-comfort .t-meter {
+  flex: none;
+  margin: 0 0 0 12px;
+}
+
+.journeys-efb .cy-reason {
+  margin: 4px 0 10px;
+}
+
+.journeys-efb .cy-blocked {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.journeys-efb .cy-summary {
+  margin: 14px 0 6px;
+  font-family: var(--bold);
+  font-weight: 600;
+}
+
+.journeys-efb .cy-summary.bad {
+  color: var(--bad);
+}
+
+.journeys-efb .cy-busy {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.journeys-efb .cy-confirm {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .cy-after-stats {
+  margin-top: 18px;
+}
+
+/* A party's or an entry's heading: what it is at the left, its value at the right */
+.journeys-efb .cy-route {
+  display: flex;
+  align-items: flex-start;
+}
+
+.journeys-efb .cy-route-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.journeys-efb .cy-route-side {
+  flex: none;
+  text-align: right;
+}
+
+.journeys-efb .cy-route strong {
+  display: block;
+  font-size: 19px;
+}
+
+.journeys-efb .cy-route span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.journeys-efb .cy-entry {
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .cy-entry .cy-route strong {
+  font-size: 15px;
+}
+
+/* Tables of amounts */
+.journeys-efb .cy-table {
+  margin: 6px 0;
+}
+
+.journeys-efb .cy-tr {
+  display: flex;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .cy-table.quiet .cy-tr {
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--muted);
+  border-top: 0;
+}
+
+.journeys-efb .cy-tr.head {
+  padding: 4px 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-top: 0;
+}
+
+.journeys-efb .cy-tr.total {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.journeys-efb .cy-c-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  word-wrap: break-word;
+}
+
+.journeys-efb .cy-c-num {
+  flex: none;
+  width: 96px;
+  text-align: right;
+}
+
+.journeys-efb .cy-c-wide {
+  flex: none;
+  width: 112px;
+  padding-left: 10px;
+  text-align: right;
+}

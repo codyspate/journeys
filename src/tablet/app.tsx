@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
@@ -8,9 +8,13 @@ import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
 import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabletMap'
 import type { MapAirport, MapSource } from './map'
+import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
+import { HangarScreen } from './hangar'
 import { ReachCard, ReadyCard, useReach } from './home'
+import { LogbookScreen } from './logbook'
+import { Notices, SettingsScreen } from './settings'
 import { PlanningPage } from './planning'
-import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, type TabletFlight } from './screens'
+import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, RulesPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
@@ -117,6 +121,53 @@ const PAGES: { key: PageKey; label: string }[] = [
   { key: 'more', label: 'More' }
 ]
 
+/**
+ * The More tab in the desktop window: a menu of the pages that have no tab of their own. In portrait the menu, then
+ * the picked page with a way back; in a wide window the menu stays down the left.
+ */
+function DeskMore({
+  wide,
+  parts,
+  picked,
+  setPicked
+}: {
+  wide: boolean
+  parts: { key: string; label: string; body: ReactNode }[]
+  picked: string | null
+  setPicked: (key: string | null) => void
+}) {
+  const part = parts.find((candidate) => candidate.key === picked) ?? (wide ? parts[0] : null)
+  const menu = (
+    <nav className={wide ? 'mm-menu side' : 'mm-menu'} aria-label="More">
+      {parts.map((item) => (
+        <button key={item.key} type="button" className={item.key === part?.key ? 'on' : undefined} onClick={() => setPicked(item.key)}>
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  )
+  if (wide) {
+    return (
+      <div className="mm wide">
+        {menu}
+        <div className="mm-body">{part?.body}</div>
+      </div>
+    )
+  }
+  if (!part) return <div className="mm">{menu}</div>
+  return (
+    <div className="mm">
+      <div className="mm-back">
+        <button type="button" onClick={() => setPicked(null)}>
+          More
+        </button>
+        <strong>{part.label}</strong>
+      </div>
+      <div className="mm-body">{part.body}</div>
+    </div>
+  )
+}
+
 /** Asks the desktop app for something only this look uses: over localhost from the tablet, directly in the window. */
 export type EfbCall = (method: string, args: unknown[]) => Promise<unknown>
 
@@ -154,6 +205,8 @@ export function EfbApp({
   const [viewedId, setViewedId] = useState<string | null>(null)
   const [weatherAsk, setWeatherAsk] = useState(0)
   const [settingsAsk, setSettingsAsk] = useState(0)
+  // Which page of the More tab is open in the desktop window.
+  const [morePart, setMorePart] = useState<string | null>(null)
 
   const live = usePolled<LiveSim>(() => window.journeys.liveSim(), 2000, 'live')
   const [journeysAsk, setJourneysAsk] = useState(0)
@@ -163,8 +216,8 @@ export function EfbApp({
   const flying = sim.connected && (sim.onGround === false || sim.flightId !== null)
   const here = usePolled<WeatherNear | null>(sim.connected ? () => window.journeys.weatherHere() : null, 120_000, `here-${sim.connected}-${weatherAsk}`)
   const cabin = usePolled<CabinReading | null>(flying ? () => window.journeys.cabinReading() : null, 20_000, 'cabin')
-  const flights = usePolled<TabletFlight[]>(page === 'logbook' ? () => call('tabletFlights', []) as Promise<TabletFlight[]> : null, 60_000, 'flights')
-  const airframes = usePolled<AirframeRecord[]>(page === 'more' ? () => window.journeys.listAirframes() : null, 60_000, 'airframes')
+  const flights = usePolled<TabletFlight[]>(page === 'logbook' && !desk ? () => call('tabletFlights', []) as Promise<TabletFlight[]> : null, 60_000, 'flights')
+  const airframes = usePolled<AirframeRecord[]>(page === 'more' && !desk ? () => window.journeys.listAirframes() : null, 60_000, 'airframes')
 
   const journey = journeys.value ? currentJourney(journeys.value) : null
   const nextLeg: Leg | null = journey ? (progressOf(journey).next ?? null) : null
@@ -181,6 +234,7 @@ export function EfbApp({
   )
 
   const reach = useReach(desk)
+  const carrying = desk && settings.value?.carry === true
   const change = (changes: Partial<Settings>) => void window.journeys.updateSettings(changes).then(() => setSettingsAsk((n) => n + 1))
   const state = live.failed ? 'Desktop app not answering' : flying ? 'In flight' : sim.connected ? 'On the ground' : 'Waiting for the sim'
   const aircraftName = demo ? 'Demo values' : sim.connected ? (sim.aircraftName ?? '') : ''
@@ -233,6 +287,7 @@ export function EfbApp({
           )}
         </span>
       </header>
+      {desk && <Notices />}
       <div className="t-body">
         {page === 'map' ? (
           <MapPage
@@ -254,9 +309,17 @@ export function EfbApp({
             extras={extras.value}
             wide={wide}
             above={
-              desk && nextLeg ? (
+              desk && (nextLeg || carrying) ? (
                 <>
-                  <ReadyCard leg={nextLeg} live={sim} />
+                  {nextLeg && <ReadyCard leg={nextLeg} live={sim} />}
+                  {carrying && (
+                    <CarryHomeCard
+                      onOpen={() => {
+                        setMorePart('carry')
+                        setPage('more')
+                      }}
+                    />
+                  )}
                   {reach && journey && reach.journeyId === journey.id && flying && (
                     <ReachCard reach={reach} onAccept={(ident) => void window.journeys.editRoute(journey.id, { kind: 'add', ident }).then(() => setJourneysAsk((n) => n + 1))} />
                   )}
@@ -282,6 +345,7 @@ export function EfbApp({
             live={sim}
             source={source}
             weather={settings.value?.weather !== false}
+            account={carrying ? (opened) => <CarryJourneyAccount journey={opened} /> : undefined}
             onChanged={() => setJourneysAsk((n) => n + 1)}
             onBrief={(_journeyId, legId) => {
               setViewedId(legId)
@@ -301,7 +365,25 @@ export function EfbApp({
             waiting
           )
         ) : page === 'logbook' ? (
-          <LogbookPage flights={flights.value} />
+          desk ? (
+            <LogbookScreen wide={wide} source={source} live={sim} weather={settings.value?.weather !== false} />
+          ) : (
+            <LogbookPage flights={flights.value} />
+          )
+        ) : desk ? (
+          <DeskMore
+            wide={wide}
+            picked={morePart}
+            setPicked={setMorePart}
+            parts={[
+              ...(carrying
+                ? [{ key: 'carry', label: 'Passengers and cargo', body: <CarryScreen wide={wide} source={source} live={sim} weather={settings.value?.weather !== false} /> }]
+                : []),
+              { key: 'hangar', label: 'Hangar', body: <HangarScreen wide={wide} source={source} live={sim} weather={settings.value?.weather !== false} /> },
+              { key: 'rules', label: 'Flight rules', body: <RulesPage brief={nextBrief.value} /> },
+              { key: 'settings', label: 'Settings', body: <SettingsScreen wide={wide} onCarryChange={() => setSettingsAsk((n) => n + 1)} /> }
+            ]}
+          />
         ) : (
           <MorePage airframes={airframes.value} loadedKey={sim.aircraftKey} brief={nextBrief.value} settings={settings.value} onChange={change} facts={facts} />
         )}
