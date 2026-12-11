@@ -33,6 +33,7 @@ import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
 import { loadFromStations } from '../core/legPlan'
+import { registerScratchpadCalls } from './scratchpad'
 import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { syncEfb } from './efbInstall'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
@@ -105,6 +106,7 @@ void app.whenReady().then(() => {
   // the window makes, so they are picked up as they are registered below. The server only listens while the player
   // has the tablet app setting on, or with JOURNEYS_TABLET=1 for trying it out.
   const tabletCalls: Record<string, (...args: unknown[]) => unknown> = {}
+  registerScratchpadCalls(tabletCalls, app.getPath('userData'))
   let setTabletLink: (on: boolean) => void = () => {}
   {
     const TABLET_CALLS: Record<string, string> = {

@@ -11,6 +11,7 @@ import type { MapAirport, MapSource } from './map'
 import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
 import { FlightPlanScreen } from './flightplan'
 import { FlightsScreen } from './flights'
+import { ScratchpadScreen } from './scratchpad'
 import { HangarScreen } from './hangar'
 import { ReachCard, ReadyCard, useReach } from './home'
 import { LogbookScreen } from './logbook'
@@ -265,6 +266,11 @@ export function EfbApp({
     ['Browser', navigator.userAgent]
   ]
 
+  const scratchpad = {
+    key: 'scratchpad',
+    label: 'Scratchpad',
+    body: <ScratchpadScreen wide={wide} call={call} legLabel={nextLeg ? `${nextLeg.from.ident} to ${nextLeg.to.ident}` : null} />
+  }
   return (
     <div className={wide ? 'tablet wide' : 'tablet'} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
       <header className="t-bar">
@@ -425,6 +431,7 @@ export function EfbApp({
             picked={morePart}
             setPicked={setMorePart}
             parts={[
+              scratchpad,
               ...(carrying
                 ? [{ key: 'carry', label: 'Passengers and cargo', body: <CarryScreen wide={wide} source={source} live={sim} weather={settings.value?.weather !== false} /> }]
                 : []),
@@ -434,7 +441,19 @@ export function EfbApp({
             ]}
           />
         ) : (
-          <MorePage airframes={airframes.value} loadedKey={sim.aircraftKey} brief={nextBrief.value} settings={settings.value} onChange={change} facts={facts} />
+          <DeskMore
+            wide={wide}
+            picked={morePart}
+            setPicked={setMorePart}
+            parts={[
+              scratchpad,
+              {
+                key: 'more',
+                label: 'Aircraft, rules and settings',
+                body: <MorePage airframes={airframes.value} loadedKey={sim.aircraftKey} brief={nextBrief.value} settings={settings.value} onChange={change} facts={facts} />
+              }
+            ]}
+          />
         )}
       </div>
       <nav className="t-tabs" aria-label="Journeys">
