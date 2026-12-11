@@ -1323,3 +1323,344 @@
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* Planning, in the desktop window: Journeys down the left, the open one's map and plan beside them */
+.pl {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pl-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 280px;
+  padding: 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.pl-list-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  overflow-y: auto;
+}
+
+.journeys-efb .pl-new {
+  width: 100%;
+  height: 46px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 10px;
+}
+
+.journeys-efb .pl-pick {
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  text-align: left;
+  border-radius: 10px;
+}
+
+.pl-pick.on {
+  background: var(--raised);
+}
+
+.pl-pick strong {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pl-pick span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pl-detail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pl-map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-plan {
+  display: flex;
+  flex: none;
+  width: 560px;
+  border-left: 1px solid var(--line);
+}
+
+.pl-leg {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.t-card-head + .pl-leg {
+  border-top: 0;
+}
+
+.pl-leg.done {
+  opacity: 0.5;
+}
+
+.pl-leg-top {
+  display: flex;
+  align-items: center;
+}
+
+.pl-leg-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.pl-leg-side {
+  flex: none;
+  text-align: right;
+}
+
+.pl-leg-top strong {
+  display: block;
+  font-size: 16px;
+}
+
+.pl-leg-top span span {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pl-note {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.pl-actions {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.journeys-efb .f-link {
+  display: inline-block;
+  height: 30px;
+  margin-right: 16px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.journeys-efb .pl-actions > .f-link:first-child {
+  margin-left: 0;
+}
+
+.journeys-efb p.pl-actions .f-link {
+  margin-right: 0;
+  margin-left: 16px;
+}
+
+.journeys-efb .f-link.bad {
+  color: var(--bad);
+}
+
+.pl-radio {
+  margin-top: 6px;
+  padding: 4px 12px 10px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+
+.pl-stretch {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pl-stretch-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-stretch-main strong {
+  display: block;
+  font-size: 14px;
+}
+
+.pl-stretch-main span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-stretch-side {
+  flex: none;
+  font-size: 13px;
+  text-align: right;
+}
+
+.journeys-efb .pl-stretch-side .f-link {
+  margin: 0 0 0 12px;
+  font-size: 13px;
+}
+
+/* Boxes to type in */
+.f-field {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin: 0 10px 10px 0;
+}
+
+.f-field.small {
+  flex: none;
+  width: 150px;
+}
+
+.f-field > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.journeys-efb .f-field input,
+.journeys-efb .f-field select {
+  display: block;
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+}
+
+.journeys-efb .f-field input:focus,
+.journeys-efb .f-field select:focus {
+  border-color: var(--accent);
+}
+
+.f-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.f-change {
+  margin-top: 10px;
+}
+
+.f-airport {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+}
+
+.f-results {
+  position: absolute;
+  top: 66px;
+  right: 10px;
+  left: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .f-results button {
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .f-results button:first-child {
+  border-top: 0;
+}
+
+.journeys-efb .f-results button:hover {
+  background: var(--panel);
+}
+
+.f-results strong {
+  margin-right: 8px;
+}
+
+.f-results span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.journeys-efb h4.f-head {
+  margin: 14px 0 8px;
+  font-family: var(--bold);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.f-note {
+  margin: 2px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.f-error {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--bad);
+}
+
+.journeys-efb .f-go,
+.journeys-efb .f-small {
+  display: inline-block;
+  height: 42px;
+  padding: 0 18px;
+  margin: 0 14px 10px 0;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.journeys-efb .f-go:disabled,
+.journeys-efb .f-small:disabled {
+  opacity: 0.4;
+}
+
+.journeys-efb .f-change .f-link {
+  margin-bottom: 14px;
+}
+
+.pl-busy {
+  margin: 0 4px 10px;
+  font-size: 14px;
+  color: var(--accent);
+}

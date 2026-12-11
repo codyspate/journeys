@@ -55,7 +55,7 @@ export function useSize(ref: RefObject<HTMLElement | null>) {
 }
 
 const TILE = 256
-const MIN_ZOOM = 3
+const MIN_ZOOM = 2
 const MAX_ZOOM = 10
 /** The radar pictures stop at this zoom; closer in, they are stretched. */
 const RADAR_MAX_ZOOM = 7
@@ -241,7 +241,22 @@ const trace = (paths: MapPath[], zoom: number, originX: number, originY: number,
 /** Ceiling over floor in hundreds of feet, as charts print them: 100/SFC, 40/12. */
 const shelf = (area: { floorFt: number; ceilingFt: number }) => `${Math.round(area.ceilingFt / 100)}/${area.floorFt <= 0 ? 'SFC' : Math.round(area.floorFt / 100)}`
 
-export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null; brief: LegBrief | null; live: LiveSim; source: MapSource; weather: boolean }) {
+export function MoveMap({
+  leg,
+  stops,
+  brief,
+  live,
+  source,
+  weather
+}: {
+  leg: Leg | null
+  /** A whole Journey to show in place of one leg: every airport on it, in order. */
+  stops?: (Point & { ident: string })[]
+  brief: LegBrief | null
+  live: LiveSim
+  source: MapSource
+  weather: boolean
+}) {
   const holder = useRef<HTMLDivElement>(null)
   const size = useSize(holder)
   const aircraft = live.connected && live.lat !== null && live.lon !== null ? { lat: live.lat, lon: live.lon } : null
@@ -254,7 +269,7 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
   const [showRadar, setShowRadar] = useState(true)
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
 
-  const route: Point[] = leg ? [leg.from, ...(leg.vorRoute ?? []), leg.to] : []
+  const route: Point[] = stops ?? (leg ? [leg.from, ...(leg.vorRoute ?? []), leg.to] : [])
   const whole = fit(route.length ? route : aircraft ? [aircraft] : [], size)
   const following = follow && flying
   const zoom = view?.zoom ?? (following ? Math.max(whole.zoom, 7) : whole.zoom)
@@ -356,7 +371,8 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
     drag.current = null
   }
 
-  const ends = leg ? [leg.from.ident, leg.to.ident] : []
+  const endStops = stops ?? (leg ? [leg.from, leg.to] : [])
+  const ends = endStops.map((stop) => stop.ident)
   const routePx = route.map(px)
   const checkpoints = zoom >= 7 && brief ? brief.navLog.filter((row) => row.kind === 'town') : []
   const plane = aircraft ? px(aircraft) : null
@@ -472,17 +488,16 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
                 </g>
               )
             })}
-          {leg &&
-            [leg.from, leg.to].map((stop) => {
+          {endStops.map((stop, i) => {
               const at = px(stop)
               if (!inView(at)) return null
               return (
-                <g key={`end-${stop.ident}`}>
+                <g key={`end-${stop.ident}-${i}`}>
                   <circle cx={at.x} cy={at.y} r={8} className="m-end" />
                   <Label x={at.x + 13} y={at.y + 5} text={stop.ident} kind="end" />
                 </g>
               )
-            })}
+          })}
           {plane && inView(plane, 40) && (
             <g transform={`translate(${plane.x.toFixed(1)} ${plane.y.toFixed(1)}) rotate(${Math.round(live.headingTrue ?? 0)}) scale(1.5)`}>
               <path d={PLANE} className="m-plane" />
@@ -505,7 +520,7 @@ export function MoveMap({ leg, brief, live, source, weather }: { leg: Leg | null
             setView(null)
           }}
         >
-          {flying ? 'Aircraft' : 'Whole leg'}
+          {flying ? 'Aircraft' : stops ? 'Whole route' : 'Whole leg'}
         </button>
       </div>
       <div className="m-layers">
