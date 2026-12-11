@@ -183,8 +183,7 @@ export function EfbApp({
   call,
   wide = false,
   desk = false,
-  demo = false,
-  onLeave
+  demo = false
 }: {
   call: EfbCall
   /** At least about 1100px across: panes sit side by side. Otherwise everything is one column, portrait. */
@@ -192,7 +191,6 @@ export function EfbApp({
   /** In the desktop window, where Journeys can be planned and everything changed. The sim's tablet only reads. */
   desk?: boolean
   demo?: boolean
-  onLeave?: () => void
 }) {
   const source = useMemo<MapSource>(
     () => ({
@@ -288,14 +286,7 @@ export function EfbApp({
           )}
           <span>{under}</span>
         </div>
-        <span className="t-bar-side right">
-          {aircraftName}
-          {onLeave && (
-            <button type="button" className="t-leave" onClick={onLeave}>
-              Current look
-            </button>
-          )}
-        </span>
+        <span className="t-bar-side right">{aircraftName}</span>
       </header>
       {desk && <Notices />}
       <div className="t-body">
