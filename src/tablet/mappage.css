@@ -1,0 +1,494 @@
+/* SPIKE. The Map page: navigation bar, map buttons, map settings, the cruise altitude panel and the split screen.
+   Written for the sim's browser (about Safari 11): flex boxes and margins only. */
+.mp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Navigation bar: six fields */
+.mp-bar {
+  display: flex;
+  flex: none;
+  padding: 0 2px;
+  background: #101826;
+  border-bottom: 1px solid var(--line);
+}
+
+.mp-field,
+.journeys-efb .mp-field.tap {
+  display: block;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 54px;
+  padding: 7px 4px 0;
+  text-align: center;
+}
+
+.journeys-efb .mp-field.tap {
+  margin: 4px 2px;
+  height: 46px;
+  padding: 2px 2px 0;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-field.tap.on {
+  border-color: var(--accent);
+}
+
+.mp-field-label {
+  display: block;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-field-value {
+  display: block;
+  font-family: var(--bold);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.mp-field.tap .mp-field-value {
+  color: var(--accent);
+}
+
+.mp-field-value small {
+  margin-left: 2px;
+  font-family: var(--regular);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* The two panes */
+.mp-split {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp.wide .mp-split {
+  flex-direction: row;
+}
+
+.mp-map {
+  position: relative;
+  flex: 5;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-pane {
+  display: flex;
+  flex: 4;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.mp.wide .mp-map {
+  flex: 1;
+}
+
+.mp.wide .mp-pane {
+  flex: none;
+  width: 520px;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+
+.mp-pick {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .mp-pick button {
+  flex: 1;
+  height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  border-radius: 7px;
+}
+
+.journeys-efb .mp-pick button.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+}
+
+.mp-pane-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Profile pane */
+.mp-profile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-facts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 8px 0 14px;
+  background: #101826;
+  border-bottom: 1px solid var(--line);
+}
+
+.mp-profile-view {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-profile-view .t-empty {
+  flex: 1;
+}
+
+/* The planned altitude, as a button */
+.journeys-efb .mp-alt {
+  flex: none;
+  height: 44px;
+  margin-left: auto;
+  padding: 0 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-alt.on {
+  border-color: var(--accent);
+}
+
+.journeys-efb .mp-alt:disabled {
+  background: none;
+  border-color: transparent;
+}
+
+.mp-alt div {
+  display: flex;
+  align-items: center;
+  height: 42px;
+}
+
+.mp-alt span {
+  margin-right: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mp-alt strong {
+  font-size: 16px;
+}
+
+.mp-alt em {
+  margin-left: 10px;
+  font-size: 13px;
+  font-style: normal;
+  color: var(--accent);
+}
+
+.mp-plan-alt {
+  display: flex;
+}
+
+.journeys-efb .mp-plan-alt .mp-alt {
+  flex: 1;
+  height: 48px;
+  margin-left: 0;
+  padding: 0 14px;
+  border-radius: 12px;
+}
+
+.mp-plan-alt .mp-alt div {
+  height: 46px;
+}
+
+.mp-plan-alt .mp-alt em {
+  margin-left: auto;
+}
+
+/* Nav pane: the next waypoint, big */
+.mp-nav .t-tr.on {
+  min-height: 64px;
+}
+
+.mp-nav .t-tr.on .c-name strong {
+  font-size: 22px;
+}
+
+.mp-nav .t-tr.on span {
+  font-size: 17px;
+}
+
+.mp-nav .t-tr.on .c-big {
+  font-size: 24px;
+}
+
+/* Buttons on the map */
+.mp-tools {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+}
+
+.mp-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 26px;
+}
+
+.journeys-efb .mp-tool,
+.journeys-efb .mp-split-toggle {
+  width: 46px;
+  height: 46px;
+  margin-right: 6px;
+  font-family: var(--bold);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 46px;
+  color: var(--text);
+  text-align: center;
+  background: rgba(5, 8, 13, 0.86);
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-zoom .mp-tool {
+  margin: 6px 0 0;
+}
+
+.journeys-efb .mp-tool.on,
+.journeys-efb .mp-split-toggle.on {
+  color: var(--accent);
+}
+
+.journeys-efb .mp-tool:disabled {
+  opacity: 0.4;
+}
+
+.mp-tool svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 10px auto;
+  fill: currentColor;
+}
+
+.mp-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.journeys-efb .mp-split-toggle {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  width: 64px;
+  margin: 0 0 0 -32px;
+}
+
+.mp-split-toggle svg {
+  display: block;
+  width: 36px;
+  height: 27px;
+  margin: 9px auto;
+  fill: currentColor;
+}
+
+.mp-north {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  padding: 5px;
+  background: rgba(5, 8, 13, 0.86);
+  border-radius: 20px;
+}
+
+.mp-north svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  fill: var(--text);
+}
+
+.mp-north .mp-north-arrow {
+  fill: var(--bad);
+}
+
+/* Map Settings: the overlays, each on or off */
+.mp-settings {
+  position: absolute;
+  bottom: 64px;
+  left: 10px;
+  width: 250px;
+  max-width: 90%;
+  padding: 10px 14px 4px;
+  cursor: default;
+  background: rgba(5, 8, 13, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.mp-settings-head {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.mp-settings-head strong {
+  flex: 1;
+  font-size: 15px;
+}
+
+.mp-settings-head span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.journeys-efb .mp-settings .t-switch {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .mp-text {
+  height: 44px;
+  padding: 0 14px;
+  font-family: var(--bold);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+  background: var(--raised);
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-text:disabled {
+  opacity: 0.4;
+}
+
+/* Cruise altitude, over the map */
+.mp-cruise {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 320px;
+  margin-left: -160px;
+  padding: 10px 14px 12px;
+  background: rgba(5, 8, 13, 0.94);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+
+.mp-cruise-head {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.mp-cruise-head strong {
+  flex: 1;
+  font-size: 15px;
+}
+
+.mp-cruise-head span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mp-cruise-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.journeys-efb .mp-step {
+  flex: none;
+  width: 64px;
+  height: 52px;
+  font-family: var(--bold);
+  font-size: 26px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.journeys-efb .mp-step:disabled {
+  opacity: 0.4;
+}
+
+.mp-cruise-value {
+  flex: 1;
+  text-align: center;
+}
+
+.mp-cruise-value strong {
+  font-size: 32px;
+}
+
+.mp-cruise-value span {
+  margin-left: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.mp-cruise-foot {
+  display: flex;
+}
+
+.journeys-efb .mp-cruise-foot .mp-text {
+  flex: 1;
+  margin-right: 8px;
+}
+
+.journeys-efb .mp-cruise-foot .mp-text.done {
+  flex: none;
+  margin: 0 0 0 auto;
+}

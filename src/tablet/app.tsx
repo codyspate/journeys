@@ -9,12 +9,14 @@ import { currentJourney, progressOf } from '../renderer/src/homeState'
 import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabletMap'
 import type { MapAirport, MapSource } from './map'
 import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
+import { FlightPlanScreen } from './flightplan'
 import { HangarScreen } from './hangar'
 import { ReachCard, ReadyCard, useReach } from './home'
 import { LogbookScreen } from './logbook'
+import { MapScreen } from './mappage'
 import { Notices, SettingsScreen } from './settings'
 import { PlanningPage } from './planning'
-import { AirportsPage, JourneyPage, LogbookPage, MapPage, MorePage, PlanPage, RulesPage, type TabletFlight } from './screens'
+import { AirportsPage, JourneyPage, LogbookPage, MorePage, RulesPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
@@ -294,7 +296,20 @@ export function EfbApp({
       {desk && <Notices />}
       <div className="t-body">
         {page === 'map' ? (
-          <MapPage
+          <MapScreen
+            onCruise={
+              journey && nextLeg
+                ? (cruiseFt) =>
+                    call('tabletSetCruise', [journey.id, nextLeg.from.ident, nextLeg.to.ident, cruiseFt]).then(() => {
+                      setJourneysAsk((n) => n + 1)
+                      setBriefAsk((n) => n + 1)
+                    })
+                : undefined
+            }
+            onOpenPlan={() => {
+              setViewedId(null)
+              setPage('plan')
+            }}
             leg={nextLeg}
             live={sim}
             brief={nextBrief.value}
@@ -333,7 +348,8 @@ export function EfbApp({
           />
         ) : page === 'plan' ? (
           journey && viewed ? (
-            <PlanPage
+            <FlightPlanScreen
+              wide={wide}
               journey={journey}
               leg={viewed}
               live={sim}

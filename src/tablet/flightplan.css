@@ -1,0 +1,503 @@
+/* SPIKE. The Flight Plan page. Written for the sim's browser: flex boxes and margins only. */
+.fp-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The route on one line, with whether it is being planned or flown */
+.fp-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.fp-route {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.fp-route-line {
+  font-family: var(--bold);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  word-wrap: break-word;
+}
+
+.fp-route-sub {
+  font-size: 12px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fp-mode {
+  flex: none;
+  padding: 5px 12px;
+  font-family: var(--bold);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fp-mode.nav {
+  color: #14100a;
+  background: var(--good);
+  border-color: var(--good);
+}
+
+/* The data fields: three across in portrait, six when wide */
+.fp-fields {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+
+.fp-field,
+.journeys-efb .fp-field {
+  display: block;
+  width: 33.33%;
+  min-height: 66px;
+  padding: 8px 12px 8px 16px;
+  text-align: left;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .fp-field.tap {
+  background: var(--raised);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.journeys-efb .fp-field.tap.on {
+  background: #2a3a52;
+}
+
+.fp-field-in {
+  display: block;
+  width: 100%;
+}
+
+.fp-field-label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fp-field-edit {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  fill: var(--accent);
+}
+
+.fp-field-value {
+  overflow: hidden;
+  font-family: var(--bold);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fp-field-value small {
+  font-family: var(--regular);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.fp-field-sub {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fp-page.wide .fp-field {
+  width: 16.66%;
+  border-bottom: 0;
+}
+
+.fp-readonly {
+  flex: none;
+  padding: 7px 16px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The body under the fields, and the tabs that switch it */
+.fp-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fp-tabs {
+  display: flex;
+  flex: none;
+  height: 54px;
+  padding: 4px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .fp-tabs button {
+  flex: 1;
+  height: 46px;
+  margin: 0 2px;
+  font-family: var(--bold);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  border-radius: 8px;
+}
+
+.journeys-efb .fp-tabs button.on {
+  color: var(--text);
+  background: var(--raised);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.fp-tab-in {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.fp-tab-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  vertical-align: -4px;
+  fill: currentColor;
+}
+
+/* Wide: the route stays on the left, the picked tab sits to its right */
+.fp-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fp-left {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.fp-right {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The waypoint list's group heads */
+.fp-group {
+  padding: 5px 14px;
+  font-family: var(--bold);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.fp-direct .c-name strong {
+  color: var(--muted);
+}
+
+.fp-page .t-tr .c-name small {
+  white-space: normal;
+}
+
+.fp-after {
+  margin-top: 14px;
+}
+
+.fp-none {
+  padding: 6px 0;
+  color: var(--muted);
+}
+
+.journeys-efb .fp-flag {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 12px;
+}
+
+/* Flight options: one block for each thing that can be set for the leg */
+.fp-opt {
+  padding-top: 4px;
+}
+
+.fp-opt + .fp-opt {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.fp-opt-head {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.fp-opt-head .fp-opt-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fp-opt-head strong {
+  flex: none;
+  font-size: 20px;
+}
+
+/* A short tag beside a value */
+.fp-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  font-family: var(--regular);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  vertical-align: 2px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.fp-tag.on {
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.fp-tag.low {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+/* The altitude picker */
+.fp-panel {
+  margin-bottom: 12px;
+  padding: 12px 16px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.fp-panel-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.fp-panel-head h3 {
+  flex: 1;
+  font-size: 18px;
+}
+
+.journeys-efb .fp-done {
+  flex: none;
+  height: 44px;
+  padding: 0 20px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.fp-alt-rule {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.fp-alt-rule span {
+  margin: 0 8px 6px 0;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fp-step-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.journeys-efb .fp-step {
+  flex: none;
+  width: 64px;
+  height: 56px;
+  font-family: var(--bold);
+  font-size: 26px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.journeys-efb .fp-step:disabled,
+.journeys-efb .fp-suggest:disabled,
+.journeys-efb .fp-level:disabled {
+  opacity: 0.45;
+}
+
+.fp-step-value {
+  flex: 1;
+  text-align: center;
+}
+
+.fp-step-value strong {
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.fp-step-value small {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.fp-step-tag {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.journeys-efb .fp-suggest {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-bottom: 8px;
+  font-size: 15px;
+  color: var(--accent);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fp-levels {
+  margin-top: 4px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.fp-level,
+.journeys-efb .fp-level {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .fp-level.head {
+  min-height: 30px;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--bg);
+  border-top: 0;
+}
+
+.journeys-efb .fp-level.on {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fp-level-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+}
+
+.fp-level.head .fp-level-in {
+  min-height: 0;
+}
+
+.fp-level-alt {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-level-alt strong {
+  font-size: 18px;
+}
+
+.fp-level-wind {
+  flex: none;
+  width: 150px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.fp-level-gs {
+  flex: none;
+  width: 64px;
+  font-family: var(--bold);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.fp-level.head .fp-level-gs {
+  font-family: var(--regular);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.fp-level.head .fp-level-wind {
+  font-size: 11px;
+}

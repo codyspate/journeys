@@ -5,7 +5,7 @@ import type { LegBrief } from '../shared/brief'
 import type { DescentSettings, Leg } from '../shared/journey'
 import type { BasemapView, Bounds, LegExtras, MapAirspace, MapPath } from '../shared/tabletMap'
 import { frequencyLabel, isVor } from '../shared/vorCourse'
-import { Empty, num } from './ui'
+import { Empty, num, Switch } from './ui'
 
 /**
  * SPIKE. The tablet's moving map and its side view of the leg. Both are drawn here from scratch for the sim's
@@ -185,6 +185,11 @@ const trace = (paths: MapPath[], zoom: number, originX: number, originY: number,
 /** Ceiling over floor in hundreds of feet, as charts print them: 100/SFC, 40/12. */
 const shelf = (area: { floorFt: number; ceilingFt: number }) => `${Math.round(area.ceilingFt / 100)}/${area.floorFt <= 0 ? 'SFC' : Math.round(area.floorFt / 100)}`
 
+/** What the map can switch on and off. */
+type MapLayers = { radar: boolean; airspace: boolean; terrain: boolean; airports: boolean; labels: boolean }
+/** The Map page's choices, kept while the app is open, so leaving the page and coming back doesn't reset them. */
+const layersKept: MapLayers = { radar: true, airspace: true, terrain: true, airports: true, labels: true }
+
 export function MoveMap({
   leg,
   stops,
@@ -192,7 +197,8 @@ export function MoveMap({
   brief,
   live,
   source,
-  weather
+  weather,
+  efb = false
 }: {
   leg: Leg | null
   /** A whole Journey to show in place of one leg: every airport on it, in order. */
@@ -203,6 +209,11 @@ export function MoveMap({
   live: LiveSim
   source: MapSource
   weather: boolean
+  /**
+   * The Map page's buttons: Map Settings, Center on Flight Plan and Center on Aircraft bottom left, zoom bottom
+   * right, north top right. Without it the map has its plain zoom, whole-route and layer buttons.
+   */
+  efb?: boolean
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const size = useSize(holder)
@@ -212,8 +223,14 @@ export function MoveMap({
   const [view, setView] = useState<{ center: Point; zoom: number } | null>(null)
   const [airports, setAirports] = useState<MapAirport[]>([])
   const [drawn, setDrawn] = useState<Drawn | null>(null)
-  const [showAirspace, setShowAirspace] = useState(true)
-  const [showRadar, setShowRadar] = useState(true)
+  const [layers, setLayers] = useState<MapLayers>(() => (efb ? { ...layersKept } : { radar: true, airspace: true, terrain: true, airports: true, labels: true }))
+  const [settings, setSettings] = useState(false)
+  const showAirspace = layers.airspace
+  const showRadar = layers.radar
+  const setLayer = (key: keyof MapLayers, on: boolean) => {
+    if (efb) layersKept[key] = on
+    setLayers((before) => ({ ...before, [key]: on }))
+  }
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
 
   const route: Point[] = stops ?? (leg ? [leg.from, ...(leg.vorRoute ?? []), leg.to] : [])
@@ -306,7 +323,7 @@ export function MoveMap({
         }
       }
     }
-    cover(TILE, zoom, tiles)
+    if (layers.terrain) cover(TILE, zoom, tiles)
     if (weather && showRadar) cover(radarSize, radarZoom, radar)
   }
 
@@ -324,17 +341,28 @@ export function MoveMap({
   const up = () => {
     drag.current = null
   }
+  const toPlan = () => {
+    if (flying) setFollow(false)
+    setView(null)
+  }
+  const toAircraft = () => {
+    if (!aircraft) return
+    setFollow(true)
+    setView(flying ? null : { center: aircraft, zoom: Math.max(zoom, 7) })
+  }
+  // A press on a button or the settings panel is not the start of a drag of the map.
+  const hold = (event: ReactMouseEvent) => event.stopPropagation()
 
   const endStops = stops ?? (leg ? [leg.from, leg.to] : [])
   const ends = endStops.map((stop) => stop.ident)
   const routePx = route.map(px)
-  const checkpoints = zoom >= 7 && brief ? brief.navLog.filter((row) => row.kind === 'town') : []
+  const checkpoints = layers.labels && zoom >= 7 && brief ? brief.navLog.filter((row) => row.kind === 'town') : []
   const plane = aircraft ? px(aircraft) : null
   // Labels in order of what matters, leaving out any that would sit on top of one already placed.
   const taken: Px[] = [...routePx, ...checkpoints.map(px)]
   const clear = (at: Px, wide: number) => inView(at, 0) && !taken.some((other) => Math.abs(other.x - at.x) < wide && Math.abs(other.y - at.y) < 26)
   const shown: { airport: MapAirport; at: Px }[] = []
-  for (const airport of airports) {
+  for (const airport of layers.airports ? airports : []) {
     if (ends.indexOf(airport.ident) >= 0) continue
     const at = px(airport)
     if (!clear(at, 70)) continue
@@ -368,7 +396,7 @@ export function MoveMap({
           .filter(({ at }) => inView(at, 0))
       : []
 
-  const credits = ['Natural Earth', 'Terrain Tiles']
+  const credits = layers.terrain ? ['Natural Earth', 'Terrain Tiles'] : ['Natural Earth']
   if (showAirspace) credits.push('openAIP')
   if (weather && showRadar) credits.push('RainViewer')
 
@@ -448,7 +476,7 @@ export function MoveMap({
                 <g key={`fix-${fix.ident}`}>
                   <polygon points={hexagon(at.x, at.y, 9)} className="m-station" />
                   <circle cx={at.x} cy={at.y} r={2} className="m-station-dot" />
-                  <Label x={at.x + 13} y={at.y - 4} text={`${fix.ident} ${isVor(fix) ? frequencyLabel(fix) : ''}`} kind="station" />
+                  {layers.labels && <Label x={at.x + 13} y={at.y - 4} text={`${fix.ident} ${isVor(fix) ? frequencyLabel(fix) : ''}`} kind="station" />}
                 </g>
               )
             })}
@@ -469,35 +497,98 @@ export function MoveMap({
           )}
         </svg>
       )}
-      <div className="m-tools">
-        <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoom + 1)}>
-          +
-        </button>
-        <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoom - 1)}>
-          -
-        </button>
-        <button
-          type="button"
-          className={following || (!view && !flying) ? 'wide on' : 'wide'}
-          onClick={() => {
-            setFollow(true)
-            setView(null)
-          }}
-        >
-          {flying ? 'Aircraft' : stops ? 'Whole route' : 'Whole leg'}
-        </button>
-      </div>
-      <div className="m-layers">
-        <span className="m-north">N</span>
-        <button type="button" className={showAirspace ? 'on' : undefined} aria-pressed={showAirspace} onClick={() => setShowAirspace(!showAirspace)}>
-          Airspace
-        </button>
-        {weather && (
-          <button type="button" className={showRadar ? 'on' : undefined} aria-pressed={showRadar} onClick={() => setShowRadar(!showRadar)}>
-            Radar
-          </button>
-        )}
-      </div>
+      {efb ? (
+        <>
+          <div className="mp-north" role="img" aria-label="North is up">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2l5 9h-3.6v3h-2.8v-3H7z" className="mp-north-arrow" />
+              <path d="M8.6 22v-6.5h1.6l3.2 4v-4h1.6V22h-1.6l-3.2-4v4z" />
+            </svg>
+          </div>
+          {settings && (
+            <div className="mp-settings" onMouseDown={hold}>
+              <div className="mp-settings-head">
+                <strong>Map Settings</strong>
+                <span>Overlays</span>
+              </div>
+              {weather && <Switch label="Radar" on={layers.radar} onChange={(on) => setLayer('radar', on)} />}
+              <Switch label="Airspace" on={layers.airspace} onChange={(on) => setLayer('airspace', on)} />
+              <Switch label="Terrain" on={layers.terrain} onChange={(on) => setLayer('terrain', on)} />
+              <Switch label="Airports" on={layers.airports} onChange={(on) => setLayer('airports', on)} />
+              <Switch label="Route labels" on={layers.labels} onChange={(on) => setLayer('labels', on)} />
+            </div>
+          )}
+          <div className="mp-tools" onMouseDown={hold}>
+            <button type="button" className={settings ? 'mp-tool on' : 'mp-tool'} aria-label="Map Settings" aria-pressed={settings} onClick={() => setSettings(!settings)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3l9 4.5-9 4.5-9-4.5z" />
+                <path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" className="mp-line" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={!following && !view ? 'mp-tool on' : 'mp-tool'}
+              aria-label={stops ? 'Center on route' : 'Center on Flight Plan'}
+              disabled={route.length === 0 && flown.length === 0}
+              onClick={toPlan}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 18L18 6" className="mp-line" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="6" r="3" />
+                <path d="M3 8V3h5M21 16v5h-5" className="mp-line" />
+              </svg>
+            </button>
+            <button type="button" className={following ? 'mp-tool on' : 'mp-tool'} aria-label="Center on Aircraft" disabled={!aircraft} onClick={toAircraft}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="7" className="mp-line" />
+                <path d="M12 1.5V6M12 18v4.5M1.5 12H6M18 12h4.5" className="mp-line" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </button>
+          </div>
+          <div className="mp-zoom" onMouseDown={hold}>
+            <button type="button" className="mp-tool" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoom + 1)}>
+              +
+            </button>
+            <button type="button" className="mp-tool" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoom - 1)}>
+              -
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="m-tools">
+            <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoom + 1)}>
+              +
+            </button>
+            <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoom - 1)}>
+              -
+            </button>
+            <button
+              type="button"
+              className={following || (!view && !flying) ? 'wide on' : 'wide'}
+              onClick={() => {
+                setFollow(true)
+                setView(null)
+              }}
+            >
+              {flying ? 'Aircraft' : stops ? 'Whole route' : 'Whole leg'}
+            </button>
+          </div>
+          <div className="m-layers">
+            <span className="m-north">N</span>
+            <button type="button" className={showAirspace ? 'on' : undefined} aria-pressed={showAirspace} onClick={() => setLayer('airspace', !showAirspace)}>
+              Airspace
+            </button>
+            {weather && (
+              <button type="button" className={showRadar ? 'on' : undefined} aria-pressed={showRadar} onClick={() => setLayer('radar', !showRadar)}>
+                Radar
+              </button>
+            )}
+          </div>
+        </>
+      )}
       <span className="m-credit">{credits.join(', ')}</span>
     </div>
   )
