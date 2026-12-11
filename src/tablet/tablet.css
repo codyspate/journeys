@@ -174,17 +174,32 @@
   flex: 1;
   height: 52px;
   margin: 0 2px;
-  padding-top: 5px;
+  padding: 0;
   color: var(--muted);
+  border-radius: 8px;
+}
+
+/* The sim's browser lays out a button's own contents unevenly, so the icon and label sit in a plain box inside. */
+.t-tab-in {
+  display: block;
+  width: 100%;
+  padding-top: 5px;
   text-align: center;
   white-space: nowrap;
-  border-radius: 8px;
+}
+
+.t-tab-in svg {
+  display: block;
+  margin: 0 auto;
 }
 
 .t-tabs button span {
   display: block;
+  width: 100%;
   margin-top: 1px;
   font-size: 12px;
+  line-height: 16px;
+  text-align: center;
 }
 
 .t-tabs button.on {
@@ -1204,6 +1219,22 @@
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.t-tr.then {
+  min-height: 42px;
+  color: var(--muted);
+}
+
+.t-tr.then .c-name strong {
+  font-size: 14px;
+}
+
+.t-tr .c-big {
+  font-family: var(--bold);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .t-tr.done {

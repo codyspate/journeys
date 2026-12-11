@@ -141,7 +141,10 @@ function useCovered(holder: RefObject<HTMLDivElement | null>) {
         }
         return depth
       }
-      const next = { top: edge(box.top + 2, 4), bottom: edge(box.bottom - 2, -4) }
+      // In the sim the tablet's clock is drawn over the page but can't be found by asking what is at a point,
+      // so the top always keeps a strip clear for it there.
+      const clockStrip = location.protocol === 'coui:' ? Math.round(box.height * 0.055) : 0
+      const next = { top: Math.max(clockStrip, edge(box.top + 2, 4)), bottom: edge(box.bottom - 2, -4) }
       setCovered((before) => (before.top === next.top && before.bottom === next.bottom ? before : next))
     }
     measure()
@@ -301,8 +304,10 @@ function Tablet() {
               setPage(item.key)
             }}
           >
-            <Icon name={item.key} />
-            <span>{item.label}</span>
+            <div className="t-tab-in">
+              <Icon name={item.key} />
+              <span>{item.label}</span>
+            </div>
           </button>
         ))}
       </nav>

@@ -143,6 +143,9 @@ export function MapPage({
   const progress = leg && flying && live.lat !== null && live.lon !== null ? routeProgress(leg, { lat: live.lat, lon: live.lon }) : null
   const gs = live.gsKts ?? 0
   const next = brief && progress ? nextCheckpoint(brief.navLog, progress.alongNm) : null
+  // Before takeoff the line shows the first waypoint, as planned.
+  const upcoming = next ?? (brief && !progress && brief.navLog.length ? { row: brief.navLog[0], index: 0, inNm: brief.navLog[0].totalNm } : null)
+  const after = upcoming && brief ? (brief.navLog[upcoming.index + 1] ?? null) : null
   const tod = progress && descent && live.altFt != null && brief?.arrival ? descentAhead(live.altFt, live.gsKts, progress.toGoNm, brief.arrival.elevationFt, descent) : null
   const descending = tod !== null && live.altFt != null && live.altFt > tod.levelOffFt + 200
   const segments = leg?.vorRoute?.length ? routeSegments(leg) : []
@@ -239,14 +242,40 @@ export function MapPage({
           )
         ) : (
           <Scroll>
-            {next && (
-              <Card title="Next checkpoint" aside={`${Math.round(next.inNm)} nm${gs > 30 ? `, ${clock((next.inNm / gs) * 60)}` : ''}`}>
-                <Stats>
-                  <Stat label={next.row.ident ? next.row.name : 'Checkpoint'} value={place(next.row)} />
-                  <Stat label="Course" value={deg(next.row.courseDeg)} />
-                  {next.row.headingDeg !== null && <Stat label="Heading" value={deg(next.row.headingDeg)} />}
-                </Stats>
-              </Card>
+            {upcoming && (
+              <div className="t-table">
+                <div className="t-tr head">
+                  <span className="c-name">{progress ? 'Next waypoint' : 'First waypoint'}</span>
+                  <span>DTK</span>
+                  <span>HDG</span>
+                  <span>Freq</span>
+                  <span>Dist</span>
+                  <span>ETE</span>
+                </div>
+                <div className="t-tr on">
+                  <span className="c-name">
+                    <strong>{upcoming.row.ident ?? upcoming.row.name}</strong>
+                    {upcoming.row.ident && <small>{upcoming.row.name}</small>}
+                  </span>
+                  <span className="c-big">{deg(upcoming.row.courseDeg)}</span>
+                  <span>{upcoming.row.headingDeg !== null ? deg(upcoming.row.headingDeg) : ''}</span>
+                  <span>{upcoming.row.frequency ?? ''}</span>
+                  <span>{Math.round(upcoming.inNm)} nm</span>
+                  <span>{progress ? (gs > 30 ? clock((upcoming.inNm / gs) * 60) : '') : clock(upcoming.row.legMinutes)}</span>
+                </div>
+                {after && (
+                  <div className="t-tr then">
+                    <span className="c-name">
+                      <strong>Then {after.ident ?? after.name}</strong>
+                    </span>
+                    <span>{deg(after.courseDeg)}</span>
+                    <span>{after.headingDeg !== null ? deg(after.headingDeg) : ''}</span>
+                    <span>{after.frequency ?? ''}</span>
+                    <span>{Math.round(after.legNm)} nm</span>
+                    <span>{clock(after.legMinutes)}</span>
+                  </div>
+                )}
+              </div>
             )}
             {descent && leg && (
               <Card title="Top of descent" aside={tod ? `${descent.angleDeg}° to ${feet(tod.levelOffFt)}` : undefined}>
