@@ -718,3 +718,83 @@
 .fp-sync-note {
   margin-top: 6px;
 }
+
+/*
+ * Flat layout: sections run edge to edge under a slim header band, as an aviation app's tables do, in place of
+ * boxed cards. Rows stay tall enough for a mouse in the cockpit, and options still open in place.
+ */
+.fp-page .t-scroll {
+  padding: 0 0 24px;
+}
+
+.fp-page .t-card,
+.fp-panel {
+  margin: 0;
+  padding: 0 16px 4px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.fp-page .t-card-head,
+.fp-panel-head {
+  align-items: center;
+  min-height: 34px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.fp-panel-head {
+  min-height: 52px;
+  margin-bottom: 8px;
+}
+
+.fp-row.open > .fp-row-tap {
+  border-radius: 0;
+}
+
+.fp-row-label {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.fp-row-label small {
+  color: var(--muted);
+}
+
+.fp-row-value strong {
+  font-size: 18px;
+}
+
+.fp-sync-top {
+  margin: 0;
+}
+
+.journeys-efb .fp-sync {
+  height: 48px;
+  font-size: 15px;
+  color: var(--accent);
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.journeys-efb .fp-sync.small {
+  margin: 4px 0 8px;
+  border-radius: 6px;
+}
+
+.fp-sync-panel {
+  margin: 0 16px 10px;
+  border-radius: 8px;
+}
+
+.fp-page .t-table {
+  margin: 0;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
