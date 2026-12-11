@@ -68,7 +68,8 @@ export interface Vor {
 export interface VorFix {
   ident: string
   name: string
-  type: Vor['type']
+  /** A radio station, or 'FIX': a waypoint with no station, found by GPS. */
+  type: Vor['type'] | 'FIX'
   freqMhz: number
   lat: number
   lon: number
@@ -76,6 +77,8 @@ export interface VorFix {
   magVarDeg: number
   /** How far out it was counted on when the route was planned. Missing on routes planned before ranges were kept. */
   rangeNm?: number
+  /** The airway flown to reach this point, when the route follows one. */
+  airway?: string
 }
 
 export interface Stop {
@@ -312,6 +315,8 @@ export interface StationRef {
   ident: string
   lat: number
   lon: number
+  /** What the point is, kept with it when it comes from the sim's own data rather than Journeys' list of stations. */
+  fix?: Pick<VorFix, 'name' | 'type' | 'freqMhz' | 'magVarDeg' | 'airway'>
 }
 
 /** The player's own radio route for the leg between two airports, in place of the suggested one. */
@@ -352,6 +357,8 @@ export type RouteEdit =
    */
   | { kind: 'radio-add'; from: string; to: string; ident: string; at?: number }
   | { kind: 'radio-reset'; from: string; to: string }
+  /** Sets one leg's whole route, as an autoroute hands it over. */
+  | { kind: 'radio-set'; from: string; to: string; stations: StationRef[] }
   /** Moves the station at `index` one place earlier (-1) or later (1) on the leg's radio route. */
   | { kind: 'radio-move'; from: string; to: string; index: number; offset: -1 | 1 }
   /** Leaves every station out, so the leg is flown straight from its departure to its arrival. */

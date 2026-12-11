@@ -13,6 +13,7 @@ import {
   type RouteEdit,
   type RouteLimits,
   type RadioRouteChoice,
+  type VorFix,
   type Stop,
   type StationRef,
   type Vor
@@ -145,8 +146,12 @@ const sameStation = (vor: Vor, ref: StationRef) => vor.ident === ref.ident && Ma
 
 /** The player's chosen stations as a route. Stations no longer in the data are left out. */
 function chosenRoute(from: Stop, to: Stop, choice: RadioRouteChoice, vors: Vor[], altitudeFt: number | null): VorRoute {
-  const stations = choice.stations.flatMap((ref) => vors.find((vor) => sameStation(vor, ref)) ?? [])
-  const fixes = stations.map((vor) => toFix(vor, receptionNm(vor, altitudeFt)))
+  const fixes = choice.stations.flatMap((ref): VorFix[] => {
+    // A point that came with what it is (from the sim's data) is used as it is; others are looked up.
+    if (ref.fix) return [{ ident: ref.ident, lat: ref.lat, lon: ref.lon, ...ref.fix }]
+    const vor = vors.find((candidate) => sameStation(candidate, ref))
+    return vor ? [toFix(vor, receptionNm(vor, altitudeFt))] : []
+  })
   const points = [from, ...fixes, to]
   const distanceNm = points.slice(1).reduce((sum, p, i) => sum + between(points[i], p), 0)
   return { fixes, distanceNm, chosen: true }
@@ -530,7 +535,44 @@ function requireNewStop(journey: Journey, stop: Stop): void {
 /** How far from a leg a station named by the player is looked for. */
 const ADD_STATION_WITHIN_NM = 300
 
-const refOf = ({ ident, lat, lon }: StationRef): StationRef => ({ ident, lat, lon })
+/** A point as it is kept with a chosen route. One from the sim's data carries what it is, since Journeys' own list may not have it. */
+const refOf = (point: StationRef | VorFix): StationRef => {
+  const { ident, lat, lon } = point
+  const kept =
+    'fix' in point
+      ? point.fix
+      : 'type' in point && (point.type === 'FIX' || point.airway)
+        ? { name: point.name, type: point.type, freqMhz: point.freqMhz, magVarDeg: point.magVarDeg, airway: point.airway }
+        : undefined
+  return kept ? { ident, lat, lon, fix: kept } : { ident, lat, lon }
+}
+
+const FIX_TYPES = ['VOR', 'VOR-DME', 'VORTAC', 'NDB', 'NDB-DME', 'FIX']
+
+/** A whole route handed over by an autoroute, checked point by point. */
+function checkedStations(stations: unknown): StationRef[] {
+  if (!Array.isArray(stations) || stations.length > 300) throw new Error("That route isn't a list of points.")
+  return stations.map((raw) => {
+    const { ident, lat, lon, fix } = (raw ?? {}) as Partial<StationRef>
+    if (typeof ident !== 'string' || !/^[A-Z0-9]{1,8}$/.test(ident) || typeof lat !== 'number' || typeof lon !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180))
+      throw new Error("One of that route's points isn't a place.")
+    if (!fix) return { ident, lat, lon }
+    if (
+      typeof fix.name !== 'string' ||
+      FIX_TYPES.indexOf(fix.type) < 0 ||
+      !Number.isFinite(fix.freqMhz) ||
+      !Number.isFinite(fix.magVarDeg) ||
+      (fix.airway !== undefined && typeof fix.airway !== 'string')
+    )
+      throw new Error("One of that route's points isn't a place.")
+    return {
+      ident,
+      lat,
+      lon,
+      fix: { name: fix.name.slice(0, 60), type: fix.type, freqMhz: fix.freqMhz, magVarDeg: fix.magVarDeg, ...(fix.airway ? { airway: fix.airway.slice(0, 12) } : {}) }
+    }
+  })
+}
 
 /** Sets, or with null clears, the player's own radio route for one leg. */
 /**
@@ -554,7 +596,7 @@ function keepStop(journey: Journey, stop: Stop): Journey {
   return { ...journey, via, avoid: journey.avoid.filter((ident) => ident !== stop.ident) }
 }
 
-type RadioEdit = Extract<RouteEdit, { kind: 'radio-skip' | 'radio-add' | 'radio-reset' | 'radio-move' | 'radio-direct' }>
+type RadioEdit = Extract<RouteEdit, { kind: 'radio-skip' | 'radio-add' | 'radio-reset' | 'radio-move' | 'radio-direct' | 'radio-set' }>
 const isRadioEdit = (edit: RouteEdit): edit is RadioEdit => edit.kind.startsWith('radio-')
 
 function editRadioRoute(journey: Journey, edit: RadioEdit, vors: Vor[]): Journey {
@@ -564,12 +606,12 @@ function editRadioRoute(journey: Journey, edit: RadioEdit, vors: Vor[]): Journey
   const current = (leg.vorRoute ?? []).map(refOf)
   // With radio routes off a leg has no stations of its own, so one left with none is simply back as it was.
   const chosen = (stations: StationRef[]) =>
-    stations.length === 0 && !journey.limits.vorRoutes
-      ? withRadioRoute(journey, edit.from, edit.to, null)
-      : keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
+    stations.length === 0 && !journey.limits.vorRoutes ? withRadioRoute(journey, edit.from, edit.to, null) : keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
   const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
 
   if (edit.kind === 'radio-direct') return chosen([])
+
+  if (edit.kind === 'radio-set') return chosen(checkedStations(edit.stations))
 
   if (edit.kind === 'radio-skip') return chosen(current.filter((_, i) => i !== edit.index))
 

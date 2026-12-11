@@ -14,7 +14,7 @@ export interface SimRoute {
 
 export interface SimRouteFix {
   /** Which of the sim's lists to look the station up in. */
-  kind: 'vor' | 'ndb'
+  kind: 'vor' | 'ndb' | 'fix'
   ident: string
   name: string
   lat: number
@@ -29,7 +29,7 @@ export function simRouteFor(leg: Leg, cruiseFt: number | null): SimRoute {
     from: leg.from.ident,
     to: leg.to.ident,
     cruiseFt: cruiseFt !== null && Number.isFinite(cruiseFt) && cruiseFt > 0 ? Math.round(cruiseFt) : null,
-    fixes: (leg.vorRoute ?? []).map((fix) => ({ kind: fix.type.startsWith('NDB') ? 'ndb' : 'vor', ident: fix.ident, name: fix.name, lat: fix.lat, lon: fix.lon }))
+    fixes: (leg.vorRoute ?? []).map((fix) => ({ kind: fix.type === 'FIX' ? 'fix' : fix.type.startsWith('NDB') ? 'ndb' : 'vor', ident: fix.ident, name: fix.name, lat: fix.lat, lon: fix.lon }))
   }
 }
 

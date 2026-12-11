@@ -34,7 +34,10 @@ import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
 import { loadFromStations } from '../core/legPlan'
 import { registerAirportInfoCalls } from './airportInfo'
+import { Navdata } from './navdata'
 import { registerScratchpadCalls } from './scratchpad'
+import { autoroute, navKey, routeString } from '../core/navdata'
+import { AUTOROUTE_MODES, type NavPoint } from '../shared/navdata'
 import { registerNavCalls } from './tabletNav'
 import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { syncEfb } from './efbInstall'
@@ -393,6 +396,62 @@ void app.whenReady().then(() => {
     journeys.edit(journeyId, edit as RouteEdit)
     return true
   }
+  // The sim's own waypoints, stations and airways, read once and kept, and routes worked out over them.
+  const navdata = new Navdata(join(app.getPath('userData'), 'navdata'), () => !process.env.JOURNEYS_NO_SIM && sim.status.connected)
+  tabletCalls.tabletNavdataState = () => navdata.state()
+  tabletCalls.tabletAirportFrequencies = (ident: unknown) =>
+    typeof ident === 'string' && /^[A-Za-z0-9-]{2,8}$/.test(ident) ? navdata.airportFrequencies(ident.toUpperCase()) : null
+  tabletCalls.tabletAutoroute = async (
+    journeyId: unknown,
+    from: unknown,
+    to: unknown,
+    mode: unknown
+  ): Promise<{ ok: true; route: string; distanceNm: number } | { ok: false; reason: string }> => {
+    if (typeof journeyId !== 'string' || typeof from !== 'string' || typeof to !== 'string') throw new Error('Journeys does not know that leg.')
+    const choice = AUTOROUTE_MODES.find((candidate) => candidate.mode === mode)
+    if (!choice) throw new Error('Journeys does not know that kind of route.')
+    const journey = journeys.get(journeyId)
+    const leg = journey.legs.find((candidate) => candidate.status === 'planned' && candidate.from.ident === from && candidate.to.ident === to)
+    if (!leg) throw new Error(`${from} to ${to} isn't a flight you still have to fly.`)
+    if (choice.mode === 'direct') {
+      journeys.edit(journeyId, { kind: 'radio-direct', from, to })
+      return { ok: true, route: `${from} ${to}`, distanceNm: leg.distanceNm }
+    }
+    let data = await navdata.around(leg.from, leg.to)
+    if (!navdata.state().listed) {
+      if (choice.needsSim) return { ok: false, reason: 'Start the sim once so Journeys can read its waypoints and airways. After that they are kept.' }
+      // VOR to VOR can work from the stations Journeys carries itself.
+      const points = new Map<string, NavPoint>()
+      for (const vor of journeys.vors) {
+        const kind = vor.type.indexOf('NDB') === 0 ? 'N' : 'V'
+        const key = navKey(kind, vor.ident, vor.country)
+        points.set(key, { key, ident: vor.ident, region: vor.country, kind, lat: vor.lat, lon: vor.lon, name: vor.name, freqKhz: vor.freqKhz, magVarDeg: vor.magVarDeg })
+      }
+      data = { points, links: [], complete: true }
+    }
+    const found = autoroute(leg.from, leg.to, choice.mode, data.points, data.links, { ndbs: journey.limits.useNdbs })
+    if (!found.ok)
+      return { ok: false, reason: data.complete ? found.reason : `${found.reason} The sim hasn't handed over every waypoint here yet; with the sim running, try again.` }
+    const stations = found.points.map((point) => ({
+      ident: point.ident,
+      lat: point.lat,
+      lon: point.lon,
+      fix: {
+        name: point.name,
+        type: point.kind === 'W' ? ('FIX' as const) : point.kind === 'N' ? ('NDB' as const) : ('VOR' as const),
+        freqMhz: (point.freqKhz ?? 0) / 1000,
+        magVarDeg: point.magVarDeg,
+        ...(point.airway ? { airway: point.airway } : {})
+      }
+    }))
+    journeys.edit(journeyId, { kind: 'radio-set', from, to, stations })
+    return { ok: true, route: routeString(from, found.points, to), distanceNm: found.distanceNm }
+  }
+  // The list of the world's waypoints is read the first time the sim is seen, and again when it is a month old.
+  setInterval(() => {
+    const state = navdata.state()
+    if (sim.status.connected && !process.env.JOURNEYS_NO_SIM && !state.busy && (!state.listed || Date.now() - (state.readAt ?? 0) > 30 * 86_400_000)) void navdata.list(true)
+  }, 60_000)
   // What the loaded aircraft holds now: fuel, who and what is in its seats and holds, and its own weights.
   tabletCalls.tabletAircraftLoad = async (): Promise<AircraftLoad | null> => {
     if (!sim.status.connected) return null

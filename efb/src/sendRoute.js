@@ -24,7 +24,7 @@ const facilities = () => (loader = loader || new FacilityLoader(FacilityReposito
 /** The sim's own station for one of Journeys', or null when it has none there. */
 async function simStation(fix) {
   try {
-    const type = fix.kind === 'ndb' ? FacilitySearchType.Ndb : FacilitySearchType.Vor
+    const type = fix.kind === 'ndb' ? FacilitySearchType.Ndb : fix.kind === 'fix' ? FacilitySearchType.Intersection : FacilitySearchType.Vor
     const found = await within(facilities().findNearestFacilitiesByIdent(type, fix.ident, fix.lat, fix.lon, 1), WAIT_MS, 'no answer')
     const nearest = found && found[0]
     if (!nearest || nmBetween(fix.lat, fix.lon, nearest.lat, nearest.lon) > SAME_STATION_NM) return null

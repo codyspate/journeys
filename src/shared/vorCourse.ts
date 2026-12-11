@@ -51,7 +51,9 @@ export const isVor = (point: Stop | VorFix): point is VorFix => 'freqMhz' in poi
 export const isNdbFix = (fix: Pick<VorFix, 'type'>) => fix.type === 'NDB' || fix.type === 'NDB-DME'
 /** As it's tuned: MHz for a VOR, kHz for an NDB. */
 export const frequencyLabel = (fix: Pick<VorFix, 'type' | 'freqMhz'>) =>
-  isNdbFix(fix) ? `${Math.round(fix.freqMhz * 1000)} kHz` : fix.freqMhz.toFixed(2)
+  fix.type === 'FIX' ? '' : isNdbFix(fix) ? `${Math.round(fix.freqMhz * 1000)} kHz` : fix.freqMhz.toFixed(2)
+/** A point with a station to tune, as opposed to a waypoint found by GPS. */
+const isTuned = (point: Stop | VorFix): point is VorFix => isVor(point) && point.type !== 'FIX'
 const coverage = (point: Stop | VorFix) => (isVor(point) ? (point.rangeNm ?? Infinity) : 0)
 
 /** Each stretch of a leg's radio route, with what to set on the OBS for it. */
@@ -63,8 +65,8 @@ export function routeSegments(leg: Pick<Leg, 'from' | 'to' | 'vorRoute'>): Route
     return {
       from,
       to,
-      outboundRadial: isVor(from) ? magnetic(initialBearing(from, to), from.magVarDeg ?? 0) : null,
-      inboundCourse: isVor(to) ? magnetic(finalBearing(from, to), to.magVarDeg ?? 0) : null,
+      outboundRadial: isTuned(from) ? magnetic(initialBearing(from, to), from.magVarDeg ?? 0) : null,
+      inboundCourse: isTuned(to) ? magnetic(finalBearing(from, to), to.magVarDeg ?? 0) : null,
       distanceNm: distanceNm(from, to),
       gapNm: Math.max(0, distanceNm(from, to) - coverage(from) - coverage(to))
     }
