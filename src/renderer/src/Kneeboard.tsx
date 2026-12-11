@@ -69,7 +69,7 @@ export function Kneeboard({
       {brief && (
         <>
           <CruiseLine cruise={brief.cruise} limits={limits} />
-          <TerrainProfile profile={brief.profile} totalNm={brief.totalNm} cruiseFt={brief.cruise.suggestedFt} ceilingFt={limits.maxAltitudeFt} />
+          <TerrainProfile profile={brief.profile} totalNm={brief.totalNm} cruiseFt={brief.cruise.plannedFt} ceilingFt={limits.maxAltitudeFt} />
           <h4>Nav log</h4>
           <WindLine wind={brief.wind} from={brief.windFrom} />
           <NavLogTable rows={brief.navLog} />

@@ -2,6 +2,7 @@ import { airMinutes, type LogbookFlight } from '../shared/logbook'
 import {
   type Airport,
   type CreateJourneyInput,
+  CRUISE_CHOICE,
   type Journey,
   type JourneySettings,
   type Leg,
@@ -63,8 +64,7 @@ function bearing(a: Stop, b: Pick<Stop, 'lat' | 'lon'>): number {
   const toRad = Math.PI / 180
   const dLon = (b.lon - a.lon) * toRad
   const y = Math.sin(dLon) * Math.cos(b.lat * toRad)
-  const x =
-    Math.cos(a.lat * toRad) * Math.sin(b.lat * toRad) - Math.sin(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.cos(dLon)
+  const x = Math.cos(a.lat * toRad) * Math.sin(b.lat * toRad) - Math.sin(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.cos(dLon)
   return Math.atan2(y, x)
 }
 
@@ -115,7 +115,7 @@ function limitCacheFor(terrain: Terrain, limitsKey: string): LimitCache {
 /** Airport codes are unique and cheap to join. Points that aren't airports need their position. */
 const stopKey = (stop: Stop) => (stop.ident === 'OFF-FIELD' || stop.ident === 'HERE' ? `${stop.ident}@${stop.lat},${stop.lon}` : stop.ident)
 
-const corridorWidth =(legNm: number) => Math.max(50, Math.min(200, legNm * 0.25))
+const corridorWidth = (legNm: number) => Math.max(50, Math.min(200, legNm * 0.25))
 
 /** Picks the fewest, evenest, best-quality stops between two points. Always returns a route. */
 export function planStops(from: Stop, to: Stop, airports: Airport[], settings: JourneySettings, terrain?: Terrain, vors?: Vor[]): Stop[] {
@@ -141,8 +141,7 @@ interface Segment {
 /** Within this of where a station was chosen counts as the same station. */
 const SAME_STATION_DEG = 0.02
 
-const sameStation = (vor: Vor, ref: StationRef) =>
-  vor.ident === ref.ident && Math.abs(vor.lat - ref.lat) < SAME_STATION_DEG && Math.abs(vor.lon - ref.lon) < SAME_STATION_DEG
+const sameStation = (vor: Vor, ref: StationRef) => vor.ident === ref.ident && Math.abs(vor.lat - ref.lat) < SAME_STATION_DEG && Math.abs(vor.lon - ref.lon) < SAME_STATION_DEG
 
 /** The player's chosen stations as a route. Stations no longer in the data are left out. */
 function chosenRoute(from: Stop, to: Stop, choice: RadioRouteChoice, vors: Vor[], altitudeFt: number | null): VorRoute {
@@ -161,15 +160,7 @@ const WIDE_CORRIDOR_NM = 900
  * aircraft can fly, such as an ocean crossing, that stretch is planned again across a much wider area,
  * so island chains well off the line (Greenland and Iceland, say) can break it up.
  */
-function planSegment(
-  from: Stop,
-  to: Stop,
-  airports: Airport[],
-  settings: JourneySettings,
-  terrain?: Terrain,
-  vors?: Vor[],
-  radioRoutes: RadioRouteChoice[] = []
-): Segment {
+function planSegment(from: Stop, to: Stop, airports: Airport[], settings: JourneySettings, terrain?: Terrain, vors?: Vor[], radioRoutes: RadioRouteChoice[] = []): Segment {
   const limit = maxLegNm(settings)
   const first = planCorridor(from, to, airports, settings, corridorWidth(limit), terrain, vors, radioRoutes)
   const points = [from, ...first.stops, to]
@@ -207,10 +198,8 @@ function planCorridor(
     aboveFt: limits.maxAltitudeFt === null ? Infinity : limits.maxAltitudeFt - limits.terrainClearanceFt,
     waterNm: limits.maxWaterNm ?? Infinity
   }
-  const cache = terrain
-    ? limitCacheFor(terrain, `${giveUp.aboveFt},${giveUp.waterNm}`)
-    : { broken: new Map<string, boolean>(), excess: new Map<string, number>() }
-  const remember = <T,>(map: Map<string, T>, key: string, value: T) => {
+  const cache = terrain ? limitCacheFor(terrain, `${giveUp.aboveFt},${giveUp.waterNm}`) : { broken: new Map<string, boolean>(), excess: new Map<string, number>() }
+  const remember = <T>(map: Map<string, T>, key: string, value: T) => {
     if (map.size > LIMIT_CACHE_SIZE) map.clear()
     map.set(key, value)
     return value
@@ -235,7 +224,14 @@ function planCorridor(
   }
   // Terminal NDBs are compass locators for approaches, too weak to navigate between.
   const stations =
-    limits.vorRoutes && vors ? vorsNear(from, to, vors.filter((v) => (isNdb(v) ? limits.useNdbs && v.serviceClass !== 'T' : true)), width + limits.maxRadioGapNm) : []
+    limits.vorRoutes && vors
+      ? vorsNear(
+          from,
+          to,
+          vors.filter((v) => (isNdb(v) ? limits.useNdbs && v.serviceClass !== 'T' : true)),
+          width + limits.maxRadioGapNm
+        )
+      : []
   const routerFor = (searchNm: number) =>
     new VorRouter(stations, {
       altitudeFt: limits.maxAltitudeFt,
@@ -255,8 +251,7 @@ function planCorridor(
     return choice && vors ? chosenRoute(a, b, choice, vors, limits.maxAltitudeFt) : router!.route(a, b)
   }
   const routeFor = (a: Stop, b: Stop) => router && (legRoute(a, b) ?? (further ??= routerFor(limit * 1.5)).route(a, b))
-  const withRoutes = (stops: Stop[]): Segment =>
-    router ? { stops, routes: [from, ...stops].map((stop, i) => routeFor(stop, [...stops, to][i])) } : { stops }
+  const withRoutes = (stops: Stop[]): Segment => (router ? { stops, routes: [from, ...stops].map((stop, i) => routeFor(stop, [...stops, to][i])) } : { stops })
 
   if (router) {
     const direct = legRoute(from, to)
@@ -341,15 +336,7 @@ function routeConditions(from: Stop, to: Stop, route: VorRoute, settings: Journe
   }
 }
 
-function buildLeg(
-  from: Stop,
-  to: Stop,
-  settings: JourneySettings,
-  terrain: Terrain | undefined,
-  pinned: boolean,
-  index: number,
-  route?: VorRoute | null
-): Leg {
+function buildLeg(from: Stop, to: Stop, settings: JourneySettings, terrain: Terrain | undefined, pinned: boolean, index: number, route?: VorRoute | null): Leg {
   const { performance, maxLegMinutes, limits } = settings
   const distance = route ? route.distanceNm : distanceNm(from.lat, from.lon, to.lat, to.lon)
   const minutes = (distance / performance.cruiseKts) * 60
@@ -498,9 +485,7 @@ export function removeVia(journey: Journey, ident: string, airports: Airport[], 
 
 function replaceStop(journey: Journey, ident: string, stop: Stop, airports: Airport[], terrain?: Terrain, vors?: Vor[]): Journey {
   const isOtherChoice = (s: Stop) => s.ident !== stop.ident && journey.via.some((v) => v.ident === s.ident)
-  const via = journey.legs
-    .filter((leg) => leg.status === 'planned')
-    .flatMap((leg) => (leg.to.ident === ident ? [stop] : isOtherChoice(leg.to) ? [leg.to] : []))
+  const via = journey.legs.filter((leg) => leg.status === 'planned').flatMap((leg) => (leg.to.ident === ident ? [stop] : isOtherChoice(leg.to) ? [leg.to] : []))
   const avoid = [...new Set([...journey.avoid.filter((a) => a !== stop.ident), ident])]
   return reflow({ ...journey, via, avoid }, airports, terrain, vors)
 }
@@ -574,7 +559,16 @@ function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radi
   if (!leg) throw new Error(`${edit.from} to ${edit.to} isn't a leg you still have to fly.`)
   const current = (leg.vorRoute ?? []).map(refOf)
 
-  if (edit.kind === 'radio-skip') return keepStop(withRadioRoute(journey, edit.from, edit.to, current.filter((_, i) => i !== edit.index)), leg.to)
+  if (edit.kind === 'radio-skip')
+    return keepStop(
+      withRadioRoute(
+        journey,
+        edit.from,
+        edit.to,
+        current.filter((_, i) => i !== edit.index)
+      ),
+      leg.to
+    )
 
   const ident = edit.ident.trim().toUpperCase()
   const middle = { lat: (leg.from.lat + leg.to.lat) / 2, lon: (leg.from.lon + leg.to.lon) / 2 }
@@ -604,12 +598,26 @@ function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radi
   return keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
 }
 
+/**
+ * Sets, or with null clears, the cruise altitude the player wants for one leg. The route itself doesn't change.
+ * Kept to whole steps and to altitudes an aircraft could cruise at.
+ */
+function withCruise(journey: Journey, from: string, to: string, cruiseFt: number | null): Journey {
+  const others = (journey.legPlans ?? []).filter((plan) => !(plan.from === from && plan.to === to))
+  if (cruiseFt === null) return { ...journey, legPlans: others }
+  if (!Number.isFinite(cruiseFt)) throw new Error('That altitude is not a number.')
+  const { lowestFt, highestFt, stepFt } = CRUISE_CHOICE
+  const kept = Math.max(lowestFt, Math.min(highestFt, Math.round(cruiseFt / stepFt) * stepFt))
+  return { ...journey, legPlans: [...others, { from, to, cruiseFt: kept }] }
+}
+
 /** Applies one change the player made to the part of the route they haven't flown. */
 export function editRoute(journey: Journey, edit: RouteEdit, index: AirportIndex, terrain?: Terrain, vors?: Vor[]): Journey {
   const airports = index.all
   if (edit.kind === 'radio-skip' || edit.kind === 'radio-add' || edit.kind === 'radio-reset') {
     return reflow(editRadioRoute(journey, edit, vors ?? []), airports, terrain, vors)
   }
+  if (edit.kind === 'cruise') return withCruise(journey, edit.from, edit.to, edit.cruiseFt)
   if (edit.kind === 'reset') return reflow({ ...journey, via: [], avoid: [] }, airports, terrain, vors)
   if (edit.kind === 'remove') return removeVia(journey, edit.ident, airports, terrain, vors)
   if (edit.kind === 'move') return moveStop(journey, edit.ident, edit.offset, airports, terrain, vors)
@@ -718,9 +726,7 @@ export function reachOptions(journey: Journey, input: ReachInput, airports: Airp
       ...trackPosition(here, journey.destination, airport)
     }))
     .filter((o) => o.distance <= dryNm)
-  const options = inFuelRange.filter(
-    (o) => o.distance <= reachNm && o.crossNm <= width && o.alongNm > 0 && !journey.avoid.includes(o.airport.ident)
-  )
+  const options = inFuelRange.filter((o) => o.distance <= reachNm && o.crossNm <= width && o.alongNm > 0 && !journey.avoid.includes(o.airport.ident))
 
   const choice = (o: (typeof options)[number]): ReachChoice => ({
     stop: toStop(o.airport),

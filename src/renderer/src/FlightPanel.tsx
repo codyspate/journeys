@@ -154,7 +154,7 @@ function LegInFlight({
           <TerrainProfile
             profile={brief.profile}
             totalNm={brief.totalNm}
-            cruiseFt={brief.cruise.suggestedFt}
+            cruiseFt={brief.cruise.plannedFt}
             ceilingFt={journey.limits.maxAltitudeFt}
             aircraft={live.altFt == null ? null : { alongNm: progress.alongNm, altFt: live.altFt }}
           />

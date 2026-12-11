@@ -292,12 +292,14 @@ function cruiseOf(leg: Leg, journey: Journey, profile: ProfilePoint[], vors: Vor
   const highestGroundFt = profile.length > 0 ? Math.max(...profile.map((p) => p.groundFt)) : (leg.highestTerrainFt ?? 0)
   const { altitudeFt, heldByCeiling } = vfrAltitude(eastbound, highestGroundFt + journey.limits.terrainClearanceFt, journey.limits.maxAltitudeFt)
   const hint = { courseDeg, magnetic: variation !== null, eastbound, highestGroundFt, heldByCeiling, lowestFt: altitudeFt }
-  if (!aloft || heldByCeiling) return { ...hint, suggestedFt: altitudeFt, winds: null }
+  const own = journey.legPlans?.find((plan) => plan.from === leg.from.ident && plan.to === leg.to.ident)?.cruiseFt ?? null
+  const planned = (suggestedFt: number) => ({ suggestedFt, plannedFt: own ?? suggestedFt, chosen: own !== null })
+  if (!aloft || heldByCeiling) return { ...hint, ...planned(altitudeFt), winds: null }
   const winds = cruiseWinds(altitudeFt, journey.limits.maxAltitudeFt, courseTrue, journey.performance.cruiseKts, aloft)
   // Climbing higher costs time and fuel, so it has to be worth it at each step up.
   let best = winds[0]
   for (const option of winds) if (option.gsKts >= best.gsKts + WEATHER.worthClimbingKts) best = option
-  return { ...hint, suggestedFt: best.altitudeFt, winds }
+  return { ...hint, ...planned(best.altitudeFt), winds }
 }
 
 /** Runway figures for the end most into the wind, and which end that is. */
@@ -329,9 +331,7 @@ function airportCard(ident: string, airports: Airport[], simWind: Wind | null, r
   const runways = (airport.runways ?? []).map((r) => runwayInWind(r, wind))
   const windy = wind !== null && wind.kts >= CALM_KTS
   // The most headwind, unless that runway's crosswind is far worse than another's.
-  const ranked = runways
-    .filter((r) => r.headwindKts !== null)
-    .sort((a, b) => b.headwindKts! - b.crosswindKts! * 0.5 - (a.headwindKts! - a.crosswindKts! * 0.5))
+  const ranked = runways.filter((r) => r.headwindKts !== null).sort((a, b) => b.headwindKts! - b.crosswindKts! * 0.5 - (a.headwindKts! - a.crosswindKts! * 0.5))
   return {
     ident: airport.ident,
     name: airport.name,
@@ -349,7 +349,7 @@ export function legBrief(journey: Journey, leg: Leg, sources: BriefSources): Leg
   const { profile, totalNm } = profileOf(path, sources.ground)
   const cruise = cruiseOf(leg, journey, profile, sources.vors, sources.aloft ?? null)
   // Headings and times use the forecast wind at the cruise when there is one, and else the wind at the aircraft.
-  const wind = sources.aloft ? windAt(sources.aloft, cruise.suggestedFt) : sources.wind
+  const wind = sources.aloft ? windAt(sources.aloft, cruise.plannedFt) : sources.wind
   const enRoute = { ...sources, wind }
   return {
     legId: leg.id,

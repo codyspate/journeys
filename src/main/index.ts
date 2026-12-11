@@ -342,6 +342,13 @@ void app.whenReady().then(() => {
     if (!weatherOn() || !airport) return null
     return weather.airport(airport)
   })
+  // The one change to a Journey the tablet in the sim can make: the cruise altitude of a leg.
+  tabletCalls.tabletSetCruise = (journeyId: unknown, from: unknown, to: unknown, cruiseFt: unknown) => {
+    if (typeof journeyId !== 'string' || typeof from !== 'string' || typeof to !== 'string') throw new Error('Journeys does not know that leg.')
+    if (cruiseFt !== null && typeof cruiseFt !== 'number') throw new Error('That altitude is not a number.')
+    journeys.edit(journeyId, { kind: 'cruise', from, to, cruiseFt })
+    return true
+  }
   ipcMain.handle('journeys:brief', async (_event, journeyId: string, legId: string) => {
     // The wind where the aircraft is now, if the sim is running; a rough guide for any leg.
     const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null

@@ -47,7 +47,7 @@ export function CruiseLine({ cruise, limits }: { cruise: CruiseHint; limits: Rou
   return (
     <>
       <p className="brief-line">
-        <strong>Cruise {feet(cruise.suggestedFt)}</strong>
+        <strong>Cruise {feet(cruise.plannedFt)}</strong>
         <span className="muted">
           {' '}
           · VFR {cruise.eastbound ? 'eastbound, odd thousands plus 500' : 'westbound, even thousands plus 500'} ({course(cruise.courseDeg)}
@@ -69,7 +69,7 @@ const windOf = (wind: Wind) => (wind.kts < 1 ? 'calm' : `${course(Math.round(win
 /** Why this altitude: the forecast wind at each one weighed, and what it does to the speed over the ground. */
 function CruiseWinds({ cruise }: { cruise: CruiseHint }) {
   const winds = cruise.winds ?? []
-  const chosen = winds.find((option) => option.altitudeFt === cruise.suggestedFt)
+  const chosen = winds.find((option) => option.altitudeFt === cruise.plannedFt)
   const lowest = winds[0]
   if (!chosen || !lowest) return null
   const gain = Math.round(chosen.gsKts - lowest.gsKts)

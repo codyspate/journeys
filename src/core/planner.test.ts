@@ -463,3 +463,28 @@ describe('dragging a stop to another airport', () => {
     expect(() => editRoute(journey, { kind: 'drag', ident: 'KPHX', withIdent: 'KLAX', rest: 'keep' }, index)).toThrow("isn't a stop")
   })
 })
+
+describe('cruise altitude for a leg', () => {
+  const journey = create()
+  const { from, to } = journey.legs[0]
+  const set = (cruiseFt: number | null, of = journey) => editRoute(of, { kind: 'cruise', from: from.ident, to: to.ident, cruiseFt }, index)
+
+  it('keeps the altitude for that leg and leaves the route alone', () => {
+    const edited = set(7500)
+    expect(edited.legPlans).toEqual([{ from: from.ident, to: to.ident, cruiseFt: 7500 }])
+    expect(edited.legs).toEqual(journey.legs)
+  })
+
+  it('replaces an earlier choice for the same leg, and clears it with null', () => {
+    const twice = set(9500, set(7500))
+    expect(twice.legPlans).toEqual([{ from: from.ident, to: to.ident, cruiseFt: 9500 }])
+    expect(set(null, twice).legPlans).toEqual([])
+  })
+
+  it('keeps to whole steps and to altitudes that can be cruised at', () => {
+    expect(set(7740).legPlans![0].cruiseFt).toBe(7500)
+    expect(set(100).legPlans![0].cruiseFt).toBe(500)
+    expect(set(99000).legPlans![0].cruiseFt).toBe(60000)
+    expect(() => set(Number.NaN)).toThrow('not a number')
+  })
+})

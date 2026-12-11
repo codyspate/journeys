@@ -194,4 +194,24 @@ describe('legBrief', () => {
     expect(b.cruise.magnetic).toBe(true)
     expect(b.navLog.at(-1)?.kind).toBe('arrival')
   })
+
+  describe('with a cruise altitude the player set', () => {
+    const own = { ...journey, legPlans: [{ from: 'AAA', to: 'BBB', cruiseFt: 8500 }] }
+    const sources = { airports: [from, to], vors: [], towns: townsAlong, ground: flat, wind: null }
+
+    it('plans at that altitude and still says what it would suggest', () => {
+      const suggested = legBrief(journey, leg, sources).cruise
+      const chosen = legBrief(own, leg, sources).cruise
+      expect(suggested.chosen).toBe(false)
+      expect(suggested.plannedFt).toBe(suggested.suggestedFt)
+      expect(chosen.chosen).toBe(true)
+      expect(chosen.plannedFt).toBe(8500)
+      expect(chosen.suggestedFt).toBe(suggested.suggestedFt)
+    })
+
+    it('ignores a choice made for another leg', () => {
+      const other = { ...journey, legPlans: [{ from: 'AAA', to: 'CCC', cruiseFt: 8500 }] }
+      expect(legBrief(other, leg, sources).cruise.chosen).toBe(false)
+    })
+  })
 })

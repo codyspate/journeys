@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { Arrival, LegBrief, NavLogRow } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
-import type { DescentSettings, Journey, Leg } from '../shared/journey'
+import { CRUISE_CHOICE, type DescentSettings, type Journey, type Leg } from '../shared/journey'
 import { airMinutes, type LogbookFlight } from '../shared/logbook'
 import { frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
 import type { WeatherNear } from '../shared/weather'
@@ -185,7 +185,7 @@ export function MapPage({
         <Readout label="Distance" value={String(Math.round(leg.distanceNm))} unit="nm" />
         <Readout label="Time" value={clock(leg.minutes)} />
         <Readout label="Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
-        <Readout label="Cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />
+        <Readout label="Cruise" value={num(brief.cruise.plannedFt)} unit="ft" />
         <Readout label="Course" value={deg(brief.cruise.courseDeg)} />
         <Readout label="Highest ground" value={num(brief.cruise.highestGroundFt)} unit="ft" />
       </>
@@ -194,7 +194,7 @@ export function MapPage({
   // In flight, the ground that matters is what is still ahead.
   const ahead = brief && progress ? brief.profile.filter((point) => point.alongNm >= progress.alongNm - 2) : []
   const highestFt = brief ? (ahead.length ? Math.max(...ahead.map((point) => point.groundFt)) : brief.cruise.highestGroundFt) : null
-  const overFt = brief && highestFt !== null ? (progress && live.altFt != null ? live.altFt : brief.cruise.suggestedFt) - highestFt : null
+  const overFt = brief && highestFt !== null ? (progress && live.altFt != null ? live.altFt : brief.cruise.plannedFt) - highestFt : null
 
   const mapBlock = (
     <div className="t-split-map">
@@ -391,7 +391,94 @@ function AirportPart({ card }: { card: Arrival | null }) {
 }
 
 /** A leg as a flight plan: its totals, then every checkpoint in a table, the radio route and the winds. */
-export function PlanPage({ journey, leg, live, brief, isNext }: { journey: Journey; leg: Leg; live: LiveSim; brief: LegBrief | null; isNext: boolean }) {
+/** Cruise altitude for the leg: what it is planned at, a step up or down, and back to what Journeys suggests. */
+function CruiseCard({ cruise, onSet }: { cruise: LegBrief['cruise']; onSet: (cruiseFt: number | null) => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const set = (cruiseFt: number | null) => {
+    setBusy(true)
+    setError(null)
+    onSet(cruiseFt)
+      .catch((problem) => setError(problem instanceof Error ? problem.message : String(problem)))
+      .then(() => setBusy(false))
+  }
+  const { lowestFt, highestFt } = CRUISE_CHOICE
+  const low = cruise.plannedFt < cruise.lowestFt
+  return (
+    <Card title="Cruise altitude" aside={cruise.chosen ? 'Yours' : 'Suggested'}>
+      <div className="cr-row">
+        <button type="button" className="cr-step" aria-label="1,000 feet lower" disabled={busy || cruise.plannedFt - 1000 < lowestFt} onClick={() => set(cruise.plannedFt - 1000)}>
+          -
+        </button>
+        <div className="cr-value">
+          <strong>{num(cruise.plannedFt)}</strong>
+          <span>ft</span>
+        </div>
+        <button
+          type="button"
+          className="cr-step"
+          aria-label="1,000 feet higher"
+          disabled={busy || cruise.plannedFt + 1000 > highestFt}
+          onClick={() => set(cruise.plannedFt + 1000)}
+        >
+          +
+        </button>
+      </div>
+      {low && <p className="f-note">Below {feet(cruise.lowestFt)}, the lowest level that clears the ground by your margin.</p>}
+      {cruise.chosen && (
+        <button type="button" className="f-link" disabled={busy} onClick={() => set(null)}>
+          Use the suggested {feet(cruise.suggestedFt)}
+        </button>
+      )}
+      {cruise.winds && (
+        <div className="t-list">
+          {cruise.winds.map((option) => (
+            <button
+              key={option.altitudeFt}
+              type="button"
+              className={option.altitudeFt === cruise.plannedFt ? 't-item cr-pick on' : 't-item cr-pick'}
+              disabled={busy}
+              onClick={() => set(option.altitudeFt)}
+            >
+              <div className="t-item-in">
+                <div className="t-item-main">
+                  <strong>{feet(option.altitudeFt)}</strong>
+                  <span>{option.kts < 1 ? 'Calm' : `${deg(option.fromTrue)} true at ${Math.round(option.kts)} kt`}</span>
+                </div>
+                <div className="t-item-side">
+                  <strong>{Math.round(option.gsKts)} kt</strong>
+                  <span>over the ground</span>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {error && (
+        <p className="f-error" role="alert">
+          {error}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+export function PlanPage({
+  journey,
+  leg,
+  live,
+  brief,
+  isNext,
+  onCruise
+}: {
+  journey: Journey
+  leg: Leg
+  live: LiveSim
+  brief: LegBrief | null
+  isNext: boolean
+  /** Sets this leg's cruise altitude, or with null goes back to the suggestion. Missing where it can't be changed. */
+  onCruise?: (cruiseFt: number | null) => Promise<unknown>
+}) {
   const flying = isNext && live.connected && live.onGround === false && live.lat !== null && live.lon !== null
   const progress = flying ? routeProgress(leg, { lat: live.lat!, lon: live.lon! }) : null
   const segments = leg.vorRoute?.length ? routeSegments(leg) : []
@@ -410,12 +497,13 @@ export function PlanPage({ journey, leg, live, brief, isNext }: { journey: Journ
           <Stat label="Distance" value={String(Math.round(leg.distanceNm))} unit="nm" />
           <Stat label="Time" value={hm(leg.minutes)} />
           <Stat label="Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
-          <Stat label="Cruise" value={num(cruise.suggestedFt)} unit="ft" />
+          <Stat label="Cruise" value={num(cruise.plannedFt)} unit="ft" />
           <Stat label="Highest ground" value={num(cruise.highestGroundFt)} unit="ft" />
           <Stat label="Course" value={deg(cruise.courseDeg)} unit={cruise.magnetic ? 'mag' : 'true'} />
         </Stats>
       </Card>
-      {leg.status === 'planned' && <SendToAvionics leg={leg} cruiseFt={cruise.suggestedFt} />}
+      {leg.status === 'planned' && onCruise && <CruiseCard cruise={cruise} onSet={onCruise} />}
+      {leg.status === 'planned' && <SendToAvionics leg={leg} cruiseFt={cruise.plannedFt} />}
       <div className="t-table">
         <div className="t-tr head">
           <span className="c-name">Waypoint</span>
@@ -479,27 +567,29 @@ export function PlanPage({ journey, leg, live, brief, isNext }: { journey: Journ
           </div>
         </Card>
       )}
-      <Card title="Winds aloft" aside={cruise.winds ? 'forecast' : undefined}>
-        {cruise.winds ? (
-          <div className="t-list">
-            {cruise.winds.map((option) => (
-              <div key={option.altitudeFt} className={option.altitudeFt === cruise.suggestedFt ? 't-item on' : 't-item'}>
-                <div className="t-item-main">
-                  <strong>{feet(option.altitudeFt)}</strong>
-                  <span>{option.kts < 1 ? 'Calm' : `${deg(option.fromTrue)} true at ${Math.round(option.kts)} kt`}</span>
+      {!(leg.status === 'planned' && onCruise) && (
+        <Card title="Winds aloft" aside={cruise.winds ? 'forecast' : undefined}>
+          {cruise.winds ? (
+            <div className="t-list">
+              {cruise.winds.map((option) => (
+                <div key={option.altitudeFt} className={option.altitudeFt === cruise.suggestedFt ? 't-item on' : 't-item'}>
+                  <div className="t-item-main">
+                    <strong>{feet(option.altitudeFt)}</strong>
+                    <span>{option.kts < 1 ? 'Calm' : `${deg(option.fromTrue)} true at ${Math.round(option.kts)} kt`}</span>
+                  </div>
+                  <div className="t-item-side">
+                    <strong>{Math.round(option.gsKts)} kt</strong>
+                    <span>over the ground</span>
+                  </div>
                 </div>
-                <div className="t-item-side">
-                  <strong>{Math.round(option.gsKts)} kt</strong>
-                  <span>over the ground</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <Empty>No winds forecast.</Empty>
-        )}
-        {cruise.heldByCeiling && <Row label="Held under your ceiling" value={feet(journey.limits.maxAltitudeFt ?? 0)} />}
-      </Card>
+              ))}
+            </div>
+          ) : (
+            <Empty>No winds forecast.</Empty>
+          )}
+          {cruise.heldByCeiling && <Row label="Held under your ceiling" value={feet(journey.limits.maxAltitudeFt ?? 0)} />}
+        </Card>
+      )}
     </Scroll>
   )
 }
@@ -679,7 +769,7 @@ export function RulesPage({ brief }: { brief: LegBrief | null }) {
           <Stats>
             <Stat label="Course" value={deg(brief.cruise.courseDeg)} unit={brief.cruise.magnetic ? 'mag' : 'true'} />
             <Stat label="VFR altitudes" value={brief.cruise.eastbound ? 'Odd+500' : 'Even+500'} />
-            <Stat label="Planned cruise" value={num(brief.cruise.suggestedFt)} unit="ft" />
+            <Stat label="Planned cruise" value={num(brief.cruise.plannedFt)} unit="ft" />
           </Stats>
         </Card>
       )}

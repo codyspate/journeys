@@ -6,6 +6,8 @@ No economy, no career ladder, no grind. Pick somewhere you want to go, and Journ
 time, over as many evenings as you like. It remembers where you left each aircraft, logs every flight, and keeps the story
 of your travels. It never tells you what you can't do.
 
+**For flight simulation only.** Nothing in Journeys is for planning or flying a real aircraft.
+
 ![A Journey from San Diego to Boston in a Comanche, routed under a 9,000 ft ceiling](docs/images/journey.png)
 
 ## What it does

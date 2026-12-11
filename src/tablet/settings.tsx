@@ -424,6 +424,7 @@ function About() {
     <>
       <Card title="Journeys">
         <p className="st-hint st-lead">
+          For flight simulation only. Nothing in Journeys is for planning or flying a real aircraft: its charts, airspace, weather and numbers are not checked for real-world use.
           Copyright © 2026 Cody Spate. Journeys is free software under the GNU General Public License, version 3 or later, and comes with no warranty. Source code, the full license
           and releases are at <Link href="https://github.com/codyspate/journeys">github.com/codyspate/journeys</Link>.
         </p>

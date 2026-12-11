@@ -52,7 +52,7 @@ export function PreflightPanel({
             <h4>Cruise and route</h4>
             <CruiseLine cruise={brief.cruise} limits={journey.limits} />
             <VorRouteList leg={leg} />
-            <TerrainProfile profile={brief.profile} totalNm={brief.totalNm} cruiseFt={brief.cruise.suggestedFt} ceilingFt={journey.limits.maxAltitudeFt} />
+            <TerrainProfile profile={brief.profile} totalNm={brief.totalNm} cruiseFt={brief.cruise.plannedFt} ceilingFt={journey.limits.maxAltitudeFt} />
           </section>
 
           <section aria-label="Nav log">

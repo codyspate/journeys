@@ -1875,3 +1875,70 @@
   min-width: 0;
   min-height: 0;
 }
+
+/* Cruise altitude: a step down, the value, a step up, then the altitudes with their winds */
+.cr-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.journeys-efb .cr-step {
+  flex: none;
+  width: 64px;
+  height: 56px;
+  font-family: var(--bold);
+  font-size: 26px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.journeys-efb .cr-step:disabled {
+  opacity: 0.4;
+}
+
+.cr-value {
+  flex: 1;
+  text-align: center;
+}
+
+.cr-value strong {
+  font-family: var(--bold);
+  font-size: 34px;
+  font-weight: 600;
+}
+
+.cr-value span {
+  margin-left: 6px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.journeys-efb .cr-pick {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.t-item-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+/* Said on every page: this is for the simulator, not a real cockpit */
+.t-bar-side .t-status,
+.t-sim-only {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.t-sim-only {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}

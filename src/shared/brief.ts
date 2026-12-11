@@ -37,7 +37,12 @@ export interface CruiseHint {
   /** Courses 0–179: odd thousands plus 500. 180–359: even thousands plus 500. */
   eastbound: boolean
   highestGroundFt: number
+  /** What Journeys would cruise at: the lowest level that clears the ground, or higher when the winds make it worth it. */
   suggestedFt: number
+  /** The altitude the leg is planned at: the player's own when they set one, else the suggestion. */
+  plannedFt: number
+  /** The player set the planned altitude themselves. */
+  chosen: boolean
   /** The suggestion is held down by the highest altitude you'll fly, so it doesn't clear the ground by your margin. */
   heldByCeiling: boolean
   /** The lowest altitude that clears the ground, which is the suggestion in still air. */

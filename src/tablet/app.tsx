@@ -210,6 +210,7 @@ export function EfbApp({
 
   const live = usePolled<LiveSim>(() => window.journeys.liveSim(), 2000, 'live')
   const [journeysAsk, setJourneysAsk] = useState(0)
+  const [briefAsk, setBriefAsk] = useState(0)
   const journeys = usePolled<Journey[]>(() => window.journeys.listJourneys(), 10_000, `journeys-${journeysAsk}`)
   const settings = usePolled<Settings>(() => window.journeys.getSettings(), 30_000, `settings-${settingsAsk}`)
   const sim = live.value ?? OFFLINE
@@ -224,8 +225,8 @@ export function EfbApp({
   const viewed: Leg | null = (journey && viewedId ? journey.legs.find((leg) => leg.id === viewedId && leg.status === 'planned') : null) ?? nextLeg
   const other = Boolean(viewed && nextLeg && viewed.id !== nextLeg.id)
   const briefOf = (leg: Leg | null) => (journey && leg ? () => window.journeys.legBrief(journey.id, leg.id) : null)
-  const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}`)
-  const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}`)
+  const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}-${briefAsk}`)
+  const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}-${briefAsk}`)
   const brief = other ? viewedBrief.value : nextBrief.value
   const extras = usePolled<LegExtras | null>(
     journey && nextLeg ? () => call('tabletLegExtras', [journey.id, nextLeg.id]) as Promise<LegExtras | null> : null,
@@ -263,7 +264,10 @@ export function EfbApp({
   return (
     <div className={wide ? 'tablet wide' : 'tablet'} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
       <header className="t-bar">
-        <span className={`t-bar-side t-status${live.failed ? ' bad' : flying ? ' good' : ''}`}>{state}</span>
+        <span className="t-bar-side">
+          <span className={`t-status${live.failed ? ' bad' : flying ? ' good' : ''}`}>{state}</span>
+          <span className="t-sim-only">For flight simulation only</span>
+        </span>
         <div className="t-bar-mid">
           {titled ? (
             <h1>
@@ -329,7 +333,19 @@ export function EfbApp({
           />
         ) : page === 'plan' ? (
           journey && viewed ? (
-            <PlanPage journey={journey} leg={viewed} live={sim} brief={brief} isNext={!other} />
+            <PlanPage
+              journey={journey}
+              leg={viewed}
+              live={sim}
+              brief={brief}
+              isNext={!other}
+              onCruise={(cruiseFt) =>
+                call('tabletSetCruise', [journey.id, viewed.from.ident, viewed.to.ident, cruiseFt]).then(() => {
+                  setJourneysAsk((n) => n + 1)
+                  setBriefAsk((n) => n + 1)
+                })
+              }
+            />
           ) : (
             waiting
           )

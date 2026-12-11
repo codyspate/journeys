@@ -549,7 +549,7 @@ export function Profile({
   const bottom = 22
   const w = Math.max(10, size.w - left - right)
   const h = Math.max(10, size.h - top - bottom)
-  const ceiling = Math.max(cruise.suggestedFt, aircraft?.altFt ?? 0, ...profile.map((point) => point.groundFt)) * 1.12 || 1000
+  const ceiling = Math.max(cruise.plannedFt, aircraft?.altFt ?? 0, ...profile.map((point) => point.groundFt)) * 1.12 || 1000
   const x = (nm: number) => left + (Math.max(0, Math.min(totalNm, nm)) / (totalNm || 1)) * w
   const y = (ft: number) => top + h - (Math.max(0, Math.min(ceiling, ft)) / ceiling) * h
   const ground = [`${left},${top + h}`, ...profile.map((point) => `${x(point.alongNm).toFixed(1)},${y(point.groundFt).toFixed(1)}`), `${left + w},${top + h}`].join(' ')
@@ -557,8 +557,8 @@ export function Profile({
 
   const levelOffFt = descent && brief.arrival ? brief.arrival.elevationFt + descent.arriveAboveFieldFt : null
   const todNm =
-    levelOffFt !== null && descent ? Math.max(0, totalNm - Math.max(0, cruise.suggestedFt - levelOffFt) / (Math.tan((descent.angleDeg * Math.PI) / 180) * 6076.12)) : totalNm
-  const path = [`${x(0)},${y(cruise.suggestedFt)}`, `${x(todNm).toFixed(1)},${y(cruise.suggestedFt)}`]
+    levelOffFt !== null && descent ? Math.max(0, totalNm - Math.max(0, cruise.plannedFt - levelOffFt) / (Math.tan((descent.angleDeg * Math.PI) / 180) * 6076.12)) : totalNm
+  const path = [`${x(0)},${y(cruise.plannedFt)}`, `${x(todNm).toFixed(1)},${y(cruise.plannedFt)}`]
   if (levelOffFt !== null) path.push(`${x(totalNm)},${y(levelOffFt).toFixed(1)}`)
 
   const feetStep = step(ceiling, 4)
