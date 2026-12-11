@@ -1,8 +1,11 @@
-const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
-/** Integer cents as dollars, such as "$1,234.50" or "−$20.00". */
+/**
+ * Integer cents as dollars, such as "$1,234.50" or "−$20.00". Written out by hand so it also works on the sim's
+ * tablet, whose browser may have no number formatting of its own.
+ */
 export function formatMoney(cents: number): string {
-  const text = dollars.format(Math.abs(cents) / 100)
+  const whole = Math.round(Math.abs(cents))
+  const dollars = String(Math.floor(whole / 100)).replace(/\B(?=(\d{3})+$)/g, ',')
+  const text = `$${dollars}.${String(whole % 100).padStart(2, '0')}`
   return cents < 0 ? `−${text}` : text
 }
 

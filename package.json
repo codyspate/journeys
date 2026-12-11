@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:tablet": "vite build --config tablet.vite.config.ts",
-    "build:efb": "npm run build:tablet && node efb/build.mjs",
+    "build:efb": "npm run build:tablet && node efb/check-load.cjs out/tablet/journeys-tablet.js && node efb/build.mjs",
     "dist": "npm run build && npm run build:efb && electron-builder --win --publish never",
     "release": "npm run build && npm run build:efb && electron-builder --win --publish always"
   },
