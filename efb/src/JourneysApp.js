@@ -1,5 +1,6 @@
 import { App, AppView, Efb } from '@microsoft/msfs-efb-api'
 import { FSComponent } from '@microsoft/msfs-sdk'
+import { sendRoute } from './sendRoute'
 
 /**
  * SPIKE. Journeys as an app on the sim's tablet. This file is only the shell the tablet asks for: a name, an icon and
@@ -8,6 +9,9 @@ import { FSComponent } from '@microsoft/msfs-sdk'
  *
  * Plain JavaScript without JSX, so it needs none of the sample's build plugins.
  */
+// The screens can't reach the avionics themselves; this is how they hand a route over.
+window.journeysSendRoute = sendRoute
+
 const BASE = window.JOURNEYS_EFB_BASE || 'coui://html_ui/efb_ui/efb_apps/JourneysApp'
 
 class JourneysView extends AppView {

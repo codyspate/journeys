@@ -1,3 +1,4 @@
+import { SendToAvionics } from './avionics'
 import { type ReactNode, useState } from 'react'
 import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { Arrival, LegBrief, NavLogRow } from '../shared/brief'
@@ -414,6 +415,7 @@ export function PlanPage({ journey, leg, live, brief, isNext }: { journey: Journ
           <Stat label="Course" value={deg(cruise.courseDeg)} unit={cruise.magnetic ? 'mag' : 'true'} />
         </Stats>
       </Card>
+      {leg.status === 'planned' && <SendToAvionics leg={leg} cruiseFt={cruise.suggestedFt} />}
       <div className="t-table">
         <div className="t-tr head">
           <span className="c-name">Waypoint</span>
