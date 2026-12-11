@@ -1,15 +1,5 @@
 import { EventEmitter } from 'node:events'
-import {
-  EventFlag,
-  InitPosition,
-  open,
-  Protocol,
-  RawBuffer,
-  SimConnectConstants,
-  type SimConnectConnection,
-  SimConnectDataType,
-  SimConnectPeriod
-} from 'node-simconnect'
+import { EventFlag, InitPosition, open, Protocol, RawBuffer, SimConnectConstants, type SimConnectConnection, SimConnectDataType, SimConnectPeriod } from 'node-simconnect'
 import type { NumberRead, SavedPosition, SimPort } from '../core/restore'
 import { OPTIONAL_TELEMETRY_FIELDS, type OptionalTelemetryKey, TELEMETRY_FIELDS, type TelemetrySample } from '../shared/logbook'
 import type { AircraftInfo, PositionMethod, SimStatus, StateValues, StateVar } from '../shared/types'
@@ -134,10 +124,7 @@ export class SimConnection extends EventEmitter implements SimPort {
       this.track(handle.addToDataDefinition(definition, simvar, unit, SimConnectDataType.FLOAT64), `telemetry ${simvar}`)
     }
     this.telemetryRequest = this.nextId++
-    this.track(
-      handle.requestDataOnSimObject(this.telemetryRequest, definition, USER, SimConnectPeriod.SECOND),
-      'telemetry subscription'
-    )
+    this.track(handle.requestDataOnSimObject(this.telemetryRequest, definition, USER, SimConnectPeriod.SECOND), 'telemetry subscription')
   }
 
   /**
@@ -303,18 +290,12 @@ export class SimConnection extends EventEmitter implements SimPort {
   }
 
   async readNumbers(vars: NumberRead[]): Promise<StateValues> {
-    const results = await Promise.all(
-      vars.map(async (v) => [v.id, (await this.read(v.simvar, v.unit, false)) as number | null] as const)
-    )
+    const results = await Promise.all(vars.map(async (v) => [v.id, (await this.read(v.simvar, v.unit, false)) as number | null] as const))
     return Object.fromEntries(results)
   }
 
   async readAircraft(): Promise<AircraftInfo> {
-    const [title, livery, atcId] = await Promise.all([
-      this.read('TITLE', null, true),
-      this.read('LIVERY NAME', null, true),
-      this.read('ATC ID', null, true)
-    ])
+    const [title, livery, atcId] = await Promise.all([this.read('TITLE', null, true), this.read('LIVERY NAME', null, true), this.read('ATC ID', null, true)])
     return { title: String(title ?? 'Unknown'), livery: String(livery ?? ''), atcId: String(atcId ?? '') }
   }
 
@@ -361,6 +342,21 @@ export class SimConnection extends EventEmitter implements SimPort {
     return { totalLb: number(totalLb), fuelLb: number(fuelLb), emptyLb: number(emptyLb) }
   }
 
+  /**
+   * The way the aircraft is moving over the ground and the sim's own clock. Names and units as the MSFS 2024 SDK
+   * lists them: GPS GROUND TRUE TRACK (radians), and ZULU TIME and LOCAL TIME (seconds since midnight).
+   */
+  async readNav(): Promise<{ trackTrue: number | null; zuluSec: number | null; localSec: number | null }> {
+    const [track, zulu, local] = await Promise.all([
+      this.read('GPS GROUND TRUE TRACK', 'Radians', false),
+      this.read('ZULU TIME', 'Seconds', false),
+      this.read('LOCAL TIME', 'Seconds', false)
+    ])
+    const number = (value: number | string | null) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+    const radians = number(track)
+    return { trackTrue: radians === null ? null : ((((radians * 180) / Math.PI) % 360) + 360) % 360, zuluSec: number(zulu), localSec: number(local) }
+  }
+
   /** The aircraft's weight limits. The zero-fuel limit is 0 in aircraft that don't have one. */
   async readWeightLimits(): Promise<{ maxGrossLb: number | null; maxZeroFuelLb: number | null }> {
     const [maxGrossLb, maxZeroFuelLb] = await Promise.all([this.read('MAX GROSS WEIGHT', 'Pounds', false), this.read('MAX ZERO FUEL WEIGHT', 'Pounds', false)])
@@ -404,10 +400,7 @@ export class SimConnection extends EventEmitter implements SimPort {
     const handle = this.requireHandle()
     if (this.initPositionDefinition === null) {
       this.initPositionDefinition = this.nextId++
-      this.track(
-        handle.addToDataDefinition(this.initPositionDefinition, 'Initial Position', null, SimConnectDataType.INITPOSITION),
-        'Initial Position'
-      )
+      this.track(handle.addToDataDefinition(this.initPositionDefinition, 'Initial Position', null, SimConnectDataType.INITPOSITION), 'Initial Position')
     }
     const init = new InitPosition()
     init.latitude = position.latitude

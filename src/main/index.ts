@@ -370,6 +370,15 @@ void app.whenReady().then(() => {
     journeys.edit(journeyId, { kind: 'plan', from, to, changes: known })
     return true
   }
+  // Airports by ident or name, for the tablet's search fields.
+  tabletCalls.tabletAirportSearch = (text: unknown) => (typeof text === 'string' && text.trim().length >= 2 ? journeys.airports.search(text.trim().slice(0, 40)).slice(0, 25) : [])
+  // Changes to one leg's own route between its two airports. The stops of a Journey are not changed from here.
+  tabletCalls.tabletEditRoute = (journeyId: unknown, edit: unknown) => {
+    const kind = edit && typeof edit === 'object' ? (edit as { kind?: unknown }).kind : null
+    if (typeof journeyId !== 'string' || typeof kind !== 'string' || kind.indexOf('radio-') !== 0) throw new Error('Journeys does not know that change.')
+    journeys.edit(journeyId, edit as RouteEdit)
+    return true
+  }
   // What the loaded aircraft holds now: fuel, who and what is in its seats and holds, and its own weights.
   tabletCalls.tabletAircraftLoad = async (): Promise<AircraftLoad | null> => {
     if (!sim.status.connected) return null
@@ -726,7 +735,18 @@ void app.whenReady().then(() => {
   ipcMain.handle('offer:decline', () => tracker.decline())
 
   let lastSample: TelemetrySample | null = null
+  // Ground track and the sim's clock, read every couple of seconds while the sim is running.
+  let nav: { trackTrue: number | null; zuluSec: number | null; localSec: number | null; t: number } | null = null
+  setInterval(() => {
+    if (!sim.status.connected) return
+    sim.readNav().then(
+      (read) => (nav = { ...read, t: Date.now() }),
+      () => undefined
+    )
+  }, 2000)
+  const minutes = (seconds: number | null | undefined) => (typeof seconds === 'number' ? Math.floor(seconds / 60) % 1440 : null)
   ipcMain.handle('sim:live', (): LiveSim => {
+    const fresh = sim.status.connected && nav && Date.now() - nav.t < 10_000 ? nav : null
     const key = sim.status.connected ? tracker.currentKey : null
     const sample = sim.status.connected && lastSample && hasPosition(lastSample) ? lastSample : null
     const airport = sample ? journeys.airports.nearest(sample.lat, sample.lon, AT_AIRPORT_NM) : null
@@ -739,9 +759,10 @@ void app.whenReady().then(() => {
       onGround: sample ? Boolean(sample.onGround) : null,
       nearAirport: airport ? { ident: airport.ident, name: airport.name } : null,
       headingTrue: sample?.headingTrue ?? null,
-      trackTrue: null,
-      simLocalMin: null,
-      simZuluMin: null,
+      // Track means nothing while parked or taxiing slowly.
+      trackTrue: sample && !sample.onGround && sample.gsKts > 20 ? (fresh?.trackTrue ?? null) : null,
+      simLocalMin: minutes(fresh?.localSec),
+      simZuluMin: minutes(fresh?.zuluSec),
       altFt: sample?.altFt ?? null,
       gsKts: sample?.gsKts ?? null,
       paused: Boolean(sample?.pauseFlags),
