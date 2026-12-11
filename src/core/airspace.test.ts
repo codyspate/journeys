@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { airspaceAlong, airspaceIn, type AirspaceRow, alongRoute, insideRing } from './airspace'
 
 const square = (west: number, south: number, size: number) => [west, south, west + size, south, west + size, south + size, west, south + size, west, south]
-const row = (name: string, cls: 'B' | 'C' | 'D', floorFt: number, ceilingFt: number, west: number, south: number, size: number): AirspaceRow => [
+const row = (name: string, cls: 'B' | 'C' | 'D' | 'R', floorFt: number, ceilingFt: number, west: number, south: number, size: number): AirspaceRow => [
   name,
   cls,
   floorFt,
@@ -73,6 +73,12 @@ describe('airspaceIn', () => {
     expect(airspaceIn(rows, view, 5).map((area) => area.name)).toEqual(['Big'])
     expect(airspaceIn(rows, view, 6).map((area) => area.name)).toEqual(['Big', 'Middle'])
     expect(airspaceIn(rows, view, 7).map((area) => area.name)).toEqual(['Big', 'Middle', 'Small'])
+  })
+
+  it('shows restricted areas with the small zones, and drops one too small to draw', () => {
+    const more = [...rows, row('Range', 'R', 0, 5000, 4, 4, 0.5), row('Speck', 'R', 0, 5000, 2, 2, 0.0001)]
+    expect(airspaceIn(more, view, 6).map((area) => area.name)).not.toContain('Range')
+    expect(airspaceIn(more, view, 7).map((area) => area.name)).toEqual(['Big', 'Middle', 'Small', 'Range'])
   })
 })
 

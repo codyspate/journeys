@@ -26,10 +26,16 @@ export interface MapTown {
   population: number
 }
 
-/** One piece of controlled airspace. Heights are in feet above sea level; a floor of 0 is the surface. */
+/**
+ * What a piece of airspace is: controlled airspace by its class (A to D), or R restricted, P prohibited, Q danger
+ * (with warning and alert areas), M military operations, Z a zone where a radio or transponder is needed.
+ */
+export type AirspaceKind = 'A' | 'B' | 'C' | 'D' | 'R' | 'P' | 'Q' | 'M' | 'Z'
+
+/** One piece of airspace. Heights are in feet above sea level; a floor of 0 is the surface. */
 export interface MapAirspace {
   name: string
-  cls: 'B' | 'C' | 'D'
+  cls: AirspaceKind
   floorFt: number
   ceilingFt: number
   /** A closed ring. */
@@ -39,7 +45,7 @@ export interface MapAirspace {
 /** A stretch of a route that passes under, through or over a piece of airspace. */
 export interface AirspaceCrossing {
   name: string
-  cls: 'B' | 'C' | 'D'
+  cls: AirspaceKind
   floorFt: number
   ceilingFt: number
   fromNm: number

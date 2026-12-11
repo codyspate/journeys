@@ -1,26 +1,30 @@
-import type { AirspaceCrossing, Bounds, MapAirspace, MapPath } from '../shared/tabletMap'
+import type { AirspaceCrossing, AirspaceKind, Bounds, MapAirspace, MapPath } from '../shared/tabletMap'
+import { degPerPx, thinRing } from './basemap'
 import { distanceNm } from './recorder'
 
 /** One area of the airspace file, as scripts/build-airspace.mjs writes it. Heights in feet above sea level. */
-export type AirspaceRow = [name: string, cls: 'B' | 'C' | 'D', floorFt: number, ceilingFt: number, west: number, south: number, east: number, north: number, ring: MapPath]
+export type AirspaceRow = [name: string, cls: AirspaceKind, floorFt: number, ceilingFt: number, west: number, south: number, east: number, north: number, ring: MapPath]
 
 type Point = { lat: number; lon: number }
 
 /** Every choice about airspace, in one place. */
 export const AIRSPACE = {
-  /** The zoom each class shows from: the big ones first. */
-  fromZoom: { B: 5, C: 6, D: 7 },
+  /** The zoom each kind shows from: the big ones first. */
+  fromZoom: { A: 5, B: 5, C: 6, D: 7, P: 7, R: 7, Q: 8, M: 8, Z: 8 },
+  /** Points of an outline closer together than this many pixels are merged. */
+  thinPx: 1.5,
   /** How often a route is looked at to see what it crosses. */
   stepNm: 1
 } as const
 
 const toRad = Math.PI / 180
 
-/** The airspace to draw for a view of the map. */
+/** The airspace to draw for a view of the map, with outlines thinned for the zoom. */
 export function airspaceIn(rows: AirspaceRow[], view: Bounds, zoom: number): MapAirspace[] {
   return rows
     .filter((row) => zoom >= AIRSPACE.fromZoom[row[1]] && row[4] <= view.east && row[6] >= view.west && row[5] <= view.north && row[7] >= view.south)
-    .map(([name, cls, floorFt, ceilingFt, , , , , ring]) => ({ name, cls, floorFt, ceilingFt, ring }))
+    .map(([name, cls, floorFt, ceilingFt, , , , , ring]) => ({ name, cls, floorFt, ceilingFt, ring: thinRing(ring, degPerPx(zoom) * AIRSPACE.thinPx) }))
+    .filter((area) => area.ring.length > 0)
 }
 
 /** Whether a spot is inside a ring of lon, lat pairs. */
