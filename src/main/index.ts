@@ -413,6 +413,7 @@ void app.whenReady().then(() => {
     const journey = journeys.get(journeyId)
     const leg = journey.legs.find((candidate) => candidate.status === 'planned' && candidate.from.ident === from && candidate.to.ident === to)
     if (!leg) throw new Error(`${from} to ${to} isn't a flight you still have to fly.`)
+    if (leg !== journey.legs.find((candidate) => candidate.status === 'planned')) throw new Error('Autoroute works on your next flight. This one comes later.')
     if (choice.mode === 'direct') {
       journeys.edit(journeyId, { kind: 'radio-direct', from, to })
       return { ok: true, route: `${from} ${to}`, distanceNm: leg.distanceNm }

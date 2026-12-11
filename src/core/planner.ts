@@ -227,9 +227,12 @@ function planCorridor(
     const over = Math.max(0, highestFt - giveUp.aboveFt) / FEET_PER_STOP + Math.max(0, longestWaterNm - giveUp.waterNm) / WATER_NM_PER_STOP
     return remember(cache.excess, key, over)
   }
+  // The app keeps this off (see main/journeys.ts): a Journey is its departure, stops and destination, and a flight
+  // gets waypoints only when the player autoroutes or edits the next one (kept in radioRoutes).
+  const routed = limits.vorRoutes
   // Terminal NDBs are compass locators for approaches, too weak to navigate between.
   const stations =
-    limits.vorRoutes && vors
+    routed && vors
       ? vorsNear(
           from,
           to,
@@ -245,7 +248,7 @@ function planCorridor(
       segmentOk: (a, b) => !checksTerrain || !breaksLimits(a, b),
       keyOf: stopKey
     })
-  const router = limits.vorRoutes && vors ? routerFor(limit) : null
+  const router = routed && vors ? routerFor(limit) : null
   // The player's own route for exactly this leg is kept even with radio routes off, so waypoints can be added to any flight.
   const ownRoute = vors ? radioRoutes.find((c) => c.from === from.ident && c.to === to.ident) : undefined
   if (ownRoute) return { stops: [], routes: [chosenRoute(from, to, ownRoute, vors!, limits.maxAltitudeFt)] }

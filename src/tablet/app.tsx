@@ -398,6 +398,10 @@ export function EfbApp({
               live={sim}
               brief={brief}
               isNext={!other}
+              onRouted={() => {
+                setJourneysAsk((n) => n + 1)
+                setBriefAsk((n) => n + 1)
+              }}
               onCruise={(cruiseFt) =>
                 call('tabletSetCruise', [journey.id, viewed.from.ident, viewed.to.ident, cruiseFt]).then(() => {
                   setJourneysAsk((n) => n + 1)

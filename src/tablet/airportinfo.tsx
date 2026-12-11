@@ -6,6 +6,7 @@ import type { LiveSim } from '../shared/airframe'
 import type { AirportInfo, InfoRunway, RouteWeather, RouteWxRow, RunwayEnd, TafNear, TafPeriod, WeatherState } from '../shared/airportInfo'
 import type { Arrival, LegBrief } from '../shared/brief'
 import type { Airport, Leg } from '../shared/journey'
+import type { AirportFrequency } from '../shared/navdata'
 import type { DirectTo } from '../shared/tabletMap'
 import type { AirportWeather, WeatherNear } from '../shared/weather'
 import { skyText, windText } from '../renderer/src/Weather'
@@ -14,11 +15,11 @@ import './airportinfo.css'
 
 /**
  * SPIKE. The Airport Info page: a bar to choose the airport (the leg's ends, the alternate, or a search), then tabs
- * for Info, Runways, Weather and the weather along the route. Everything comes from two calls to the desktop app,
- * which keeps its answers for a few minutes.
+ * for Info, Runways, Frequencies, Weather and the weather along the route. Everything comes from calls to the desktop
+ * app, which keeps its answers for a few minutes; the frequencies are read from the sim and kept while the app runs.
  */
 
-type Tab = 'info' | 'runways' | 'weather' | 'route'
+type Tab = 'info' | 'runways' | 'freq' | 'weather' | 'route'
 type Call = (method: string, args: unknown[]) => Promise<unknown>
 
 /** What the page shows for an airport, from the desktop app or, failing that, from the leg's briefing. */
@@ -249,6 +250,52 @@ function RunwaysPart({ view }: { view: View }) {
               </div>
             )
           })}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** The order frequencies are listed in: weather first, then as they are used from the ramp out. */
+const FREQUENCY_ORDER = [/atis|awos|asos/i, /clearance/i, /ground/i, /tower/i, /ctaf|unicom|multicom/i, /approach/i, /departure/i, /center/i, /fss|flight service/i]
+const frequencyRank = (use: string) => {
+  const at = FREQUENCY_ORDER.findIndex((group) => group.test(use))
+  return at < 0 ? FREQUENCY_ORDER.length : at
+}
+/** What the sim answered with, kept to the entries that are frequencies, in the order they are listed. */
+const frequenciesOf = (answer: unknown): AirportFrequency[] | null => {
+  if (!Array.isArray(answer)) return null
+  return answer
+    .filter((item): item is AirportFrequency => Boolean(item) && typeof item === 'object' && typeof item.mhz === 'number' && isFinite(item.mhz))
+    .map((item, at) => ({ item: { use: typeof item.use === 'string' ? item.use : '', name: typeof item.name === 'string' ? item.name : '', mhz: item.mhz }, at }))
+    .sort((a, b) => frequencyRank(a.item.use) - frequencyRank(b.item.use) || a.at - b.at)
+    .map(({ item }) => item)
+}
+/** The frequencies read so far, by airport, for as long as the app runs. Only real answers are kept. */
+const frequenciesRead = new Map<string, AirportFrequency[]>()
+
+/** The Frequencies tab: every frequency the sim lists for the airport, weather first, then from the ramp out. */
+function FrequenciesPart({ ident, loaded }: { ident: string; loaded: { list: AirportFrequency[] | null; state: 'ready' | 'failed' } | null }) {
+  const list = loaded ? loaded.list : null
+  return (
+    <Card title="Frequencies" aside={list && list.length > 0 ? 'From the sim' : null}>
+      {!loaded ? (
+        <Empty>Reading the frequencies for {ident}.</Empty>
+      ) : loaded.state === 'failed' ? (
+        <Empty>Journeys couldn't get the frequencies from the desktop app.</Empty>
+      ) : !list ? (
+        <Empty>Frequencies come from the sim. Start the sim to read them.</Empty>
+      ) : list.length === 0 ? (
+        <Empty>The sim lists no frequencies for this airport.</Empty>
+      ) : (
+        <div className="ai-freqs">
+          {list.map((frequency, i) => (
+            <div key={i} className="ai-freq">
+              <strong className="ai-freq-use">{frequency.use || 'Other'}</strong>
+              <span className="ai-freq-name">{frequency.name}</span>
+              <strong className="ai-freq-mhz">{frequency.mhz.toFixed(3)}</strong>
+            </div>
+          ))}
         </div>
       )}
     </Card>
@@ -490,6 +537,7 @@ export function AirportInfoScreen(props: {
   const [nearby, setNearby] = useState<{ ident: string; name: string } | null>(null)
   const [loaded, setLoaded] = useState<{ ident: string; info: AirportInfo | null; state: 'ready' | 'unknown' | 'failed' } | null>(null)
   const [route, setRoute] = useState<{ key: string; value: RouteWeather | null; state: 'ready' | 'failed' } | null>(null)
+  const [frequencies, setFrequencies] = useState<{ ident: string; list: AirportFrequency[] | null; state: 'ready' | 'failed' } | null>(null)
 
   // An airport sent from outside wins when it changes.
   useEffect(() => {
@@ -565,6 +613,26 @@ export function AirportInfoScreen(props: {
     }
   }, [selected])
 
+  // The airport's frequencies, read from the sim the first time they are shown and kept after that.
+  const showFrequencies = selected !== null && asked.length < 2 && (wide ? tab !== 'route' || !leg : tab === 'freq')
+  useEffect(() => {
+    if (!showFrequencies || !selected) return
+    const kept = frequenciesRead.get(selected)
+    if (kept) return setFrequencies({ ident: selected, list: kept, state: 'ready' })
+    let current = true
+    call.current('tabletAirportFrequencies', [selected]).then(
+      (answer) => {
+        const list = frequenciesOf(answer)
+        if (list) frequenciesRead.set(selected, list)
+        if (current) setFrequencies({ ident: selected, list, state: 'ready' })
+      },
+      () => current && setFrequencies({ ident: selected, list: null, state: 'failed' })
+    )
+    return () => {
+      current = false
+    }
+  }, [showFrequencies, selected])
+
   // The weather along the route, once its tab is opened.
   const via = leg ? (leg.vorRoute ?? []).map((fix) => ({ lat: fix.lat, lon: fix.lon })) : []
   const routeKey = leg ? `${leg.id}:${leg.from.ident}:${leg.to.ident}:${via.length}` : null
@@ -597,9 +665,16 @@ export function AirportInfoScreen(props: {
 
   const tabs: { key: Tab; label: string }[] = wide
     ? [{ key: 'info', label: 'Airport' }, ...(leg ? [{ key: 'route' as Tab, label: 'Route Wx' }] : [])]
-    : [{ key: 'info', label: 'Info' }, { key: 'runways', label: 'Runways' }, { key: 'weather', label: 'Weather' }, ...(leg ? [{ key: 'route' as Tab, label: 'Route Wx' }] : [])]
+    : [
+        { key: 'info', label: 'Info' },
+        { key: 'runways', label: 'Runways' },
+        { key: 'freq', label: 'Frequencies' },
+        { key: 'weather', label: 'Weather' },
+        ...(leg ? [{ key: 'route' as Tab, label: 'Route Wx' }] : [])
+      ]
   const shownTab: Tab = tab === 'route' ? (leg ? 'route' : 'info') : wide ? 'info' : tab
   const routeNow = route && route.key === routeKey ? route : null
+  const frequenciesNow = frequencies && frequencies.ident === selected ? frequencies : null
 
   const missing = (
     <Empty>
@@ -655,6 +730,7 @@ export function AirportInfoScreen(props: {
           <Scroll resetKey={`${view.ident}-a`}>
             <InfoPart view={view} live={live} onDirect={onDirect} />
             <RunwaysPart view={view} />
+            <FrequenciesPart ident={view.ident} loaded={frequenciesNow} />
           </Scroll>
         </div>
         <div className="ai-pane side">
@@ -671,6 +747,8 @@ export function AirportInfoScreen(props: {
           <InfoPart view={view} live={live} onDirect={onDirect} />
         ) : shownTab === 'runways' ? (
           <RunwaysPart view={view} />
+        ) : shownTab === 'freq' ? (
+          <FrequenciesPart ident={view.ident} loaded={frequenciesNow} />
         ) : (
           <WeatherPart view={view} now={now} />
         )}

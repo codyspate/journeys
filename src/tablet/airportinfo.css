@@ -581,3 +581,46 @@
   margin-right: 16px;
   margin-left: 16px;
 }
+
+/* The Frequencies tab: what each is for, its name, and the frequency in MHz */
+.ai-freqs {
+  margin: -10px -16px -8px;
+}
+
+.ai-freq {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-freq:first-child {
+  border-top: 0;
+}
+
+.journeys-efb .ai-freq-use {
+  flex: none;
+  width: 32%;
+  padding-right: 10px;
+  font-family: var(--bold);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ai-freq-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.journeys-efb .ai-freq-mhz {
+  flex: none;
+  font-family: var(--bold);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}

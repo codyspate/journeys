@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { planOf } from '../core/legPlan'
+import { routeString } from '../core/navdata'
 import type { LiveSim } from '../shared/airframe'
 import type { LegBrief, NavLogRow } from '../shared/brief'
 import { type AircraftLoad, type Airport, CRUISE_CHOICE, type Journey, type Leg, type LegPlanOptions, PLAN_LIMITS, type RouteEdit } from '../shared/journey'
+import { AUTOROUTE_MODES, type AutorouteMode, type NavdataState } from '../shared/navdata'
 import { formatCourse, frequencyLabel, isNdbFix, isVor, type RouteSegment, routeSegments } from '../shared/vorCourse'
 import { nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
 import { SendToAvionics } from './avionics'
@@ -15,7 +17,8 @@ import './flightplan.css'
  * changed about the flight is offered for the next leg only: its options sit on the PERF tab as cards for
  * Performance, Fuel, Alternate, Payload, Weights and Departure, and fuel and payload can be read from the loaded
  * aircraft. On the Route tab, Edit turns the list into one where the enroute waypoints can be removed, moved and
- * added to.
+ * added to, and Autoroute works the route out again: VOR to VOR, over low or high airways, RNAV or direct. A route
+ * that follows airways can be read by airway, each one folded into a row, or with every waypoint listed.
  */
 
 type Tab = 'route' | 'perf' | 'navlog' | 'warnings'
@@ -558,7 +561,7 @@ function WaypointButton({ icon, label, bad, disabled, onTap }: { icon: string; l
 
 /**
  * The Route tab in edit mode: each enroute waypoint with remove, move up and move down, a row to add one by its
- * ident at a chosen place, and Direct and Reset to suggested. The origin and destination are shown but fixed.
+ * ident at a chosen place, and and Direct. The origin and destination are shown but fixed.
  * `onEdit` resolves true when the change was made, so the box typed in can be emptied.
  */
 function RouteEditor(props: { leg: Leg; ndbs: boolean; busy: boolean; error: string | null; onEdit: (edit: RouteEdit) => Promise<boolean> }) {
@@ -603,6 +606,7 @@ function RouteEditor(props: { leg: Leg; ndbs: boolean; busy: boolean; error: str
           <div className="fp-ed-name">
             <strong>
               {fix.ident} {frequencyLabel(fix)}
+              {fix.airway && <em className="fp-tag fp-awy-tag">{fix.airway}</em>}
             </strong>
             <small>{fix.name}</small>
           </div>
@@ -659,7 +663,7 @@ function RouteEditor(props: { leg: Leg; ndbs: boolean; busy: boolean; error: str
             Add
           </button>
         </div>
-        <p className="f-note">Waypoints are radio stations ({ndbs ? 'VORs and NDBs' : 'VORs'}), added by ident.</p>
+        <p className="f-note">Waypoints are added by ident from Journeys' radio stations ({ndbs ? 'VORs and NDBs' : 'VORs'}). Autoroute can use the sim's fixes and airways.</p>
       </div>
       <div className="fp-group">Destination</div>
       {fixed(leg.to, nmBetween(points[points.length - 2], leg.to))}
@@ -673,12 +677,158 @@ function RouteEditor(props: { leg: Leg; ndbs: boolean; busy: boolean; error: str
           <button type="button" className="fp-btn" disabled={busy || fixes.length === 0} onClick={() => onEdit({ kind: 'radio-direct', ...pair })}>
             Direct
           </button>
-          <button type="button" className="fp-btn" disabled={busy || !leg.vorRouteChosen} onClick={() => onEdit({ kind: 'radio-reset', ...pair })}>
-            Reset to suggested
-          </button>
         </div>
         <p className="f-note">Origin and destination are changed under Flights &gt; Journeys.</p>
       </div>
+    </div>
+  )
+}
+
+/** What `tabletNavdataState` came back with, when it is what was expected. */
+const navdataOf = (answer: unknown): NavdataState | null => {
+  const state = answer as Partial<NavdataState> | null
+  return state && typeof state === 'object' && typeof state.listed === 'boolean' ? (state as NavdataState) : null
+}
+
+/**
+ * Autoroute, on the Route tab: the ways a route can be worked out, each a row to tap. While one runs it says what
+ * the read of the sim's navigation data is doing; afterwards the new route on one line, or why there isn't one.
+ */
+function AutoroutePanel(props: {
+  call: (method: string, args: unknown[]) => Promise<unknown>
+  journeyId: string
+  from: string
+  to: string
+  /** Called after the route was changed, so the Journey is read again. */
+  onRouted?: () => Promise<unknown> | void
+  onClose: () => void
+}) {
+  const { journeyId, from, to, onClose } = props
+  const [running, setRunning] = useState<AutorouteMode | null>(null)
+  const [result, setResult] = useState<{ ok: true; route: string; distanceNm: number | null } | { ok: false; reason: string } | null>(null)
+  const [navdata, setNavdata] = useState<NavdataState | null>(null)
+  // The latest of what was handed in, so a route that comes back late still reaches the page as it is now.
+  const call = useRef(props.call)
+  call.current = props.call
+  const onRouted = useRef(props.onRouted)
+  onRouted.current = props.onRouted
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+
+  // What Journeys holds of the sim's navigation data: asked on opening, then about once a second while a route is worked out.
+  useEffect(() => {
+    const ask = () =>
+      call.current('tabletNavdataState', []).then(
+        (answer) => {
+          const state = navdataOf(answer)
+          if (here.current && state) setNavdata(state)
+        },
+        () => {}
+      )
+    void ask()
+    if (running === null) return undefined
+    const timer = setInterval(ask, 1000)
+    return () => clearInterval(timer)
+  }, [running])
+
+  const run = (mode: AutorouteMode) => {
+    if (running !== null) return
+    setRunning(mode)
+    setResult(null)
+    call
+      .current('tabletAutoroute', [journeyId, from, to, mode])
+      .then(
+        (answer): { ok: true; route: string; distanceNm: number | null } | { ok: false; reason: string } => {
+          const got = answer as { ok?: unknown; route?: unknown; distanceNm?: unknown; reason?: unknown } | null
+          if (got && got.ok === true) {
+            return {
+              ok: true,
+              route: typeof got.route === 'string' ? got.route : '',
+              distanceNm: typeof got.distanceNm === 'number' && isFinite(got.distanceNm) ? got.distanceNm : null
+            }
+          }
+          return { ok: false, reason: got && typeof got.reason === 'string' && got.reason ? got.reason : "The route couldn't be worked out." }
+        },
+        (problem): { ok: false; reason: string } => ({ ok: false, reason: say(problem) })
+      )
+      .then((outcome) => {
+        if (outcome.ok) {
+          try {
+            const read = onRouted.current ? onRouted.current() : undefined
+            if (read && typeof (read as Promise<unknown>).then === 'function') (read as Promise<unknown>).then(undefined, () => {})
+          } catch {
+            // Reading the Journey again is the shell's to get right; the route itself was changed.
+          }
+        }
+        if (!here.current) return
+        setRunning(null)
+        setResult(outcome)
+      })
+  }
+
+  const busy = running !== null && navdata ? navdata.busy : null
+  const share = busy && typeof busy.share === 'number' && isFinite(busy.share) ? Math.max(0, Math.min(1, busy.share)) : null
+  return (
+    <div className="fp-auto" role="region" aria-label="Autoroute">
+      <div className="fp-auto-head">
+        <div className="fp-auto-title">
+          Autoroute {from} to {to}
+        </div>
+        <button type="button" className="fp-btn fp-auto-close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {AUTOROUTE_MODES.map((choice) => (
+        <button
+          key={choice.mode}
+          type="button"
+          className={running === choice.mode ? 'fp-auto-pick on' : 'fp-auto-pick'}
+          disabled={running !== null}
+          onClick={() => run(choice.mode)}
+        >
+          <div className="fp-auto-pick-in">
+            <div className="fp-auto-name">
+              <strong>{choice.label}</strong>
+              <small>{choice.hint}</small>
+            </div>
+            {running === choice.mode && <em className="fp-tag on">Working</em>}
+          </div>
+        </button>
+      ))}
+      {running !== null && (
+        <div className="fp-auto-run" role="status">
+          <div className="fp-auto-run-title">Working out the route</div>
+          {busy && busy.doing && <div className="fp-auto-doing">{busy.doing}</div>}
+          {share !== null && (
+            <div className="fp-auto-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+              <div className="fp-auto-bar-fill" style={{ width: `${Math.round(share * 100)}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      {result && result.ok && (
+        <p className="fp-auto-done" role="status">
+          <strong>{result.route}</strong>
+          {result.distanceNm !== null && <span> {num(result.distanceNm)} nm</span>}
+        </p>
+      )}
+      {result && !result.ok && (
+        <p className="f-error fp-auto-fail" role="alert">
+          {result.reason}
+        </p>
+      )}
+      {navdata && (
+        <p className="f-note fp-auto-note">
+          {navdata.listed
+            ? `Using the sim's navigation data: ${num(navdata.waypoints)} waypoints, ${num(navdata.stations)} stations.`
+            : "Low and high airways and RNAV need the sim's navigation data. Start the sim once and Journeys will read and keep it."}
+        </p>
+      )}
     </div>
   )
 }
@@ -829,10 +979,12 @@ export function FlightPlanScreen(props: {
   onReadAircraft?: () => Promise<AircraftLoad | null>
   /** Changes this leg's route. Only the `radio-*` kinds are sent. Missing where the route can't be changed. */
   onEdit?: (edit: RouteEdit) => Promise<unknown>
-  /** A named call to the main process, used to search airports for an alternate. */
+  /** A named call to the main process, used to search airports for an alternate and to autoroute. */
   call?: (method: string, args: unknown[]) => Promise<unknown>
+  /** Called after Autoroute changed this leg's route, so the shell reads the Journey again. */
+  onRouted?: () => Promise<unknown> | void
 }) {
-  const { wide, journey, leg, live, brief, isNext, onCruise, onPlan, onReadAircraft, onEdit, call } = props
+  const { wide, journey, leg, live, brief, isNext, onCruise, onPlan, onReadAircraft, onEdit, call, onRouted } = props
   const [tab, setTab] = useState<Tab>('route')
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -844,6 +996,11 @@ export function FlightPlanScreen(props: {
   const [routeEditing, setRouteEditing] = useState(false)
   const [routeBusy, setRouteBusy] = useState(false)
   const [routeError, setRouteError] = useState<string | null>(null)
+  const [autorouting, setAutorouting] = useState(false)
+  /** How the Route tab lists a route with airways. Until one is chosen, by airway. */
+  const [routeView, setRouteView] = useState<'airway' | 'all' | null>(null)
+  /** The airways opened or closed by hand on the Route tab, by where each starts. */
+  const [openRuns, setOpenRuns] = useState<Record<string, boolean>>({})
 
   // Anything half done belongs to the leg it was started on.
   const legNow = useRef(leg.id)
@@ -857,6 +1014,8 @@ export function FlightPlanScreen(props: {
     setRouteEditing(false)
     setRouteBusy(false)
     setRouteError(null)
+    setAutorouting(false)
+    setOpenRuns({})
   }
 
   const perf = journey.performance
@@ -960,7 +1119,7 @@ export function FlightPlanScreen(props: {
   const moving = gs > 30
   const number = journey.legs.findIndex((other) => other.id === leg.id) + 1
   const segments = leg.vorRoute && leg.vorRoute.length ? routeSegments(leg) : []
-  const routeLine = [leg.from.ident, ...(leg.vorRoute ?? []).map((fix) => fix.ident), leg.to.ident].join(' ')
+  const routeLine = routeString(leg.from.ident, leg.vorRoute ?? [], leg.to.ident)
   const cruise = brief ? brief.cruise : null
   const navLog = brief ? brief.navLog : []
   const last = navLog.length ? navLog[navLog.length - 1] : null
@@ -1066,23 +1225,54 @@ export function FlightPlanScreen(props: {
     .map(({ row, index }, i, all) => {
       const before = i > 0 ? all[i - 1].row : null
       const segment = segments.find((candidate) => candidate.to.ident === row.ident && Math.abs(candidate.to.lat - row.lat) < 0.02 && Math.abs(candidate.to.lon - row.lon) < 0.02)
-      return { row, index, legNm: row.totalNm - (before ? before.totalNm : 0), segment: segment ?? null }
+      const fix =
+        row.kind === 'arrival'
+          ? undefined
+          : (leg.vorRoute ?? []).find((point) => point.ident === row.ident && Math.abs(point.lat - row.lat) < 0.02 && Math.abs(point.lon - row.lon) < 0.02)
+      return { row, index, legNm: row.totalNm - (before ? before.totalNm : 0), segment: segment ?? null, airway: (fix && fix.airway) || null }
     })
   const activeStop = progress ? stops.findIndex(({ row }) => row.totalNm > progress.alongNm + 0.5) : -1
   const allDone = progress !== null && activeStop < 0
   const enroute = stops.filter(({ row }) => row.kind !== 'arrival')
   const arrival = stops.find(({ row }) => row.kind === 'arrival') ?? null
 
-  const stopRow = (stop: (typeof stops)[number], altFt: number | null) => {
+  // Each run of two or more points reached on one airway can be folded into a single row.
+  type StopAt = (typeof stops)[number]
+  interface AirwayRun {
+    key: string
+    airway: string
+    /** The point the airway is joined at. */
+    entry: string
+    stops: StopAt[]
+  }
+  const routeItems: ({ run: AirwayRun; stop: null } | { run: null; stop: StopAt })[] = []
+  enroute.forEach((stop, i) => {
+    const lastItem = routeItems.length ? routeItems[routeItems.length - 1] : null
+    if (stop.airway && lastItem && lastItem.run && lastItem.run.airway === stop.airway) {
+      lastItem.run.stops.push(stop)
+    } else if (stop.airway && i + 1 < enroute.length && enroute[i + 1].airway === stop.airway) {
+      const entry = i > 0 ? enroute[i - 1].row.ident : null
+      routeItems.push({ run: { key: `${stop.airway}-${i}`, airway: stop.airway, entry: entry ?? leg.from.ident, stops: [stop] }, stop: null })
+    } else {
+      routeItems.push({ run: null, stop })
+    }
+  })
+  const foldable = routeItems.some((item) => item.run !== null)
+  const byAirway = foldable && (routeView ?? 'airway') === 'airway'
+
+  const stopRow = (stop: StopAt, altFt: number | null, inRun?: boolean) => {
     const i = stops.indexOf(stop)
     const active = progress !== null && i === activeStop
     const done = progress !== null && (allDone || i < activeStop)
     const toGoNm = progress ? Math.max(0, stop.row.totalNm - progress.alongNm) : null
     const how = stop.segment ? guidance(stop.segment) : ''
     return (
-      <div key={stop.index} className={`t-tr${done ? ' done' : ''}${active ? ' on' : ''}`}>
+      <div key={stop.index} className={`t-tr${done ? ' done' : ''}${active ? ' on' : ''}${inRun ? ' fp-awy-in' : ''}`}>
         <span className="c-name">
-          <strong>{place(stop.row)}</strong>
+          <strong>
+            {place(stop.row)}
+            {stop.airway && !inRun && <em className="fp-tag fp-awy-tag">{stop.airway}</em>}
+          </strong>
           <small>
             {stop.row.name}
             {how ? `, ${how}` : ''}
@@ -1096,22 +1286,110 @@ export function FlightPlanScreen(props: {
     )
   }
 
-  const hasWaypoints = Boolean(leg.vorRoute && leg.vorRoute.length)
-  const routeBar = editRouteNow ? (
-    <div className="fp-route-bar">
-      <div className="fp-route-bar-text" role="status">
-        {routeEditing ? (routeBusy ? 'Saving the route' : 'Editing the route') : hasWaypoints ? (leg.vorRouteChosen ? 'Your route' : 'Suggested route') : 'Direct'}
-      </div>
+  /** An airway folded into one row: where it is joined and left, how many points, and the distance and time along it. */
+  const runRows = (run: AirwayRun) => {
+    const first = stops.indexOf(run.stops[0])
+    const exit = run.stops[run.stops.length - 1]
+    const lastAt = stops.indexOf(exit)
+    const active = progress !== null && activeStop >= first && activeStop <= lastAt
+    const done = progress !== null && (allDone || lastAt < activeStop)
+    // The airway being flown opens by itself, so the next waypoint shows; a tap still closes it.
+    const opened = run.key in openRuns ? openRuns[run.key] : active
+    const runNm = run.stops.reduce((sum, stop) => sum + stop.legNm, 0)
+    const runMinutes = exit.row.totalMinutes - (first > 0 ? stops[first - 1].row.totalMinutes : 0)
+    const toGoNm = progress ? Math.max(0, exit.row.totalNm - progress.alongNm) : null
+    return [
       <button
+        key={run.key}
         type="button"
-        className="fp-btn fp-route-edit"
-        aria-pressed={routeEditing}
-        onClick={() => {
-          setRouteError(null)
-          setRouteEditing((on) => !on)
-        }}
+        className="fp-awy-row"
+        aria-expanded={opened}
+        aria-label={`${run.airway}, ${run.entry} to ${exit.row.ident}, ${run.stops.length} waypoints, ${opened ? 'hide them' : 'show them'}`}
+        onClick={() => setOpenRuns((now) => ({ ...now, [run.key]: !opened }))}
       >
-        {routeEditing ? 'Done' : 'Edit'}
+        <div className={`t-tr${done ? ' done' : ''}${active && !opened ? ' on' : ''}`}>
+          <span className="c-name">
+            <strong>
+              <svg className={opened ? 'fp-awy-chev open' : 'fp-awy-chev'} viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5l8 7-8 7z" />
+              </svg>
+              {run.airway}
+              <em className="fp-tag">{run.stops.length} waypoints</em>
+            </strong>
+            <small>
+              {run.entry} to {exit.row.ident}, {hmm(runMinutes)}
+            </small>
+          </span>
+          <span>{num(cruise.plannedFt)}</span>
+          <span />
+          <span>{Math.round(runNm)}</span>
+          <span>{done ? '' : toGoNm !== null ? (moving ? hmm((toGoNm / gs) * 60) : '') : hmm(exit.row.totalMinutes)}</span>
+        </div>
+      </button>,
+      ...(opened ? run.stops.map((stop) => stopRow(stop, cruise.plannedFt, true)) : [])
+    ]
+  }
+
+  const hasWaypoints = Boolean(leg.vorRoute && leg.vorRoute.length)
+  const canAutoroute = open && Boolean(call)
+  const routeBar =
+    editRouteNow || canAutoroute ? (
+      <div className="fp-route-bar">
+        <div className="fp-route-bar-text" role="status">
+          {routeEditing ? (routeBusy ? 'Saving the route' : 'Editing the route') : hasWaypoints ? 'Your route' : 'Direct'}
+        </div>
+        {canAutoroute && (
+          <button
+            type="button"
+            className="fp-btn fp-route-edit"
+            aria-pressed={autorouting}
+            onClick={() => {
+              setRouteError(null)
+              setRouteEditing(false)
+              setAutorouting((on) => !on)
+            }}
+          >
+            Autoroute
+          </button>
+        )}
+        {editRouteNow && (
+          <button
+            type="button"
+            className="fp-btn fp-route-edit"
+            aria-pressed={routeEditing}
+            onClick={() => {
+              setRouteError(null)
+              setAutorouting(false)
+              setRouteEditing((on) => !on)
+            }}
+          >
+            {routeEditing ? 'Done' : 'Edit'}
+          </button>
+        )}
+      </div>
+    ) : null
+  const autoPanel =
+    autorouting && canAutoroute && call ? (
+      <AutoroutePanel
+        key={leg.id}
+        call={call}
+        journeyId={journey.id}
+        from={leg.from.ident}
+        to={leg.to.ident}
+        onRouted={() => {
+          setOpenRuns({})
+          return onRouted ? onRouted() : undefined
+        }}
+        onClose={() => setAutorouting(false)}
+      />
+    ) : null
+  const viewBar = foldable ? (
+    <div className="fp-view" role="group" aria-label="How the route is listed">
+      <button type="button" className={byAirway ? 'fp-view-pick on' : 'fp-view-pick'} aria-pressed={byAirway} onClick={() => setRouteView('airway')}>
+        By airway
+      </button>
+      <button type="button" className={byAirway ? 'fp-view-pick' : 'fp-view-pick on'} aria-pressed={!byAirway} onClick={() => setRouteView('all')}>
+        All waypoints
       </button>
     </div>
   ) : null
@@ -1125,6 +1403,8 @@ export function FlightPlanScreen(props: {
     ) : (
       <>
         {routeBar}
+        {autoPanel}
+        {viewBar}
         <div className="t-table">
           <div className="t-tr head">
             <span className="c-name">Waypoint</span>
@@ -1146,7 +1426,9 @@ export function FlightPlanScreen(props: {
           </div>
           <div className="fp-group">Enroute</div>
           {enroute.length > 0 ? (
-            enroute.map((stop) => stopRow(stop, cruise.plannedFt))
+            routeItems.map((item) =>
+              item.run && byAirway ? runRows(item.run) : item.run ? item.run.stops.map((stop) => stopRow(stop, cruise.plannedFt)) : stopRow(item.stop, cruise.plannedFt)
+            )
           ) : (
             <div className="t-tr fp-direct">
               <span className="c-name">

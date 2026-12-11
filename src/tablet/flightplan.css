@@ -1036,3 +1036,208 @@
   font-size: 11px;
   color: var(--muted);
 }
+
+/* An airway's name beside a waypoint reached on it */
+.fp-tag.fp-awy-tag {
+  color: var(--accent);
+  text-transform: none;
+}
+
+/* By airway or all waypoints, over the Route tab's list */
+.fp-view {
+  display: flex;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .fp-view-pick {
+  flex: 1;
+  height: 46px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+
+.journeys-efb .fp-view-pick.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* An airway folded into one row, and the waypoints under it when it is opened */
+.journeys-efb .fp-awy-row {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+
+.journeys-efb .fp-awy-row .c-name strong {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.fp-awy-row .c-name small {
+  padding-left: 20px;
+}
+
+.fp-awy-chev {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  fill: var(--accent);
+}
+
+.fp-awy-chev.open {
+  transform: rotate(90deg);
+}
+
+.t-tr.fp-awy-in {
+  padding-left: 34px;
+  background: var(--bg);
+}
+
+.t-tr.fp-awy-in.on {
+  background: var(--raised);
+}
+
+/* Autoroute, on the Route tab */
+.fp-route-bar .fp-route-edit {
+  margin-left: 8px;
+}
+
+.fp-auto {
+  border-bottom: 1px solid var(--line);
+}
+
+.fp-auto-head {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  background: var(--bg);
+}
+
+.fp-auto-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--bold);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.journeys-efb .fp-auto-pick {
+  display: block;
+  width: 100%;
+  padding: 0 16px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .fp-auto-pick:disabled {
+  opacity: 0.45;
+}
+
+.journeys-efb .fp-auto-pick.on:disabled {
+  opacity: 1;
+  background: var(--raised);
+}
+
+.fp-auto-pick-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 0;
+}
+
+.fp-auto-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.journeys-efb .fp-auto-name strong {
+  display: block;
+  font-family: var(--bold);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.fp-auto-name small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fp-auto-run,
+.journeys-efb .fp-auto-done,
+.journeys-efb .fp-auto-fail {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.fp-auto-run-title {
+  font-family: var(--bold);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fp-auto-doing {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.fp-auto-bar {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--raised);
+  border-radius: 3px;
+}
+
+.fp-auto-bar-fill {
+  height: 6px;
+  background: var(--accent);
+}
+
+.journeys-efb .fp-auto-done {
+  font-size: 15px;
+  word-wrap: break-word;
+}
+
+.journeys-efb .fp-auto-done strong {
+  font-family: var(--bold);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.fp-auto-done span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.journeys-efb .fp-auto-note {
+  margin: 0;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .fp-auto-close {
+  height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  color: var(--accent);
+}

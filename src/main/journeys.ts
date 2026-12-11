@@ -10,19 +10,15 @@ import { type BriefSources, legBrief, type Town, type TownRow, townsFromRows } f
 import { TerrainGrid } from '../core/terrain'
 import { type VorRow, vorsFromRows } from '../core/vor'
 import type { DescentTarget } from '../core/descent'
-import {
-  type CreateJourneyInput,
-  type Journey,
-  type JourneySettings,
-  NO_LIMITS,
-  type ReachOptions,
-  type RouteEdit,
-  type Vor
-} from '../shared/journey'
+import { type CreateJourneyInput, type Journey, type JourneySettings, NO_LIMITS, type ReachOptions, type RouteEdit, type RouteLimits, type Vor } from '../shared/journey'
 import type { LegBrief, Wind } from '../shared/brief'
 import type { LogbookFlight, TelemetrySample } from '../shared/logbook'
 
 const REACH_INTERVAL_MS = 10_000
+
+// A Journey is its departure, its stops and its destination. It doesn't work out a route between stops any more:
+// waypoints come only from Autoroute or Edit on the next flight. So the old setting for that is always off.
+const noRouting = <T extends { limits?: RouteLimits }>(value: T): T => (value.limits ? { ...value, limits: { ...value.limits, vorRoutes: false } } : value)
 
 // Older Journeys have no avoid list or route limits.
 const parseJourney = (data: unknown): Journey => {
@@ -30,7 +26,7 @@ const parseJourney = (data: unknown): Journey => {
   return {
     ...journey,
     avoid: journey.avoid ?? [],
-    limits: { ...NO_LIMITS, ...journey.limits }
+    limits: { ...NO_LIMITS, ...journey.limits, vorRoutes: false }
   } as Journey
 }
 
@@ -70,7 +66,13 @@ export class JourneyService {
   private readonly burn = new BurnMeter()
   private lastReachAt = 0
 
-  constructor(databasePath: string, airportsPath: string, terrainPath: string, navaidsPath: string, private readonly townsPath: string) {
+  constructor(
+    databasePath: string,
+    airportsPath: string,
+    terrainPath: string,
+    navaidsPath: string,
+    private readonly townsPath: string
+  ) {
     this.airports = new AirportIndex(airportsFromRows(JSON.parse(readFileSync(airportsPath, 'utf8')) as AirportRow[]))
     this.terrain = loadTerrain(terrainPath)
     this.vors = loadVors(navaidsPath)
@@ -106,11 +108,15 @@ export class JourneyService {
   }
 
   private current(): Journey | null {
-    return this.list().filter((j) => j.status === 'active').sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0] ?? null
+    return (
+      this.list()
+        .filter((j) => j.status === 'active')
+        .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0] ?? null
+    )
   }
 
   create(input: CreateJourneyInput): Journey {
-    return this.save(createJourney(input, this.airports, randomUUID(), Date.now(), this.terrain, this.vors))
+    return this.save(createJourney(noRouting(input), this.airports, randomUUID(), Date.now(), this.terrain, this.vors))
   }
 
   /** Opening also refreshes the plan, so Journeys made before terrain data existed get it. */
@@ -121,7 +127,7 @@ export class JourneyService {
   }
 
   updateSettings(id: string, settings: JourneySettings): Journey {
-    return this.save(updateSettings(this.get(id), settings, this.airports.all, this.terrain, this.vors))
+    return this.save(updateSettings(this.get(id), noRouting(settings), this.airports.all, this.terrain, this.vors))
   }
 
   edit(id: string, edit: RouteEdit): Journey {

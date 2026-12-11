@@ -2,11 +2,9 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { FlightJournal } from '../shared/logbook'
 import type { LiveSim } from '../shared/airframe'
 import { type Airport, type Journey, type JourneySettings, type Leg, NO_LIMITS, type Performance, PERFORMANCE_PRESETS, type RouteEdit, type RouteLimits } from '../shared/journey'
-import { isVor, routeSegments } from '../shared/vorCourse'
 import { errorText } from '../renderer/src/errors'
 import { currentJourney, hoursMinutes } from '../renderer/src/homeState'
 import { legNotes } from '../renderer/src/legNotes'
-import { guidance, pointLabel } from '../renderer/src/VorRouteList'
 import { type MapSource, MoveMap } from './map'
 import { Places, SummaryCard } from './home'
 import { Card, Empty, Scroll, Switch } from './ui'
@@ -141,21 +139,6 @@ function SettingsFields({ settings, onChange }: { settings: JourneySettings; onC
         <NumberBox label="Longest water crossing (nm)" value={limits.maxWaterNm} onChange={limit('maxWaterNm')} optional />
       </div>
       <p className="f-note">Blank means off. Limits steer the suggested stops; you can still add any airport yourself.</p>
-
-      <h4 className="f-head">Navigation</h4>
-      <Switch label="Plan radio navigation routes (VOR to VOR)" on={limits.vorRoutes} onChange={(on) => onChange({ ...settings, limits: { ...limits, vorRoutes: on } })} />
-      {limits.vorRoutes && (
-        <>
-          <Switch label="Use NDBs too (needs an ADF)" on={limits.useNdbs} onChange={(on) => onChange({ ...settings, limits: { ...limits, useNdbs: on } })} />
-          <div className="f-row">
-            <NumberBox
-              label="Longest gap out of reception (nm)"
-              value={limits.maxRadioGapNm}
-              onChange={(value) => onChange({ ...settings, limits: { ...limits, maxRadioGapNm: value ?? 0 } })}
-            />
-          </div>
-        </>
-      )}
     </>
   )
 }
@@ -219,58 +202,6 @@ function ChangeAirport({ label, onSave, onCancel }: { label: string; onSave: (id
   )
 }
 
-/** One leg's radio route: each stretch, with a station to leave out, one to add, or the suggestion to go back to. */
-function RadioRoute({ leg, onEdit }: { leg: Leg; onEdit: (edit: RouteEdit) => void }) {
-  const [ident, setIdent] = useState('')
-  const pair = { from: leg.from.ident, to: leg.to.ident }
-  const segments = routeSegments(leg)
-  const skip = (station: (typeof segments)[number]['from']) => (
-    <button type="button" className="f-link" onClick={() => onEdit({ kind: 'radio-skip', ...pair, index: (leg.vorRoute ?? []).findIndex((fix) => fix === station) })}>
-      Skip {station.ident}
-    </button>
-  )
-  return (
-    <div className="pl-radio">
-      {segments.map((segment, i) => (
-        <div key={i} className="pl-stretch">
-          <span className="pl-stretch-main">
-            <strong>
-              {pointLabel(segment.from)} to {pointLabel(segment.to)}
-            </strong>
-            <span>{guidance(segment)}</span>
-          </span>
-          <span className="pl-stretch-side">
-            {Math.round(segment.distanceNm)} nm
-            {i === 0 && isVor(segment.from) && skip(segment.from)}
-            {isVor(segment.to) && skip(segment.to)}
-          </span>
-        </div>
-      ))}
-      <form
-        className="f-row f-change"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!ident.trim()) return
-          onEdit({ kind: 'radio-add', ...pair, ident })
-          setIdent('')
-        }}
-      >
-        <Field label="Add a station by its ident" small>
-          <input value={ident} placeholder="Such as TMN" onChange={(event) => setIdent(event.target.value.toUpperCase())} />
-        </Field>
-        <button type="submit" className="f-small" disabled={!ident.trim()}>
-          Add
-        </button>
-        {leg.vorRouteChosen && (
-          <button type="button" className="f-link" onClick={() => onEdit({ kind: 'radio-reset', ...pair })}>
-            Use the suggested route
-          </button>
-        )}
-      </form>
-    </div>
-  )
-}
-
 function LegCard({
   journey,
   leg,
@@ -291,7 +222,6 @@ function LegCard({
   /** The note and photos kept for this leg's flight, once flown. */
   journal?: FlightJournal
 }) {
-  const [radio, setRadio] = useState(false)
   const editable = journey.status === 'active' && leg.status === 'planned'
   const ident = leg.to.ident
   const isDestination = ident === journey.destination.ident
@@ -339,11 +269,6 @@ function LegCard({
           <button type="button" className="f-link" onClick={() => onBrief(leg.id)}>
             Flight plan
           </button>
-          {editable && journey.limits.vorRoutes && (
-            <button type="button" className="f-link" aria-expanded={radio} onClick={() => setRadio(!radio)}>
-              Radio route
-            </button>
-          )}
           {editable && (
             <button type="button" className="f-link" onClick={() => onChanging(true)}>
               Change
@@ -366,7 +291,6 @@ function LegCard({
           )}
         </div>
       )}
-      {editable && radio && <RadioRoute leg={leg} onEdit={onEdit} />}
     </div>
   )
 }
