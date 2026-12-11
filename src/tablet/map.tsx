@@ -71,85 +71,28 @@ const latOf = (y: number, zoom: number) => {
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))
 }
 
-const WATER = [26, 54, 86]
-/** Height in feet to a color, low green to high pale rock. */
-const RAMP: [number, number, number, number][] = [
-  [0, 70, 108, 76],
-  [1500, 118, 142, 90],
-  [3500, 172, 160, 106],
-  [6000, 174, 138, 94],
-  [9000, 148, 112, 90],
-  [13000, 196, 190, 184]
-]
+let ground: Record<string, string> = {}
+let groundCount = 0
 
-/** Turns an elevation tile (height packed into red, green and blue) into shaded ground. */
-function tint(image: ImageData, metersPerPixel: number) {
-  const { data } = image
-  const heights = new Float32Array(TILE * TILE)
-  for (let i = 0; i < heights.length; i++) heights[i] = data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256 - 32768
-  for (let row = 0; row < TILE; row++) {
-    for (let column = 0; column < TILE; column++) {
-      const i = row * TILE + column
-      const meters = heights[i]
-      let color: number[] = WATER
-      if (meters > 0) {
-        const ft = meters * 3.28084
-        let stop = 0
-        while (stop < RAMP.length - 2 && ft > RAMP[stop + 1][0]) stop++
-        const low = RAMP[stop]
-        const high = RAMP[stop + 1]
-        const part = Math.max(0, Math.min(1, (ft - low[0]) / (high[0] - low[0])))
-        // Light from the north-west: ground rising to the south-east faces it.
-        const east = heights[row * TILE + Math.min(TILE - 1, column + 1)] - heights[row * TILE + Math.max(0, column - 1)]
-        const south = heights[Math.min(TILE - 1, row + 1) * TILE + column] - heights[Math.max(0, row - 1) * TILE + column]
-        const light = 1 + Math.max(-0.3, Math.min(0.3, ((east + south) / metersPerPixel) * 1.5))
-        color = [1, 2, 3].map((channel) => Math.min(255, (low[channel] + (high[channel] - low[channel]) * part) * light))
-      }
-      data[i * 4] = color[0]
-      data[i * 4 + 1] = color[1]
-      data[i * 4 + 2] = color[2]
-      data[i * 4 + 3] = 255
-    }
-  }
-}
-
-let tinted: Record<string, ImageData> = {}
-let tintedCount = 0
-
+/** One square of shaded ground. The desktop app colors it, so the tablet's browser only has to show a picture. */
 function TerrainTile({ source, zoom, x, y, left, top }: { source: MapSource; zoom: number; x: number; y: number; left: number; top: number }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const key = `${zoom}/${x}/${y}`
+  const [address, setAddress] = useState<string | null>(ground[key] ?? null)
   useEffect(() => {
-    const context = ref.current?.getContext('2d')
-    if (!context) return
-    const key = `${zoom}/${x}/${y}`
-    if (tinted[key]) {
-      context.putImageData(tinted[key], 0, 0)
-      return
-    }
+    if (ground[key]) return setAddress(ground[key])
     let current = true
-    const image = new Image()
-    image.onload = () => {
-      if (!current) return
-      try {
-        context.drawImage(image, 0, 0)
-        const pixels = context.getImageData(0, 0, TILE, TILE)
-        const lat = latOf((y + 0.5) * TILE, zoom)
-        tint(pixels, (156543 / Math.pow(2, zoom)) * Math.cos((lat * Math.PI) / 180))
-        if (tintedCount > 120) {
-          tinted = {}
-          tintedCount = 0
-        }
-        tinted[key] = pixels
-        tintedCount++
-        context.putImageData(pixels, 0, 0)
-      } catch {
-        // A browser that won't hand back the pixels leaves the tile dark, and the map still works.
-        context.clearRect(0, 0, TILE, TILE)
-      }
-    }
+    setAddress(null)
     source.tile('terrain', zoom, x, y).then(
-      (address) => {
-        if (current && address) image.src = address
+      (got) => {
+        if (got) {
+          if (groundCount > 160) {
+            ground = {}
+            groundCount = 0
+          }
+          ground[key] = got
+          groundCount++
+        }
+        if (current) setAddress(got)
       },
       () => undefined
     )
@@ -158,8 +101,9 @@ function TerrainTile({ source, zoom, x, y, left, top }: { source: MapSource; zoo
     }
     // The source is the same object for the life of the app.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, x, y])
-  return <canvas ref={ref} className="m-tile" width={TILE} height={TILE} style={{ left, top }} />
+  }, [key])
+  if (!address) return null
+  return <img className="m-tile" src={address} alt="" draggable={false} style={{ left, top }} />
 }
 
 const radarKept: Record<string, { at: number; address: string }> = {}
@@ -352,7 +296,13 @@ export function MoveMap({
       const lastY = Math.min(count - 1, Math.floor((cy + size.h / 2) / tile))
       for (let ty = firstY; ty <= lastY; ty++) {
         for (let tx = Math.floor((cx - size.w / 2) / tile); tx <= Math.floor((cx + size.w / 2) / tile); tx++) {
-          into.push({ key: `${tileZoom}/${tx}/${ty}`, x: ((tx % count) + count) % count, y: ty, left: Math.round(tx * tile - cx + size.w / 2), top: Math.round(ty * tile - cy + size.h / 2) })
+          into.push({
+            key: `${tileZoom}/${tx}/${ty}`,
+            x: ((tx % count) + count) % count,
+            y: ty,
+            left: Math.round(tx * tile - cx + size.w / 2),
+            top: Math.round(ty * tile - cy + size.h / 2)
+          })
         }
       }
     }
@@ -503,14 +453,14 @@ export function MoveMap({
               )
             })}
           {endStops.map((stop, i) => {
-              const at = px(stop)
-              if (!inView(at)) return null
-              return (
-                <g key={`end-${stop.ident}-${i}`}>
-                  <circle cx={at.x} cy={at.y} r={8} className="m-end" />
-                  <Label x={at.x + 13} y={at.y + 5} text={stop.ident} kind="end" />
-                </g>
-              )
+            const at = px(stop)
+            if (!inView(at)) return null
+            return (
+              <g key={`end-${stop.ident}-${i}`}>
+                <circle cx={at.x} cy={at.y} r={8} className="m-end" />
+                <Label x={at.x + 13} y={at.y + 5} text={stop.ident} kind="end" />
+              </g>
+            )
           })}
           {plane && inView(plane, 40) && (
             <g transform={`translate(${plane.x.toFixed(1)} ${plane.y.toFixed(1)}) rotate(${Math.round(live.headingTrue ?? 0)}) scale(1.5)`}>
@@ -606,7 +556,8 @@ export function Profile({
   const groundAt = (nm: number) => profile.reduce((best, point) => (Math.abs(point.alongNm - nm) < Math.abs(best.alongNm - nm) ? point : best), profile[0]).groundFt
 
   const levelOffFt = descent && brief.arrival ? brief.arrival.elevationFt + descent.arriveAboveFieldFt : null
-  const todNm = levelOffFt !== null && descent ? Math.max(0, totalNm - Math.max(0, cruise.suggestedFt - levelOffFt) / (Math.tan((descent.angleDeg * Math.PI) / 180) * 6076.12)) : totalNm
+  const todNm =
+    levelOffFt !== null && descent ? Math.max(0, totalNm - Math.max(0, cruise.suggestedFt - levelOffFt) / (Math.tan((descent.angleDeg * Math.PI) / 180) * 6076.12)) : totalNm
   const path = [`${x(0)},${y(cruise.suggestedFt)}`, `${x(todNm).toFixed(1)},${y(cruise.suggestedFt)}`]
   if (levelOffFt !== null) path.push(`${x(totalNm)},${y(levelOffFt).toFixed(1)}`)
 
@@ -636,7 +587,9 @@ export function Profile({
       .map((ft) => ({ nm: Math.max(totalNm * 0.03, Math.min(totalNm * 0.97, column.alongNm)), ft, wind: windAt({ at: 0, levels: column.levels }, ft) }))
   )
   // An area only as wide as a line still needs to be seen.
-  const areas = (extras?.airspace ?? []).filter((area) => area.floorFt < ceiling).map((area) => ({ ...area, x1: x(area.fromNm), width: Math.max(3, x(area.toNm) - x(area.fromNm)) }))
+  const areas = (extras?.airspace ?? [])
+    .filter((area) => area.floorFt < ceiling)
+    .map((area) => ({ ...area, x1: x(area.fromNm), width: Math.max(3, x(area.toNm) - x(area.fromNm)) }))
 
   return (
     <div className="p-profile" ref={holder}>
@@ -674,7 +627,12 @@ export function Profile({
             item.wind.kts < 3 ? (
               <circle key={`barb-${i}`} cx={x(item.nm)} cy={y(item.ft)} r={3} className="p-barb" />
             ) : (
-              <path key={`barb-${i}`} d={barb(item.wind.kts)} transform={`translate(${x(item.nm).toFixed(1)} ${y(item.ft).toFixed(1)}) rotate(${Math.round(item.wind.fromTrue)})`} className="p-barb" />
+              <path
+                key={`barb-${i}`}
+                d={barb(item.wind.kts)}
+                transform={`translate(${x(item.nm).toFixed(1)} ${y(item.ft).toFixed(1)}) rotate(${Math.round(item.wind.fromTrue)})`}
+                className="p-barb"
+              />
             )
           )}
           <polygon points={ground} fill="url(#p-ground)" />

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron'
 import { classifyAircraft } from '../core/aircraftClass'
 import { AirframeTracker } from '../core/airframes'
 import { airspaceAlong, airspaceIn, type AirspaceRow, alongRoute } from '../core/airspace'
@@ -23,6 +23,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
+import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { syncEfb } from './efbInstall'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
 import { WeatherService } from './weather'
@@ -211,6 +212,18 @@ void app.whenReady().then(() => {
       if (!response.ok) return null
       return `data:image/png;base64,${Buffer.from(await response.arrayBuffer()).toString('base64')}`
     }
+    // Elevation comes as heights packed into a picture. It is colored and shaded here, so the map only shows it:
+    // the sim's tablet browser can't work on a picture's pixels itself.
+    const ground = async (zoom: number, column: number, row: number): Promise<string | null> => {
+      const response = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${column}/${row}.png`, { signal: AbortSignal.timeout(8000) })
+      if (!response.ok) return null
+      const heights = nativeImage.createFromBuffer(Buffer.from(await response.arrayBuffer()))
+      const { width, height } = heights.getSize()
+      if (width === 0 || width !== height) return null
+      const pixels = heights.toBitmap()
+      tintTerrain(pixels, width, tileMetersPerPixel(zoom, row), 'bgra')
+      return `data:image/png;base64,${nativeImage.createFromBitmap(pixels, { width, height }).toPNG().toString('base64')}`
+    }
     const latestRadar = () => {
       if (!radarFrame || Date.now() - radarFrame.at > 5 * 60_000) {
         const path = fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: AbortSignal.timeout(8000) })
@@ -230,10 +243,7 @@ void app.whenReady().then(() => {
       const key = `${kind}/${zoom}/${column}/${row}`
       const known = tiles.get(key)
       if (known && Date.now() - known.at < (kind === 'radar' ? 5 * 60_000 : 24 * 3_600_000)) return known.value
-      const value =
-        kind === 'terrain'
-          ? picture(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${column}/${row}.png`)
-          : latestRadar().then((frame) => (frame ? picture(`${frame}/256/${zoom}/${column}/${row}/2/1_1.png`) : null))
+      const value = kind === 'terrain' ? ground(zoom, column, row) : latestRadar().then((frame) => (frame ? picture(`${frame}/256/${zoom}/${column}/${row}/2/1_1.png`) : null))
       const kept = value.catch(() => null)
       if (tiles.size > 600) tiles.clear()
       tiles.set(key, { at: Date.now(), value: kept })
