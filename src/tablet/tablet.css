@@ -1664,3 +1664,11 @@
   font-size: 14px;
   color: var(--accent);
 }
+
+.m-track {
+  fill: none;
+  stroke: #5ec8ff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}

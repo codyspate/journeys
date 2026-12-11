@@ -244,6 +244,7 @@ const shelf = (area: { floorFt: number; ceilingFt: number }) => `${Math.round(ar
 export function MoveMap({
   leg,
   stops,
+  lines,
   brief,
   live,
   source,
@@ -252,6 +253,8 @@ export function MoveMap({
   leg: Leg | null
   /** A whole Journey to show in place of one leg: every airport on it, in order. */
   stops?: (Point & { ident: string })[]
+  /** Paths to draw as flown tracks, such as a logbook flight. With no leg or stops, the map fits them. */
+  lines?: Point[][]
   brief: LegBrief | null
   live: LiveSim
   source: MapSource
@@ -270,7 +273,8 @@ export function MoveMap({
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
 
   const route: Point[] = stops ?? (leg ? [leg.from, ...(leg.vorRoute ?? []), leg.to] : [])
-  const whole = fit(route.length ? route : aircraft ? [aircraft] : [], size)
+  const flown = lines ?? []
+  const whole = fit(route.length ? route : flown.length ? flown.reduce<Point[]>((all, line) => all.concat(line), []) : aircraft ? [aircraft] : [], size)
   const following = follow && flying
   const zoom = view?.zoom ?? (following ? Math.max(whole.zoom, 7) : whole.zoom)
   const center = following ? aircraft! : (view?.center ?? whole.center)
@@ -463,6 +467,16 @@ export function MoveMap({
               <circle cx={at.x} cy={at.y} r={5} className="m-airport" />
               <Label x={at.x + 9} y={at.y + 4} text={airport.ident} kind="small" />
             </g>
+          ))}
+          {flown.map((line, i) => (
+            <polyline
+              key={`line-${i}`}
+              points={line
+                .map(px)
+                .map((at) => `${at.x.toFixed(1)},${at.y.toFixed(1)}`)
+                .join(' ')}
+              className="m-track"
+            />
           ))}
           {routePx.length > 1 && <polyline points={routePx.map((at) => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')} className="m-route-edge" />}
           {routePx.length > 1 && <polyline points={routePx.map((at) => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')} className="m-route" />}
