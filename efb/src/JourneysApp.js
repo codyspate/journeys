@@ -1,4 +1,4 @@
-import { App, AppView, Efb } from '@efb/efb-api'
+import { App, AppView, Efb } from '@microsoft/msfs-efb-api'
 import { FSComponent } from '@microsoft/msfs-sdk'
 
 /**

@@ -1,4 +1,4 @@
-import { Efb } from '@efb/efb-api'
+import { Efb } from '@microsoft/msfs-efb-api'
 import { EventBus, FSComponent } from '@microsoft/msfs-sdk'
 
 // SPIKE. A stand-in for the tablet, for trying the app in a normal browser: it does what the tablet does with an

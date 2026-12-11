@@ -1,7 +1,6 @@
 // SPIKE. Builds the Journeys tablet app into a package folder the sim can load from its Community folder.
-// Needs the MSFS 2024 SDK Samples (for the tablet's own library) and `npm run build:tablet` first.
+// Needs `npm run build:tablet` first. The tablet's own library and the sim's SDK come from npm (both MIT).
 import { build } from 'esbuild'
-import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,10 +8,8 @@ import postcss from 'postcss'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
-const sdk = process.env.MSFS2024_SDK || 'C:\\MSFS 2024 SDK\\'
-const sample = join(sdk, 'Samples', 'DevmodeProjects', 'EFB', 'PackageSources')
-const efbApi = join(sample, 'efb_api', 'dist', 'index.js')
-if (!existsSync(efbApi)) throw new Error(`The SDK's EFB sample is not at ${sample}. Install the SDK Samples first.`)
+const efbApi = join(root, 'node_modules', '@microsoft', 'msfs-efb-api', 'index.js')
+if (!existsSync(efbApi)) throw new Error('The tablet library is missing. Run `npm install` first.')
 const tablet = join(root, 'out', 'tablet')
 if (!existsSync(join(tablet, 'journeys-tablet.js'))) throw new Error('Run `npm run build:tablet` first.')
 
@@ -31,7 +28,7 @@ const simSdk = {
   }
 }
 const bundle = (entry, outfile) =>
-  build({ entryPoints: [entry], outfile, bundle: true, keepNames: true, format: 'iife', target: 'es2017', alias: { '@efb/efb-api': efbApi }, plugins: [simSdk], logLevel: 'warning' })
+  build({ entryPoints: [entry], outfile, bundle: true, keepNames: true, format: 'iife', target: 'es2017', plugins: [simSdk], logLevel: 'warning' })
 
 await bundle(join(here, 'src', 'JourneysApp.js'), join(app, 'JourneysApp.js'))
 copyFileSync(join(here, 'src', 'app-icon.svg'), join(app, 'Assets', 'app-icon.svg'))
@@ -117,5 +114,5 @@ mkdirSync(join(standIn, 'Assets'), { recursive: true })
 copyFileSync(join(app, 'Assets', 'app-icon.svg'), join(standIn, 'Assets', 'app-icon.svg'))
 copyFileSync(join(here, 'harness', 'index.html'), join(standIn, 'index.html'))
 await bundle(join(here, 'harness', 'os.js'), join(standIn, 'os.js'))
-execFileSync('tar', ['-xzf', join(sample, 'vendor', 'microsoft-msfs-sdk-2.1.1.tgz').replace(/\\/g, '/'), '--force-local', '-C', standIn.replace(/\\/g, '/'), '--strip-components=1', 'package/msfssdk-iife.js'])
+copyFileSync(join(root, 'node_modules', '@microsoft', 'msfs-sdk', 'msfssdk-iife.js'), join(standIn, 'msfssdk-iife.js'))
 console.log(`Package: ${pkg}\nStand-in: ${join(standIn, 'index.html')}`)
