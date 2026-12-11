@@ -44,7 +44,7 @@ export interface SimRouteResult {
 /** One plain line saying what was handed over. */
 export function simRouteSummary(route: SimRoute, result: SimRouteResult): string {
   const count = route.fixes.length
-  const base = count === 0 ? `Sent ${route.from} direct to ${route.to}.` : `Sent ${route.from} to ${route.to} through ${count} ${count === 1 ? 'station' : 'stations'}.`
+  const base = count === 0 ? `Sent ${route.from} direct to ${route.to}.` : `Sent ${route.from} to ${route.to} through ${count} ${count === 1 ? 'waypoint' : 'waypoints'}.`
   if (result.byPosition === 0) return base
   return `${base} ${result.byPosition === 1 ? 'One was' : `${result.byPosition} were`} sent as a position, because the sim didn't know ${result.byPosition === 1 ? 'it' : 'them'} by name.`
 }
