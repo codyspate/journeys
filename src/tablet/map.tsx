@@ -328,6 +328,35 @@ export function MoveMap({
   }
 
   const setZoom = (next: number) => setView({ center, zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)) })
+  // The mouse wheel zooms a step at a time, keeping the spot under the pointer where it is. While the map follows
+  // the aircraft it stays centered on it. The sim's tablet browser may only know the older 'mousewheel' event.
+  const wheel = useRef<(event: WheelEvent) => void>(() => undefined)
+  const wheeled = useRef(0)
+  wheel.current = (event) => {
+    if ((event.target as Element | null)?.closest?.('.mp-settings')) return
+    event.preventDefault()
+    const old = event as WheelEvent & { wheelDelta?: number }
+    const turned = event.deltaY || -(old.wheelDelta ?? 0)
+    const now = Date.now()
+    if (!turned || now - wheeled.current < 120) return
+    const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (turned < 0 ? 1 : -1)))
+    if (next === zoom) return
+    wheeled.current = now
+    const box = holder.current?.getBoundingClientRect()
+    if ((follow && flying) || !box) return setView({ center, zoom: next })
+    const dx = event.clientX - box.left - size.w / 2
+    const dy = event.clientY - box.top - size.h / 2
+    const scale = Math.pow(2, next - zoom)
+    setView({ center: { lat: latOf((cy + dy) * scale - dy, next), lon: lonOf((cx + dx) * scale - dx, next) }, zoom: next })
+  }
+  useEffect(() => {
+    const element = holder.current
+    if (!element) return
+    const on = (event: Event) => wheel.current(event as WheelEvent)
+    const name = 'onwheel' in element ? 'wheel' : 'mousewheel'
+    element.addEventListener(name, on, { passive: false } as AddEventListenerOptions)
+    return () => element.removeEventListener(name, on)
+  }, [])
   const down = (event: ReactMouseEvent) => {
     drag.current = { x: event.clientX, y: event.clientY, cx, cy }
   }
