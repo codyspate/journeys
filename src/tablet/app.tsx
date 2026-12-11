@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import type { AirframeRecord, LiveSim, Settings } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
-import type { Journey, Leg } from '../shared/journey'
+import type { AircraftLoad, Journey, Leg } from '../shared/journey'
 import type { WeatherNear } from '../shared/weather'
 import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
@@ -10,13 +10,14 @@ import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabl
 import type { MapAirport, MapSource } from './map'
 import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
 import { FlightPlanScreen } from './flightplan'
+import { FlightsScreen } from './flights'
 import { HangarScreen } from './hangar'
 import { ReachCard, ReadyCard, useReach } from './home'
 import { LogbookScreen } from './logbook'
 import { MapScreen } from './mappage'
 import { Notices, SettingsScreen } from './settings'
 import { PlanningPage } from './planning'
-import { AirportsPage, JourneyPage, LogbookPage, MorePage, RulesPage, type TabletFlight } from './screens'
+import { AirportsPage, LogbookPage, MorePage, RulesPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
@@ -36,7 +37,8 @@ const OFFLINE = {
 } as LiveSim
 
 /** Something fetched now and again, keeping the last answer while the next is on its way. */
-function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: string): { value: T | null; failed: boolean } {
+/** `again` asks afresh when it changes, keeping what is shown until the answer arrives. */
+function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: string, again = 0): { value: T | null; failed: boolean } {
   const [state, setState] = useState<{
     key: string
     value: T | null
@@ -65,7 +67,7 @@ function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: str
       current = false
       clearInterval(timer)
     }
-  }, [key, everyMs, on])
+  }, [key, everyMs, on, again])
   return state.key === key ? state : { value: null, failed: false }
 }
 
@@ -118,7 +120,7 @@ const PAGES: { key: PageKey; label: string }[] = [
   { key: 'map', label: 'Map' },
   { key: 'plan', label: 'Flight plan' },
   { key: 'airports', label: 'Airports' },
-  { key: 'journey', label: 'Journey' },
+  { key: 'journey', label: 'Flights' },
   { key: 'logbook', label: 'Logbook' },
   { key: 'more', label: 'More' }
 ]
@@ -213,7 +215,9 @@ export function EfbApp({
   const live = usePolled<LiveSim>(() => window.journeys.liveSim(), 2000, 'live')
   const [journeysAsk, setJourneysAsk] = useState(0)
   const [briefAsk, setBriefAsk] = useState(0)
-  const journeys = usePolled<Journey[]>(() => window.journeys.listJourneys(), 10_000, `journeys-${journeysAsk}`)
+  // In the desktop window: the Journey builder is open in place of the Flights page.
+  const [managing, setManaging] = useState(false)
+  const journeys = usePolled<Journey[]>(() => window.journeys.listJourneys(), 10_000, 'journeys', journeysAsk)
   const settings = usePolled<Settings>(() => window.journeys.getSettings(), 30_000, `settings-${settingsAsk}`)
   const sim = live.value ?? OFFLINE
   const flying = sim.connected && (sim.onGround === false || sim.flightId !== null)
@@ -224,11 +228,11 @@ export function EfbApp({
 
   const journey = journeys.value ? currentJourney(journeys.value) : null
   const nextLeg: Leg | null = journey ? (progressOf(journey).next ?? null) : null
-  const viewed: Leg | null = (journey && viewedId ? journey.legs.find((leg) => leg.id === viewedId && leg.status === 'planned') : null) ?? nextLeg
+  const viewed: Leg | null = (journey && viewedId ? journey.legs.find((leg) => leg.id === viewedId) : null) ?? nextLeg
   const other = Boolean(viewed && nextLeg && viewed.id !== nextLeg.id)
   const briefOf = (leg: Leg | null) => (journey && leg ? () => window.journeys.legBrief(journey.id, leg.id) : null)
-  const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}-${briefAsk}`)
-  const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}-${briefAsk}`)
+  const nextBrief = usePolled<LegBrief>(briefOf(nextLeg), 60_000, `brief-${journey?.id}-${nextLeg?.id}`, briefAsk)
+  const viewedBrief = usePolled<LegBrief>(other ? briefOf(viewed) : null, 300_000, `brief-${journey?.id}-${viewed?.id}`, briefAsk)
   const brief = other ? viewedBrief.value : nextBrief.value
   const extras = usePolled<LegExtras | null>(
     journey && nextLeg ? () => call('tabletLegExtras', [journey.id, nextLeg.id]) as Promise<LegExtras | null> : null,
@@ -361,6 +365,13 @@ export function EfbApp({
                   setBriefAsk((n) => n + 1)
                 })
               }
+              onPlan={(changes) =>
+                call('tabletSetPlan', [journey.id, viewed.from.ident, viewed.to.ident, changes]).then(() => {
+                  setJourneysAsk((n) => n + 1)
+                  setBriefAsk((n) => n + 1)
+                })
+              }
+              onReadAircraft={() => call('tabletAircraftLoad', []) as Promise<AircraftLoad | null>}
             />
           ) : (
             waiting
@@ -371,7 +382,7 @@ export function EfbApp({
           ) : (
             waiting
           )
-        ) : page === 'journey' && desk ? (
+        ) : page === 'journey' && desk && (managing || !journey) ? (
           <PlanningPage
             wide={wide}
             live={sim}
@@ -386,12 +397,20 @@ export function EfbApp({
           />
         ) : page === 'journey' ? (
           journey ? (
-            <JourneyPage
+            <FlightsScreen
+              wide={wide}
               journey={journey}
-              onOpen={(legId) => {
+              live={sim}
+              brief={nextBrief.value}
+              onOpenPlan={(legId) => {
                 setViewedId(legId === nextLeg?.id ? null : legId)
                 setPage('plan')
               }}
+              onStart={() => {
+                setViewedId(null)
+                setPage('map')
+              }}
+              onManage={desk ? () => setManaging(true) : undefined}
             />
           ) : (
             waiting
@@ -429,6 +448,8 @@ export function EfbApp({
             aria-current={item.key === page ? 'page' : undefined}
             onClick={() => {
               if (item.key === 'map') setViewedId(null)
+              // Pressing Flights again leaves the Journey builder.
+              if (item.key === 'journey') setManaging(false)
               setPage(item.key)
             }}
           >

@@ -1,0 +1,382 @@
+/* SPIKE. The Flights page of the new look. Flex boxes and margins only, as in tablet.css. */
+.fl {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fl.wide {
+  flex-direction: row;
+}
+
+.fl-pane {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fl-pane.side {
+  flex: none;
+  width: 46%;
+  max-width: 620px;
+  border-left: 1px solid var(--line);
+}
+
+.fl-arrow {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.35em;
+  margin: 0 0.15em 0.12em;
+  vertical-align: middle;
+  fill: var(--muted);
+}
+
+.fl-chevron {
+  display: block;
+  width: 10px;
+  height: 16px;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+/* The Journey: its name, its two ends and how far along it is */
+.fl-head {
+  margin: 0 4px 14px;
+}
+
+.fl-head-top {
+  display: flex;
+  align-items: flex-start;
+}
+
+.fl-head-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.fl-head-sub {
+  font-size: 13px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fl-head h2 {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.fl-head-ends {
+  margin-top: 2px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.journeys-efb .fl-manage {
+  flex: none;
+  height: 46px;
+  padding: 0 18px;
+  font-family: var(--bold);
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.fl-note {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fl-progress {
+  margin-top: 12px;
+}
+
+.fl-bar {
+  height: 6px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: var(--raised);
+  border-radius: 3px;
+}
+
+.fl-bar-fill {
+  height: 6px;
+  background: var(--good);
+  border-radius: 3px;
+}
+
+/* The next flight, opened */
+.fl-next {
+  margin-bottom: 18px;
+  padding: 14px 16px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+
+.fl-next.done {
+  box-shadow: inset 0 3px 0 var(--good);
+}
+
+.fl-next-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.fl-next-head h3 {
+  flex: 1;
+  font-size: 13px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fl-status {
+  flex: none;
+  padding: 3px 10px;
+  font-family: var(--bold);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--raised);
+  border-radius: 12px;
+}
+
+.fl-status.good {
+  color: var(--good);
+}
+
+.fl-route {
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+.fl-done {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.fl-names {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.fl-strip {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.fl-cell {
+  width: 33.33%;
+  min-width: 0;
+  padding: 0 10px 12px 0;
+}
+
+.fl-cell-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fl-cell-value {
+  display: block;
+  font-family: var(--bold);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.fl-cell-value.small {
+  padding-top: 4px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.fl-cell-value small {
+  font-family: var(--regular);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.fl-tags {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fl-tag {
+  display: block;
+  margin: 4px 6px 0 0;
+  padding: 2px 9px;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.fl-tag.accent {
+  color: var(--accent);
+}
+
+.fl-buttons {
+  display: flex;
+  margin: 14px -5px 0;
+}
+
+.fl-button-cell {
+  flex: 1;
+  min-width: 0;
+  padding: 0 5px;
+}
+
+.journeys-efb .fl-button {
+  width: 100%;
+  height: 56px;
+  font-family: var(--bold);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.journeys-efb .fl-button.go {
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Upcoming and Previous */
+.fl-section {
+  margin-bottom: 14px;
+  padding: 12px 16px 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.fl-section-head {
+  display: flex;
+  align-items: baseline;
+}
+
+.fl-section-head h3 {
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fl-section-head span {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fl-heads {
+  display: flex;
+  align-items: center;
+  padding: 8px 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .fl-row {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .fl-row:last-child {
+  border-bottom-color: transparent;
+}
+
+.fl-row-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.fl-col-num {
+  display: block;
+  flex: none;
+  width: 34px;
+  color: var(--muted);
+}
+
+.fl-col-route {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.fl-col-route strong {
+  display: block;
+  font-size: 18px;
+}
+
+.fl-row.flown .fl-col-route strong {
+  color: var(--muted);
+}
+
+.fl-row-sub {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fl-col {
+  display: block;
+  flex: none;
+  width: 74px;
+  text-align: right;
+}
+
+.fl-row .fl-col {
+  font-family: var(--bold);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fl-row .fl-col small {
+  font-family: var(--regular);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.fl-col-go {
+  display: block;
+  flex: none;
+  width: 24px;
+}

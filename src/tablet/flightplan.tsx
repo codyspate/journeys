@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
+import { planOf } from '../core/legPlan'
 import type { LiveSim } from '../shared/airframe'
 import type { LegBrief, NavLogRow } from '../shared/brief'
-import { CRUISE_CHOICE, type Journey, type Leg } from '../shared/journey'
+import { type AircraftLoad, CRUISE_CHOICE, type Journey, type Leg, type LegPlanOptions, PLAN_LIMITS } from '../shared/journey'
 import { formatCourse, isNdbFix, isVor, type RouteSegment, routeSegments } from '../shared/vorCourse'
 import { nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
 import { SendToAvionics } from './avionics'
@@ -11,13 +12,42 @@ import './flightplan.css'
 /**
  * SPIKE. The Flight Plan page: the route on one line, a row of data fields, the waypoints grouped as Origin,
  * Enroute and Destination, and a bar of tabs along the bottom for Route, PERF, NavLog and Warnings. What can be
- * changed about the flight is offered for the next leg only.
+ * changed about the flight is offered for the next leg only: its options sit on the PERF tab as cards for
+ * Performance, Fuel, Payload, Weights and Departure, and fuel and payload can be read from the loaded aircraft.
  */
 
 type Tab = 'route' | 'perf' | 'navlog' | 'warnings'
 type SetCruise = (cruiseFt: number | null) => Promise<unknown>
+type PlanChanges = { [K in keyof LegPlanOptions]?: LegPlanOptions[K] | null }
+/** Where on the PERF tab a read of the aircraft was asked for, so what was read shows up beside it. */
+type SyncAt = 'top' | 'fuel' | 'payload'
+interface SyncState {
+  at: SyncAt
+  busy: 'reading' | 'saving' | null
+  load: AircraftLoad | null
+  /** The sim wasn't running, so there was nothing to read. */
+  none: boolean
+  error: string | null
+}
 
 const pad = (value: number) => String(value).padStart(2, '0')
+const say = (problem: unknown) => (problem instanceof Error ? problem.message : String(problem))
+/** Gallons to one decimal place, without a trailing .0. */
+const gal = (value: number) => {
+  const tenths = Math.round(Math.abs(value) * 10)
+  const text = `${num(Math.floor(tenths / 10))}${tenths % 10 ? `.${tenths % 10}` : ''}`
+  return value < 0 && tenths > 0 ? `-${text}` : text
+}
+/** Minutes after midnight as a 24-hour time, 07:05. */
+const hhmm = (minutes: number) => {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
+}
+/** A number as it was typed, or null when it isn't one. */
+const typed = (text: string): number | null => {
+  const clean = text.replace(/[,\s]/g, '')
+  return /^(\d+\.?\d*|\.\d+)$/.test(clean) ? Number(clean) : null
+}
 /** Minutes as h:mm, rounded first so 59.6 minutes reads 1:00. */
 const hmm = (minutes: number) => {
   const total = Math.max(0, Math.round(minutes))
@@ -205,30 +235,300 @@ function AltitudePicker({
   )
 }
 
-/** One option of the flight that can be set for the next leg. More are added to the list in FlightPlanScreen. */
-interface FlightOption {
-  key: string
+const EDIT_ICON = 'M4 16.5V20h3.5L18 9.5 14.5 6zM16 4.5L19.5 8l1.2-1.2a1.4 1.4 0 0 0 0-2L19.2 3.3a1.4 1.4 0 0 0-2 0z'
+const SYNC_ICON = 'M12 4a8 8 0 0 1 7.4 5H22l-3.5 4L15 9h2.2A6 6 0 0 0 6.3 10.1l-1.9-.7A8 8 0 0 1 12 4zM2 15l3.5-4L9 15H6.8a6 6 0 0 0 10.9-1.1l1.9.7A8 8 0 0 1 4.6 15z'
+
+/**
+ * One line of a PERF card: a label, a big value and a short tag. With `onTap` the whole line is a button that
+ * opens whatever is given as children under it, which is how an option of the flight is changed in place.
+ */
+function PlanRow(props: {
   label: string
+  sub?: string
   value: string
+  unit?: string
   tag?: string
-  editor: ReactNode
+  bad?: boolean
+  open?: boolean
+  onTap?: () => void
+  /** What tapping does, for screen readers: "change" unless said otherwise. */
+  verb?: string
+  children?: ReactNode
+}) {
+  const { label, sub, value, unit, tag, bad, open, onTap, verb, children } = props
+  const inside = (
+    <div className="fp-row-in">
+      <div className="fp-row-label">
+        {label}
+        {sub && <small>{sub}</small>}
+      </div>
+      <div className="fp-row-value">
+        <strong>{value}</strong>
+        {unit && <small> {unit}</small>}
+        {tag && <em className={bad ? 'fp-tag low' : 'fp-tag'}>{tag}</em>}
+      </div>
+      <div className="fp-row-edit">
+        {onTap && (
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={EDIT_ICON} />
+          </svg>
+        )}
+      </div>
+    </div>
+  )
+  return (
+    <div className={`fp-row${bad ? ' bad' : ''}${open ? ' open' : ''}`}>
+      {onTap ? (
+        <button type="button" className="fp-row-tap" aria-expanded={Boolean(open)} aria-label={`${label} ${value}${unit ? ` ${unit}` : ''}, ${verb ?? 'change'}`} onClick={onTap}>
+          {inside}
+        </button>
+      ) : (
+        inside
+      )}
+      {open && children}
+    </div>
+  )
 }
 
-function Options({ options, editable, isNext }: { options: FlightOption[]; editable: boolean; isNext: boolean }) {
+/** Save and Cancel under an editor, and the way back to Journeys' own value when the option is set. */
+function EditorActions(props: { busy: boolean; error: string | null; onSave: () => void; onCancel: () => void; onClear?: () => void; clearLabel?: string }) {
+  const { busy, error, onSave, onCancel, onClear, clearLabel } = props
   return (
-    <Card title="Flight options" aside={editable ? 'This leg' : 'Read only'}>
-      {!isNext && <p className="f-note">Options are set when this is the next leg.</p>}
-      {options.map((option) => (
-        <div key={option.key} className="fp-opt">
-          <div className="fp-opt-head">
-            <span className="fp-opt-label">{option.label}</span>
-            <strong>{option.value}</strong>
-            {option.tag && <em className="fp-tag">{option.tag}</em>}
-          </div>
-          {option.editor}
+    <>
+      {error && (
+        <p className="f-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="fp-actions">
+        <button type="button" className="fp-btn go" disabled={busy} onClick={onSave}>
+          {busy ? 'Saving' : 'Save'}
+        </button>
+        <button type="button" className="fp-btn" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        {onClear && (
+          <button type="button" className="fp-btn clear" disabled={busy} onClick={onClear}>
+            {clearLabel ?? "Use Journeys' value"}
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Changes one number of the flight: steps down and up either side of a box to type in, then Save or Cancel. */
+function NumberEditor(props: {
+  label: string
+  unit: string
+  start: string
+  /** The sizes of the step buttons, biggest first. */
+  steps: number[]
+  min: number
+  max: number
+  /** Whole numbers only. */
+  whole?: boolean
+  busy: boolean
+  error: string | null
+  onSave: (value: number) => void
+  onCancel: () => void
+  onClear?: () => void
+}) {
+  const { label, unit, start, steps, min, max, whole, busy, error, onSave, onCancel, onClear } = props
+  const [text, setText] = useState(start)
+  const [wrong, setWrong] = useState<string | null>(null)
+  const value = typed(text)
+  const step = (by: number) => {
+    const next = Math.max(min, Math.min(max, Math.round(((value ?? 0) + by) * 10) / 10))
+    setText(String(whole ? Math.round(next) : next))
+    setWrong(null)
+  }
+  const save = () => {
+    if (value === null || value < min || value > max) {
+      setWrong(`Enter a number from ${num(min)} to ${num(max)}.`)
+      return
+    }
+    onSave(whole ? Math.round(value) : Math.round(value * 10) / 10)
+  }
+  const button = (by: number) => (
+    <button key={by} type="button" className="fp-step small" aria-label={`${Math.abs(by)} ${unit} ${by < 0 ? 'less' : 'more'}`} disabled={busy} onClick={() => step(by)}>
+      {by < 0 ? `-${-by}` : `+${by}`}
+    </button>
+  )
+  return (
+    <div className="fp-edit">
+      <div className="fp-edit-row">
+        {steps.map((size) => button(-size))}
+        <div className="fp-edit-box">
+          <input
+            className="fp-input"
+            type="text"
+            inputMode="decimal"
+            aria-label={`${label}, ${unit}`}
+            value={text}
+            disabled={busy}
+            onChange={(event) => {
+              setText(event.target.value)
+              setWrong(null)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') save()
+            }}
+          />
+          <small>{unit}</small>
         </div>
-      ))}
-    </Card>
+        {steps
+          .slice()
+          .reverse()
+          .map((size) => button(size))}
+      </div>
+      <EditorActions busy={busy} error={wrong ?? error} onSave={save} onCancel={onCancel} onClear={onClear} />
+    </div>
+  )
+}
+
+/** Changes the departure time: hours and minutes on a 24-hour clock, each with a step either way. */
+function TimeEditor(props: { start: number | null; busy: boolean; error: string | null; onSave: (minutes: number) => void; onCancel: () => void; onClear?: () => void }) {
+  const { start, busy, error, onSave, onCancel, onClear } = props
+  const [hours, setHours] = useState(start === null ? '' : pad(Math.floor(start / 60)))
+  const [minutes, setMinutes] = useState(start === null ? '' : pad(start % 60))
+  const [wrong, setWrong] = useState<string | null>(null)
+  const h = typed(hours)
+  const m = typed(minutes)
+  const put = (total: number) => {
+    const at = ((Math.round(total) % 1440) + 1440) % 1440
+    setHours(pad(Math.floor(at / 60)))
+    setMinutes(pad(at % 60))
+    setWrong(null)
+  }
+  const step = (by: number) => put((h ?? 0) * 60 + (m ?? 0) + by)
+  const now = () => {
+    const at = new Date()
+    put(at.getHours() * 60 + at.getMinutes())
+  }
+  const save = () => {
+    if (h === null || m === null || h !== Math.round(h) || m !== Math.round(m) || h > 23 || m > 59) {
+      setWrong('Enter a time from 00:00 to 23:59.')
+      return
+    }
+    onSave(h * 60 + m)
+  }
+  const part = (label: string, text: string, set: (text: string) => void, by: number, unit: string) => (
+    <div className="fp-time-part">
+      <button type="button" className="fp-step small" aria-label={`${by} ${unit} earlier`} disabled={busy} onClick={() => step(-by)}>
+        -
+      </button>
+      <div className="fp-edit-box">
+        <input
+          className="fp-input"
+          type="text"
+          inputMode="decimal"
+          aria-label={label}
+          value={text}
+          disabled={busy}
+          onChange={(event) => {
+            set(event.target.value)
+            setWrong(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') save()
+          }}
+        />
+        <small>{label}</small>
+      </div>
+      <button type="button" className="fp-step small" aria-label={`${by} ${unit} later`} disabled={busy} onClick={() => step(by)}>
+        +
+      </button>
+    </div>
+  )
+  return (
+    <div className="fp-edit">
+      <div className="fp-time">
+        {part('Hours', hours, setHours, 60, 'minutes')}
+        {part('Minutes', minutes, setMinutes, 5, 'minutes')}
+      </div>
+      <div className="fp-actions">
+        <button type="button" className="fp-btn" disabled={busy} onClick={now}>
+          Now
+        </button>
+      </div>
+      <EditorActions busy={busy} error={wrong ?? error} onSave={save} onCancel={onCancel} onClear={onClear} clearLabel="No departure time" />
+    </div>
+  )
+}
+
+/** The control that reads fuel, people and cargo from the aircraft the sim has loaded. */
+function SyncButton({ small, busy, onTap }: { small?: boolean; busy: boolean; onTap: () => void }) {
+  return (
+    <button type="button" className={small ? 'fp-sync small' : 'fp-sync'} disabled={busy} onClick={onTap}>
+      <div className="fp-sync-in">
+        <svg className="fp-sync-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d={SYNC_ICON} />
+        </svg>
+        Sync from aircraft
+      </div>
+    </button>
+  )
+}
+
+/** What a read of the aircraft came back with, to take into the flight's options or leave. */
+function SyncPanel({ sync, onUse, onCancel }: { sync: SyncState; onUse: () => void; onCancel: () => void }) {
+  const { load } = sync
+  if (!load) {
+    return (
+      <div className="fp-sync-panel" role="status">
+        {sync.busy === 'reading' ? (
+          <p className="fp-sync-line">Reading the aircraft.</p>
+        ) : sync.error ? (
+          <p className="f-error" role="alert">
+            {sync.error}
+          </p>
+        ) : (
+          <p className="fp-sync-line">Start the sim with your aircraft loaded to read it.</p>
+        )}
+        {sync.busy === null && (
+          <div className="fp-actions">
+            <button type="button" className="fp-btn" onClick={onCancel}>
+              Close
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+  const usable = load.fuelGal !== null || load.hasStations
+  return (
+    <div className="fp-sync-panel" role="region" aria-label="Read from the aircraft">
+      <div className="fp-sync-name">{load.aircraftName ?? 'Aircraft'}</div>
+      <PlanRow label="Fuel on Board" value={load.fuelGal === null ? 'Not reported' : gal(load.fuelGal)} unit={load.fuelGal === null ? undefined : 'gal'} />
+      {load.hasStations && (
+        <>
+          <PlanRow label="People" value={String(load.people)} />
+          <PlanRow label="People Weight" value={num(load.peopleLb)} unit="lb" />
+          <PlanRow label="Cargo" value={num(load.cargoLb)} unit="lb" />
+        </>
+      )}
+      {!load.hasStations && (
+        <p className="f-note fp-sync-note">
+          {load.fuelGal === null ? "The aircraft didn't report its fuel, seats or holds." : "The aircraft didn't report its seats and holds, so only fuel is used."}
+        </p>
+      )}
+      {sync.error && (
+        <p className="f-error" role="alert">
+          {sync.error}
+        </p>
+      )}
+      <div className="fp-actions">
+        {usable && (
+          <button type="button" className="fp-btn go" disabled={sync.busy !== null} onClick={onUse}>
+            {sync.busy === 'saving' ? 'Saving' : 'Use these'}
+          </button>
+        )}
+        <button type="button" className="fp-btn" disabled={sync.busy !== null} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -242,25 +542,105 @@ export function FlightPlanScreen(props: {
   isNext: boolean
   /** Sets this leg's cruise altitude, or with null goes back to the suggestion. Missing where it can't be changed. */
   onCruise?: SetCruise
+  /** Saves some of this leg's flight options; a null clears that option back to Journeys' own value. */
+  onPlan?: (changes: PlanChanges) => Promise<unknown>
+  /** Reads what the sim's loaded aircraft holds now. Resolves null when the sim isn't running. */
+  onReadAircraft?: () => Promise<AircraftLoad | null>
 }) {
-  const { wide, journey, leg, live, brief, isNext, onCruise } = props
+  const { wide, journey, leg, live, brief, isNext, onCruise, onPlan, onReadAircraft } = props
   const [tab, setTab] = useState<Tab>('route')
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
+  const [sync, setSync] = useState<SyncState | null>(null)
+
+  // Anything half done belongs to the leg it was started on.
+  const legNow = useRef(leg.id)
+  legNow.current = leg.id
+  const [shownLeg, setShownLeg] = useState(leg.id)
+  if (shownLeg !== leg.id) {
+    setShownLeg(leg.id)
+    setEditing(null)
+    setPlanError(null)
+    setSync(null)
+  }
 
   const perf = journey.performance
-  const editable = isNext && leg.status === 'planned' && Boolean(onCruise)
+  const open = isNext && leg.status === 'planned'
+  const cruiseSetter: SetCruise | undefined = onCruise ?? (onPlan ? (cruiseFt) => onPlan({ cruiseFt }) : undefined)
   const setCruise =
-    editable && onCruise
+    open && cruiseSetter
       ? (cruiseFt: number | null) => {
           setBusy(true)
           setError(null)
-          onCruise(cruiseFt)
-            .catch((problem) => setError(problem instanceof Error ? problem.message : String(problem)))
+          cruiseSetter(cruiseFt)
+            .catch((problem) => setError(say(problem)))
             .then(() => setBusy(false))
         }
       : undefined
+  const savePlan =
+    open && onPlan
+      ? (changes: PlanChanges) => {
+          const forLeg = leg.id
+          setSaving(true)
+          setPlanError(null)
+          onPlan(changes).then(
+            () => {
+              setSaving(false)
+              if (legNow.current === forLeg) setEditing(null)
+            },
+            (problem) => {
+              setSaving(false)
+              if (legNow.current === forLeg) setPlanError(say(problem))
+            }
+          )
+        }
+      : undefined
+  const readAircraft =
+    open && onPlan && onReadAircraft
+      ? (at: SyncAt) => {
+          const forLeg = leg.id
+          setEditing(null)
+          setSync({ at, busy: 'reading', load: null, none: false, error: null })
+          onReadAircraft().then(
+            (load) => {
+              if (legNow.current === forLeg) setSync({ at, busy: null, load, none: load === null, error: null })
+            },
+            (problem) => {
+              if (legNow.current === forLeg) setSync({ at, busy: null, load: null, none: false, error: say(problem) })
+            }
+          )
+        }
+      : undefined
+  const useLoad = () => {
+    if (!sync || !sync.load || !onPlan) return
+    const { load } = sync
+    const forLeg = leg.id
+    const changes: PlanChanges = {}
+    if (load.fuelGal !== null) changes.fuelGal = load.fuelGal
+    if (load.hasStations) {
+      changes.people = load.people
+      changes.peopleLb = load.peopleLb
+      changes.cargoLb = load.cargoLb
+      if (load.aircraft) changes.aircraft = load.aircraft
+    }
+    setSync({ ...sync, busy: 'saving', error: null })
+    onPlan(changes).then(
+      () => {
+        if (legNow.current === forLeg) setSync(null)
+      },
+      (problem) => {
+        if (legNow.current === forLeg) setSync({ ...sync, busy: null, error: say(problem) })
+      }
+    )
+  }
+  const toggle = (key: string) => {
+    setPlanError(null)
+    setEditing((now) => (now === key ? null : key))
+  }
 
   const flying = isNext && live.connected && live.onGround === false && live.lat !== null && live.lon !== null
   const progress = flying ? routeProgress(leg, { lat: live.lat!, lon: live.lon! }) : null
@@ -275,12 +655,16 @@ export function FlightPlanScreen(props: {
 
   // The wind along the route, from what it does to the planned time: more than the cruise speed is a tailwind.
   const plannedGs = last && last.totalMinutes > 0 ? (last.totalNm / last.totalMinutes) * 60 : null
-  const alongKts = brief && brief.wind && brief.wind.kts >= 1 && plannedGs !== null ? plannedGs - perf.cruiseKts : null
+  const figs = brief ? brief.plan : null
+  const tasKts = figs ? figs.tasKts : perf.cruiseKts
+  const flightMinutes = figs ? figs.flightMinutes : leg.minutes
+  const flightFuelGal = figs ? figs.flightFuelGal : leg.fuelGal
+  const alongKts = brief && brief.wind && brief.wind.kts >= 1 && plannedGs !== null ? plannedGs - tasKts : null
   const alongText =
     alongKts === null ? undefined : Math.abs(alongKts) < 0.5 ? 'No head or tail wind' : `${Math.round(Math.abs(alongKts))} kt ${alongKts > 0 ? 'tailwind' : 'headwind'}`
-  const etaMinutes = progress ? (moving ? (progress.toGoNm / gs) * 60 : null) : leg.minutes
-  const arrivalFuel = perf.usableFuelGal - leg.fuelGal
-  const reserveGal = (perf.reserveMinutes / 60) * perf.burnGph
+  const etaMinutes = progress ? (moving ? (progress.toGoNm / gs) * 60 : null) : flightMinutes
+  // Before the flight, a departure time the player set gives the arrival; in the air it is worked out from here.
+  const setEta = !progress && figs && figs.departMin !== null && figs.arriveMin !== null ? { depart: figs.departMin, arrive: figs.arriveMin } : null
 
   const openPicker = () => setPicking((open) => !open)
   const pick = (next: Tab) => {
@@ -303,14 +687,18 @@ export function FlightPlanScreen(props: {
   const fields = (
     <div className="fp-fields">
       <Field label="DIS" value={String(Math.round(leg.distanceNm))} unit="nm" />
-      <Field label="Flight Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
-      <Field label="ETE" value={hmm(leg.minutes)} sub={alongText} />
-      <Field
-        label="ETA"
-        value={etaMinutes === null ? 'None' : clockIn(etaMinutes)}
-        sub={etaMinutes === null ? undefined : progress ? 'Your clock, at this speed' : 'Your clock, leaving now'}
-      />
-      <Field label="Aircraft" value={perf.name} sub={`${Math.round(perf.cruiseKts)} kt, ${perf.burnGph} gph`} />
+      <Field label="Flight Fuel" value={String(Math.round(flightFuelGal))} unit="gal" sub={figs && figs.fuelChosen ? `${gal(figs.fuelAtArrivalGal)} gal at arrival` : undefined} />
+      <Field label="ETE" value={hmm(flightMinutes)} sub={alongText} />
+      {setEta ? (
+        <Field label="ETA" value={hhmm(setEta.arrive)} sub={`Leaving at ${hhmm(setEta.depart)}`} />
+      ) : (
+        <Field
+          label="ETA"
+          value={etaMinutes === null ? 'None' : clockIn(etaMinutes)}
+          sub={etaMinutes === null ? undefined : progress ? 'Your clock, at this speed' : 'Your clock, leaving now'}
+        />
+      )}
+      <Field label="Aircraft" value={perf.name} sub={`${Math.round(tasKts)} kt TAS${figs && figs.tasChosen ? ', yours' : ''}, ${figs ? figs.burnGph : perf.burnGph} gph`} />
       <Field
         label="Altitude"
         value={cruise ? num(cruise.plannedFt) : 'None'}
@@ -339,7 +727,7 @@ export function FlightPlanScreen(props: {
     </nav>
   )
 
-  if (!brief || !cruise) {
+  if (!brief || !cruise || !figs) {
     return (
       <div className={wide ? 'fp-page wide' : 'fp-page'}>
         {head}
@@ -455,27 +843,200 @@ export function FlightPlanScreen(props: {
   )
 
   const picker = <AltitudePicker cruise={cruise} ceilingFt={ceilingFt} onSet={setCruise} busy={busy} error={error} />
-  // Speed, fuel on board and departure time join this list when Journeys keeps them for a leg.
-  const options: FlightOption[] = [{ key: 'altitude', label: 'Altitude', value: feet(cruise.plannedFt), tag: cruise.chosen ? 'Yours' : 'Suggested', editor: picker }]
+
+  // The flight's options, on the PERF tab. Each is changed in place, for the next leg only.
+  const stored = planOf(journey, leg)
+  const overReserveGal = figs.fuelAtArrivalGal - figs.reserveGal
+  const marginLb = figs.rampLb !== null && figs.maxGrossLb !== null ? figs.maxGrossLb - figs.rampLb : null
+  const cardAside = savePlan ? 'This leg' : 'Read only'
+  const numberRow = (o: {
+    key: string
+    option: 'tasKts' | 'fuelGal' | 'people' | 'peopleLb' | 'cargoLb'
+    label: string
+    sub?: string
+    value: string
+    unit?: string
+    tag?: string
+    start: string
+    steps: number[]
+    min: number
+    max: number
+    whole?: boolean
+    /** The player set this one, so it can be cleared. */
+    set: boolean
+  }) => (
+    <PlanRow label={o.label} sub={o.sub} value={o.value} unit={o.unit} tag={o.tag} open={editing === o.key} onTap={savePlan ? () => toggle(o.key) : undefined}>
+      {savePlan && (
+        <NumberEditor
+          label={o.label}
+          unit={o.unit ?? 'people'}
+          start={o.start}
+          steps={o.steps}
+          min={o.min}
+          max={o.max}
+          whole={o.whole}
+          busy={saving}
+          error={planError}
+          onSave={(value) => savePlan({ [o.option]: value } as PlanChanges)}
+          onCancel={() => toggle(o.key)}
+          onClear={o.set ? () => savePlan({ [o.option]: null } as PlanChanges) : undefined}
+        />
+      )}
+    </PlanRow>
+  )
+  const syncing = sync !== null && sync.busy !== null
+  const syncAt = (at: SyncAt) => (sync && sync.at === at ? <SyncPanel sync={sync} onUse={useLoad} onCancel={() => setSync(null)} /> : null)
 
   const perfPane = (
     <>
-      <Card title="Aircraft" aside={perf.name}>
-        <Stats>
-          <Stat label="Cruise TAS" value={String(Math.round(perf.cruiseKts))} unit="kt" />
-          <Stat label="Cruise Burn Rate" value={String(perf.burnGph)} unit="gph" />
-          <Stat label="Usable Fuel" value={String(Math.round(perf.usableFuelGal))} unit="gal" />
-          <Stat label="Reserve" value={String(Math.round(perf.reserveMinutes))} unit="min" />
-          <Stat label="Reserve Fuel" value={String(Math.round(reserveGal))} unit="gal" />
-        </Stats>
-        <p className="f-note fp-after">Set in the Journey's route settings.</p>
+      {readAircraft && (
+        <div className="fp-sync-top">
+          <SyncButton busy={syncing} onTap={() => readAircraft('top')} />
+          {syncAt('top')}
+        </div>
+      )}
+      <Card title="Performance" aside={perf.name}>
+        {numberRow({
+          key: 'tas',
+          option: 'tasKts',
+          label: 'Cruise TAS',
+          value: String(Math.round(figs.tasKts)),
+          unit: 'kt',
+          tag: figs.tasChosen ? 'Yours' : undefined,
+          start: String(Math.round(figs.tasKts)),
+          steps: [5],
+          min: PLAN_LIMITS.tasKts[0],
+          max: PLAN_LIMITS.tasKts[1],
+          whole: true,
+          set: figs.tasChosen
+        })}
+        <PlanRow label="Cruise Burn Rate" value={String(figs.burnGph)} unit="gph" />
+        <PlanRow
+          label="Altitude"
+          value={num(cruise.plannedFt)}
+          unit="ft"
+          tag={busy ? 'Setting' : cruise.chosen ? 'Yours' : 'Suggested'}
+          open={editing === 'altitude'}
+          onTap={() => toggle('altitude')}
+          verb={setCruise ? 'change' : 'show levels'}
+        >
+          <div className="fp-edit">{picker}</div>
+        </PlanRow>
+        <p className="f-note fp-after">The aircraft's usual speed, burn rate, tanks and reserve are set in the Journey's route settings.</p>
       </Card>
-      <Card title="Fuel" aside="From full tanks">
-        <Stats>
-          <Stat label="Flight Fuel" value={String(Math.round(leg.fuelGal))} unit="gal" />
-          <Stat label="Fuel at Arrival" value={String(Math.round(arrivalFuel))} unit="gal" />
-          <Stat label="Over Reserve" value={String(Math.round(arrivalFuel - reserveGal))} unit="gal" />
-        </Stats>
+      <Card title="Fuel" aside={cardAside}>
+        {numberRow({
+          key: 'fuel',
+          option: 'fuelGal',
+          label: 'Fuel on Board',
+          sub: figs.fuelChosen && figs.fuelOnBoardGal > perf.usableFuelGal + 0.05 ? `More than the ${gal(perf.usableFuelGal)} gal usable` : undefined,
+          value: gal(figs.fuelOnBoardGal),
+          unit: 'gal',
+          tag: figs.fuelChosen ? 'Yours' : 'Full tanks',
+          start: String(Math.round(figs.fuelOnBoardGal * 10) / 10),
+          steps: [5, 1],
+          min: 0,
+          max: PLAN_LIMITS.fuelGal,
+          set: figs.fuelChosen
+        })}
+        <PlanRow label="Flight Fuel" value={gal(figs.flightFuelGal)} unit="gal" />
+        <PlanRow label="Reserve" sub={`${Math.round(perf.reserveMinutes)} min`} value={gal(figs.reserveGal)} unit="gal" />
+        <PlanRow label="Fuel at Arrival" value={gal(figs.fuelAtArrivalGal)} unit="gal" bad={figs.belowReserve} />
+        <PlanRow label="Over Reserve" value={gal(overReserveGal)} unit="gal" bad={figs.belowReserve} tag={figs.belowReserve ? 'Below reserve' : undefined} />
+        <PlanRow label="Usable Fuel" sub="Full tanks" value={gal(perf.usableFuelGal)} unit="gal" />
+        {readAircraft && (
+          <div className="fp-after">
+            <SyncButton small busy={syncing} onTap={() => readAircraft('fuel')} />
+            {syncAt('fuel')}
+          </div>
+        )}
+      </Card>
+      <Card title="Payload" aside={cardAside}>
+        {numberRow({
+          key: 'people',
+          option: 'people',
+          label: 'People',
+          sub: 'The pilot included',
+          value: figs.people === null ? 'Not set' : String(figs.people),
+          start: figs.people === null ? '1' : String(figs.people),
+          steps: [1],
+          min: 0,
+          max: PLAN_LIMITS.people,
+          whole: true,
+          set: figs.people !== null
+        })}
+        {numberRow({
+          key: 'peopleLb',
+          option: 'peopleLb',
+          label: 'People Weight',
+          value: figs.peopleLb === null ? 'Not set' : num(figs.peopleLb),
+          unit: 'lb',
+          start: figs.peopleLb === null ? '' : String(figs.peopleLb),
+          steps: [10],
+          min: 0,
+          max: PLAN_LIMITS.weightLb,
+          whole: true,
+          set: figs.peopleLb !== null
+        })}
+        {numberRow({
+          key: 'cargo',
+          option: 'cargoLb',
+          label: 'Cargo',
+          value: figs.cargoLb === null ? 'Not set' : num(figs.cargoLb),
+          unit: 'lb',
+          start: figs.cargoLb === null ? '' : String(figs.cargoLb),
+          steps: [10],
+          min: 0,
+          max: PLAN_LIMITS.weightLb,
+          whole: true,
+          set: figs.cargoLb !== null
+        })}
+        <PlanRow label="Payload" value={figs.payloadLb === null ? 'Not set' : num(figs.payloadLb)} unit={figs.payloadLb === null ? undefined : 'lb'} />
+        {readAircraft && (
+          <div className="fp-after">
+            <SyncButton small busy={syncing} onTap={() => readAircraft('payload')} />
+            {syncAt('payload')}
+          </div>
+        )}
+      </Card>
+      <Card title="Weights" aside={figs.rampLb !== null ? (figs.overMaxGross ? 'Over max gross' : undefined) : undefined}>
+        {figs.rampLb !== null ? (
+          <>
+            {stored && stored.aircraft && <PlanRow label="Empty Weight" value={num(stored.aircraft.emptyLb)} unit="lb" />}
+            <PlanRow label="Ramp Weight" value={num(figs.rampLb)} unit="lb" bad={figs.overMaxGross} />
+            {figs.landingLb !== null && <PlanRow label="Landing Weight" value={num(figs.landingLb)} unit="lb" />}
+            {figs.maxGrossLb !== null && <PlanRow label="Max Gross Weight" value={num(figs.maxGrossLb)} unit="lb" />}
+            {marginLb !== null && <PlanRow label="Margin" value={num(marginLb)} unit="lb" bad={figs.overMaxGross} tag={figs.overMaxGross ? 'Over max gross' : undefined} />}
+          </>
+        ) : (
+          <p className="fp-none">Weights appear after syncing from the aircraft.</p>
+        )}
+      </Card>
+      <Card title="Departure" aside={cardAside}>
+        <PlanRow
+          label="Departure Time"
+          sub="Your clock, 24-hour"
+          value={figs.departMin === null ? 'Not set' : hhmm(figs.departMin)}
+          open={editing === 'depart'}
+          onTap={savePlan ? () => toggle('depart') : undefined}
+        >
+          {savePlan && (
+            <TimeEditor
+              start={figs.departMin}
+              busy={saving}
+              error={planError}
+              onSave={(departMin) => savePlan({ departMin })}
+              onCancel={() => toggle('depart')}
+              onClear={figs.departMin !== null ? () => savePlan({ departMin: null }) : undefined}
+            />
+          )}
+        </PlanRow>
+        <PlanRow label="ETE" value={hmm(figs.flightMinutes)} />
+        {figs.arriveMin !== null ? (
+          <PlanRow label="ETA" sub={figs.departMin !== null ? `Leaving at ${hhmm(figs.departMin)}` : undefined} value={hhmm(figs.arriveMin)} />
+        ) : (
+          <PlanRow label="ETA" sub="Leaving now" value={clockIn(figs.flightMinutes)} />
+        )}
       </Card>
       <Card title="Wind" aside={brief.windFrom === 'aloft' ? 'Winds aloft forecast' : brief.windFrom === 'sim' ? 'From the sim' : undefined}>
         <Row label="Wind used" value={brief.wind ? windLine(brief.wind) : 'None, planned in still air'} strong />
@@ -493,7 +1054,6 @@ export function FlightPlanScreen(props: {
         {plannedGs !== null && <Row label="GS, planned" value={`${Math.round(plannedGs)} kt`} />}
         <Row label="Course" value={`${deg(cruise.courseDeg)} ${cruise.magnetic ? 'mag' : 'true'}`} />
       </Card>
-      <Options options={options} editable={Boolean(setCruise)} isNext={isNext} />
     </>
   )
 
@@ -563,6 +1123,22 @@ export function FlightPlanScreen(props: {
       title: 'Above ceiling',
       detail: 'Terrain comes within your clearance of the highest altitude you fly',
       value: ceilingFt === null ? '' : feet(ceilingFt)
+    })
+  }
+  if (figs.belowReserve) {
+    flags.push({
+      key: 'reserve',
+      title: 'Below reserve',
+      detail: `Fuel at arrival is ${gal(figs.fuelAtArrivalGal)} gal, under the ${gal(figs.reserveGal)} gal reserve`,
+      value: `${gal(overReserveGal)} gal`
+    })
+  }
+  if (figs.overMaxGross && figs.rampLb !== null && figs.maxGrossLb !== null) {
+    flags.push({
+      key: 'gross',
+      title: 'Over max gross weight',
+      detail: `Ramp weight is ${num(figs.rampLb)} lb, over the aircraft's ${num(figs.maxGrossLb)} lb`,
+      value: `${num(figs.rampLb - figs.maxGrossLb)} lb over`
     })
   }
   if (leg.beyondRange) {

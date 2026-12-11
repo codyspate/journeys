@@ -256,36 +256,6 @@
   padding-left: 12px;
 }
 
-/* Flight options: one block for each thing that can be set for the leg */
-.fp-opt {
-  padding-top: 4px;
-}
-
-.fp-opt + .fp-opt {
-  margin-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.fp-opt-head {
-  display: flex;
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-
-.fp-opt-head .fp-opt-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.fp-opt-head strong {
-  flex: none;
-  font-size: 20px;
-}
-
 /* A short tag beside a value */
 .fp-tag {
   display: inline-block;
@@ -500,4 +470,251 @@
 
 .fp-level.head .fp-level-wind {
   font-size: 11px;
+}
+
+/* A line of a PERF card: label, big value, tag, and a pencil where it can be changed */
+.fp-row {
+  border-top: 1px solid var(--line);
+}
+
+.t-card-head + .fp-row,
+.fp-sync-name + .fp-row {
+  border-top: 0;
+}
+
+.journeys-efb .fp-row-tap {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.fp-row.open > .fp-row-tap {
+  background: var(--raised);
+  border-radius: 8px;
+}
+
+.fp-row-in {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 0 4px 2px;
+}
+
+.fp-row-label {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.fp-row-label small {
+  display: block;
+  font-size: 12px;
+}
+
+.fp-row-value {
+  flex: none;
+  max-width: 62%;
+  text-align: right;
+}
+
+.fp-row-value strong {
+  font-family: var(--bold);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.fp-row-value small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fp-row.bad .fp-row-value strong {
+  color: var(--bad);
+}
+
+.fp-row-edit {
+  flex: none;
+  width: 30px;
+  height: 16px;
+  text-align: right;
+}
+
+.fp-row-edit svg {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  fill: var(--accent);
+}
+
+/* The editor that opens under a line */
+.fp-edit {
+  padding: 10px 0 6px;
+}
+
+.fp-edit-row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.journeys-efb .fp-step.small {
+  width: 56px;
+  height: 52px;
+  margin: 0 3px;
+  font-size: 19px;
+}
+
+.fp-edit-box {
+  flex: 1;
+  min-width: 0;
+  margin: 0 5px;
+  text-align: center;
+}
+
+.fp-edit-box small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.journeys-efb .fp-input {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 0 8px;
+  font-family: var(--bold);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  outline: none;
+}
+
+.journeys-efb .fp-input:focus {
+  border-color: var(--accent);
+}
+
+.fp-time {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fp-time-part {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  min-width: 220px;
+  margin-bottom: 8px;
+}
+
+.fp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.journeys-efb .fp-btn {
+  flex: none;
+  height: 46px;
+  margin: 0 10px 8px 0;
+  padding: 0 20px;
+  font-family: var(--bold);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .fp-btn.go {
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.journeys-efb .fp-btn.clear {
+  font-family: var(--regular);
+  font-weight: 400;
+  color: var(--accent);
+}
+
+.journeys-efb .fp-btn:disabled,
+.journeys-efb .fp-sync:disabled {
+  opacity: 0.45;
+}
+
+/* Sync from aircraft */
+.fp-sync-top {
+  margin-bottom: 12px;
+}
+
+.journeys-efb .fp-sync {
+  display: block;
+  width: 100%;
+  height: 52px;
+  font-family: var(--bold);
+  font-size: 16px;
+  font-weight: 600;
+  color: #14100a;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.journeys-efb .fp-sync.small {
+  height: 44px;
+  font-size: 14px;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fp-sync-in {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.fp-sync-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -4px;
+  fill: currentColor;
+}
+
+.fp-sync-panel {
+  margin-top: 8px;
+  padding: 10px 14px 6px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+
+.fp-sync-name {
+  padding-bottom: 4px;
+  font-family: var(--bold);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.fp-sync-line {
+  padding: 6px 0;
+  font-size: 15px;
+}
+
+.fp-sync-note {
+  margin-top: 6px;
 }
