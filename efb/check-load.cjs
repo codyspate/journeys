@@ -1,4 +1,4 @@
-// Loads the tablet bundle with a bare stand-in for the sim's browser: no Intl, no localStorage, nothing modern.
+// Loads the tablet bundle with a bare stand-in for the sim's browser: no Intl, no localStorage, and none of the built-in functions added since 2017.
 const vm = require('vm'),
   fs = require('fs')
 const el = () => new Proxy(function () {}, { get: (t, k) => (k === 'style' ? {} : k === Symbol.toPrimitive ? () => '' : el()), apply: () => el(), set: () => true })
@@ -70,6 +70,8 @@ vm.runInContext(
   `for (const k of Object.getOwnPropertyNames(this)) { if (!${JSON.stringify(allowed)}.includes(k) && !(k in {window:1,self:1,document:1,location:1,navigator:1,addEventListener:1,removeEventListener:1,setTimeout:1,clearTimeout:1,setInterval:1,clearInterval:1,console:1,XMLHttpRequest:1})) { try { delete this[k] } catch (e) {} } }`,
   ctx
 )
+// Newer built-in functions the sim's browser may not have.
+vm.runInContext("for (const [o, names] of [[Array.prototype, ['flat','flatMap','at','findLast','findLastIndex','toSorted','toReversed','with','toSpliced']], [Object, ['fromEntries','hasOwn','groupBy']], [String.prototype, ['matchAll','replaceAll','trimStart','trimEnd','at']], [Promise, ['allSettled','any','withResolvers']], [Promise.prototype, ['finally']], [Symbol, ['asyncIterator']]]) for (const n of names) { try { delete o[n] } catch (e) {} }", ctx)
 try {
   vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), ctx, { filename: 'bundle.js' })
   if (typeof ctx.mountJourneys !== 'function') throw new Error('mountJourneys was not defined')

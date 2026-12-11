@@ -1,3 +1,4 @@
+import './polyfills'
 import { Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveSim } from '../shared/airframe'
