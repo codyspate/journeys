@@ -214,4 +214,6 @@ export interface JourneysApi {
   onOffer(listener: (offer: RestoreOffer | null) => void): () => void
   /** A flight isn't being logged because No teleport is on and the aircraft is elsewhere; null clears it. */
   onUntracked(listener: (untracked: UntrackedFlight | null) => void): () => void
+  /** SPIKE. Map data for the new look, by the same names the sim's tablet asks for. */
+  efbCall(method: string, args: unknown[]): Promise<unknown>
 }

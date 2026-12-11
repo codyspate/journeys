@@ -25,7 +25,7 @@ const VIEWS: { id: View; label: string }[] = [
 /** The Passengers & cargo tab is only there with the setting on, next to Home. */
 const CARRY_VIEWS: { id: View; label: string }[] = [VIEWS[0], { id: 'carry', label: 'Passengers & cargo' }, ...VIEWS.slice(1)]
 
-export function App() {
+export function App({ onNewLook }: { onNewLook?: () => void }) {
   const [view, setView] = useState<View>('home')
   // What Home asked the Journeys tab to do: open a Journey, or start planning one.
   const [journeyRequest, setJourneyRequest] = useState<JourneyRequest | null>(null)
@@ -65,6 +65,11 @@ export function App() {
           </nav>
         </div>
         <div className="header-right">
+          {onNewLook && (
+            <button className="link" onClick={onNewLook}>
+              Try the new look
+            </button>
+          )}
           {flying && view !== 'home' && (
             <button className="flight-pill" onClick={() => setView('home')}>
               In flight · show flight view

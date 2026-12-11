@@ -484,25 +484,30 @@
 }
 
 /* A switch, a button, a meter */
-.t-switch {
-  display: flex;
-  align-items: center;
+/* A button can't be relied on to lay its contents out in a row in the sim, so the track floats right of the label. */
+.journeys-efb .t-switch {
+  display: block;
   width: 100%;
   min-height: 52px;
-  padding: 6px 0;
+  padding: 11px 0;
+  overflow: hidden;
+  text-align: left;
 }
 
 .t-switch-label {
-  flex: 1;
+  display: block;
   padding-right: 12px;
+  overflow: hidden;
+  line-height: 30px;
 }
 
 .t-switch-track {
   position: relative;
-  flex: none;
+  display: block;
+  float: right;
   width: 52px;
   height: 30px;
-  background: var(--line);
+  background: #3d4a61;
   border-radius: 15px;
 }
 
@@ -1196,7 +1201,14 @@
 
 .t-tr .c-name strong {
   display: block;
+  overflow: hidden;
   font-size: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.t-tr.head span {
+  white-space: nowrap;
 }
 
 .t-tr .c-name small {
@@ -1249,4 +1261,65 @@
 .t-tr.total span {
   font-family: var(--bold);
   font-weight: 600;
+}
+
+/* In the desktop window: the map with the side view under it, and the flight details down the right */
+.efb-window {
+  height: 100vh;
+}
+
+.t-wide {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.t-wide-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.t-wide-main .t-split-map {
+  flex: 1;
+}
+
+.t-wide-profile {
+  display: flex;
+  flex: none;
+  height: 250px;
+  background: var(--bg);
+}
+
+.t-wide-side {
+  display: flex;
+  flex: none;
+  width: 520px;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+}
+
+.tablet.wide .t-tabs {
+  justify-content: center;
+}
+
+.tablet.wide .t-tabs button {
+  flex: none;
+  width: 130px;
+}
+
+.journeys-efb .t-leave {
+  display: inline-block;
+  height: 32px;
+  margin-left: 12px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--text);
+  vertical-align: middle;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }

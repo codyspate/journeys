@@ -156,10 +156,10 @@ export function Picker<K extends string>({
 export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button type="button" className="t-switch" role="switch" aria-checked={on} onClick={() => onChange(!on)}>
-      <span className="t-switch-label">{label}</span>
       <span className={on ? 't-switch-track on' : 't-switch-track'}>
         <span className="t-switch-knob" />
       </span>
+      <span className="t-switch-label">{label}</span>
     </button>
   )
 }

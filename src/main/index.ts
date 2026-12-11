@@ -99,7 +99,8 @@ void app.whenReady().then(() => {
 
   // SPIKE, only with JOURNEYS_TABLET=1: answer a few read-only calls over localhost for a tablet screen in the sim.
   // The calls are the same ones the window makes, so they are picked up as they are registered below.
-  let tabletCalls: Record<string, (...args: unknown[]) => unknown> | null = null
+  // The calls only the new look makes (map data, tiles) are always here for the window; the localhost server is not.
+  const tabletCalls: Record<string, (...args: unknown[]) => unknown> = {}
   if (process.env.JOURNEYS_TABLET === '1') {
     const TABLET_CALLS: Record<string, string> = {
       liveSim: 'sim:live',
@@ -114,8 +115,7 @@ void app.whenReady().then(() => {
     }
     // The one call that changes anything, and only these settings through it.
     const TABLET_SETTINGS = ['descent', 'weather']
-    const calls: Record<string, (...args: unknown[]) => unknown> = {}
-    tabletCalls = calls
+    const calls = tabletCalls
     const handle = ipcMain.handle.bind(ipcMain)
     ipcMain.handle = (channel, listener) => {
       const name = Object.keys(TABLET_CALLS).find((key) => TABLET_CALLS[key] === channel)
@@ -234,6 +234,12 @@ void app.whenReady().then(() => {
       return kept
     }
   }
+  // The window asks for the same map data the tablet does.
+  ipcMain.handle('efb:call', (_event, method: string, args: unknown[]) => {
+    const answer = typeof method === 'string' && method.startsWith('tablet') && Object.prototype.hasOwnProperty.call(tabletCalls, method) ? tabletCalls[method] : null
+    if (!answer) throw new Error('Journeys does not know that request.')
+    return answer(...(Array.isArray(args) ? args : []))
+  })
   ipcMain.handle('logbook:delete', (_event, flightId: string) => {
     const flight = logbook.flightsByIds([flightId])[0]
     if (!flight) return

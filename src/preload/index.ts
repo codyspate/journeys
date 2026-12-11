@@ -83,7 +83,8 @@ const api: JourneysApi = {
   acceptOffer: () => ipcRenderer.invoke('offer:accept'),
   declineOffer: () => ipcRenderer.invoke('offer:decline'),
   onOffer: (listener) => subscribe('offer:changed', listener),
-  onUntracked: (listener) => subscribe('tracking:untracked', listener)
+  onUntracked: (listener) => subscribe('tracking:untracked', listener),
+  efbCall: (method, args) => ipcRenderer.invoke('efb:call', method, args)
 }
 
 contextBridge.exposeInMainWorld('journeys', api)
