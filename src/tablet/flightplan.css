@@ -234,7 +234,7 @@
   border-top: 1px solid var(--line);
 }
 
-.fp-direct .c-name strong {
+.journeys-efb .fp-direct .c-name strong {
   color: var(--muted);
 }
 
@@ -301,7 +301,7 @@
   margin-bottom: 8px;
 }
 
-.fp-panel-head h3 {
+.journeys-efb .fp-panel-head h3 {
   flex: 1;
   font-size: 18px;
 }
@@ -363,7 +363,7 @@
   text-align: center;
 }
 
-.fp-step-value strong {
+.journeys-efb .fp-step-value strong {
   font-size: 34px;
   line-height: 1.1;
 }
@@ -441,7 +441,7 @@
   min-width: 0;
 }
 
-.fp-level-alt strong {
+.journeys-efb .fp-level-alt strong {
   font-size: 18px;
 }
 
@@ -520,7 +520,7 @@
   text-align: right;
 }
 
-.fp-row-value strong {
+.journeys-efb .fp-row-value strong {
   font-family: var(--bold);
   font-size: 22px;
   font-weight: 600;
@@ -532,7 +532,7 @@
   color: var(--muted);
 }
 
-.fp-row.bad .fp-row-value strong {
+.journeys-efb .fp-row.bad .fp-row-value strong {
   color: var(--bad);
 }
 
@@ -759,7 +759,7 @@
   color: var(--muted);
 }
 
-.fp-row-value strong {
+.journeys-efb .fp-row-value strong {
   font-size: 18px;
 }
 
@@ -835,7 +835,7 @@
   padding-right: 8px;
 }
 
-.fp-ed-name strong {
+.journeys-efb .fp-ed-name strong {
   display: block;
   font-family: var(--bold);
   font-size: 17px;
@@ -1010,7 +1010,7 @@
   padding-right: 10px;
 }
 
-.fp-altn-pick-name strong {
+.journeys-efb .fp-altn-pick-name strong {
   display: block;
   font-family: var(--bold);
   font-size: 17px;

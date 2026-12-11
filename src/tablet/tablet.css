@@ -1994,3 +1994,55 @@
   margin-left: -16px;
   border-bottom: 0;
 }
+
+/* Direct To and Nearest, in the top bar */
+.t-bar-side.right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.t-tools {
+  display: flex;
+  flex: none;
+}
+
+.journeys-efb .t-tool {
+  height: 40px;
+  min-width: 56px;
+  margin-left: 6px;
+  padding: 0 10px;
+  font-family: var(--bold);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.journeys-efb .t-tool.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.t-tool svg {
+  display: block;
+  width: 30px;
+  height: 16px;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.t-bar-craft {
+  display: none;
+}
+
+.tablet.wide .t-bar-craft {
+  display: block;
+  margin-left: 12px;
+}

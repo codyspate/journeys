@@ -6,11 +6,14 @@ import type { AircraftLoad, Journey, Leg } from '../shared/journey'
 import type { WeatherNear } from '../shared/weather'
 import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
-import type { BasemapView, Bounds, LegExtras, MapAirspace } from '../shared/tabletMap'
+import type { BasemapView, Bounds, DirectTo, LegExtras, MapAirspace } from '../shared/tabletMap'
+import { planOf } from '../core/legPlan'
 import type { MapAirport, MapSource } from './map'
 import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
 import { FlightPlanScreen } from './flightplan'
+import { AirportInfoScreen } from './airportinfo'
 import { FlightsScreen } from './flights'
+import { DirectToScreen, NearestScreen } from './nearest'
 import { ScratchpadScreen } from './scratchpad'
 import { HangarScreen } from './hangar'
 import { ReachCard, ReadyCard, useReach } from './home'
@@ -18,7 +21,7 @@ import { LogbookScreen } from './logbook'
 import { MapScreen } from './mappage'
 import { Notices, SettingsScreen } from './settings'
 import { PlanningPage } from './planning'
-import { AirportsPage, LogbookPage, MorePage, RulesPage, type TabletFlight } from './screens'
+import { LogbookPage, MorePage, RulesPage, type TabletFlight } from './screens'
 import { clock, Empty, Icon, type PageKey, Scroll } from './ui'
 import './tablet.css'
 
@@ -216,6 +219,11 @@ export function EfbApp({
   const [briefAsk, setBriefAsk] = useState(0)
   // In the desktop window: the Journey builder is open in place of the Flights page.
   const [managing, setManaging] = useState(false)
+  // A place the player is flying straight to, apart from the route, and the airport the Airports page is asked to show.
+  const [direct, setDirect] = useState<DirectTo | null>(null)
+  const [airportIdent, setAirportIdent] = useState<string | null>(null)
+  // Direct To or Nearest, opened from the top bar over whichever page is showing.
+  const [tool, setTool] = useState<'direct' | 'nearest' | null>(null)
   const journeys = usePolled<Journey[]>(() => window.journeys.listJourneys(), 10_000, 'journeys', journeysAsk)
   const settings = usePolled<Settings>(() => window.journeys.getSettings(), 30_000, `settings-${settingsAsk}`)
   const sim = live.value ?? OFFLINE
@@ -266,6 +274,16 @@ export function EfbApp({
     ['Browser', navigator.userAgent]
   ]
 
+  const openAirport = (ident: string) => {
+    setTool(null)
+    setAirportIdent(ident)
+    setPage('airports')
+  }
+  const toMap = () => {
+    setTool(null)
+    setViewedId(null)
+    setPage('map')
+  }
   const scratchpad = {
     key: 'scratchpad',
     label: 'Scratchpad',
@@ -292,12 +310,36 @@ export function EfbApp({
           )}
           <span>{under}</span>
         </div>
-        <span className="t-bar-side right">{aircraftName}</span>
+        <span className="t-bar-side right">
+          <span className="t-tools">
+            <button
+              type="button"
+              className={tool === 'direct' || (direct && !tool) ? 't-tool on' : 't-tool'}
+              aria-label="Direct To"
+              onClick={() => setTool(tool === 'direct' ? null : 'direct')}
+            >
+              <svg viewBox="0 0 30 16" aria-hidden="true">
+                <path d="M2 2h4.5a6 6 0 0 1 0 12H2zM2 8h26M22 3l6 5-6 5" />
+              </svg>
+            </button>
+            <button type="button" className={tool === 'nearest' ? 't-tool on' : 't-tool'} onClick={() => setTool(tool === 'nearest' ? null : 'nearest')}>
+              NRST
+            </button>
+          </span>
+          <span className="t-bar-craft">{aircraftName}</span>
+        </span>
       </header>
       {desk && <Notices />}
       <div className="t-body">
-        {page === 'map' ? (
+        {tool === 'nearest' ? (
+          <NearestScreen call={call} live={sim} leg={nextLeg} onDirect={setDirect} onAirportInfo={openAirport} onClose={toMap} />
+        ) : tool === 'direct' ? (
+          <DirectToScreen call={call} live={sim} leg={nextLeg} direct={direct} onDirect={setDirect} onClose={toMap} />
+        ) : page === 'map' ? (
           <MapScreen
+            direct={direct}
+            onDirect={setDirect}
+            onAirportInfo={openAirport}
             onCruise={
               journey && nextLeg
                 ? (cruiseFt) =>
@@ -381,11 +423,20 @@ export function EfbApp({
             waiting
           )
         ) : page === 'airports' ? (
-          viewed ? (
-            <AirportsPage key={viewed.id} leg={viewed} brief={brief} />
-          ) : (
-            waiting
-          )
+          <AirportInfoScreen
+            wide={wide}
+            call={call}
+            leg={viewed}
+            brief={brief}
+            live={sim}
+            ident={airportIdent}
+            onIdent={setAirportIdent}
+            onDirect={(to) => {
+              setDirect(to)
+              setPage('map')
+            }}
+            alternate={journey && viewed ? (planOf(journey, viewed)?.alternate ?? null) : null}
+          />
         ) : page === 'journey' && desk && (managing || !journey) ? (
           <PlanningPage
             wide={wide}
@@ -461,12 +512,13 @@ export function EfbApp({
           <button
             key={item.key}
             type="button"
-            className={item.key === page ? 'on' : undefined}
-            aria-current={item.key === page ? 'page' : undefined}
+            className={item.key === page && !tool ? 'on' : undefined}
+            aria-current={item.key === page && !tool ? 'page' : undefined}
             onClick={() => {
               if (item.key === 'map') setViewedId(null)
               // Pressing Flights again leaves the Journey builder.
               if (item.key === 'journey') setManaging(false)
+              setTool(null)
               setPage(item.key)
             }}
           >

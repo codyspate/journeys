@@ -67,7 +67,7 @@
   letter-spacing: 0.06em;
 }
 
-.fl-head h2 {
+.journeys-efb .fl-head h2 {
   font-size: 28px;
   line-height: 1.15;
 }
@@ -135,7 +135,7 @@
   margin-bottom: 6px;
 }
 
-.fl-next-head h3 {
+.journeys-efb .fl-next-head h3 {
   flex: 1;
   font-size: 13px;
   color: var(--accent);
@@ -281,7 +281,7 @@
   align-items: baseline;
 }
 
-.fl-section-head h3 {
+.journeys-efb .fl-section-head h3 {
   flex: 1;
   font-size: 13px;
   color: var(--muted);
@@ -337,12 +337,12 @@
   padding-right: 8px;
 }
 
-.fl-col-route strong {
+.journeys-efb .fl-col-route strong {
   display: block;
   font-size: 18px;
 }
 
-.fl-row.flown .fl-col-route strong {
+.journeys-efb .fl-row.flown .fl-col-route strong {
   color: var(--muted);
 }
 

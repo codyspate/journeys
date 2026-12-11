@@ -3,13 +3,14 @@ import type { LiveSim } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
 import { CRUISE_CHOICE, type DescentSettings, type Leg } from '../shared/journey'
-import type { LegExtras } from '../shared/tabletMap'
+import type { AirspaceKind, DirectTo, LegExtras } from '../shared/tabletMap'
 import { frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
 import type { WeatherNear } from '../shared/weather'
 import { descentAhead, nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
 import { currentSegment } from '../renderer/src/VorRouteList'
 import { reportedAt, skyText, windText } from '../renderer/src/Weather'
-import { type MapSource, MoveMap, Profile } from './map'
+import { bearingShown, bearingTrue, crossTrackNm, crossTrackText, distanceBetweenNm, type LatLon, minutesLater, timeOfDay, variationFrom } from '../core/navTo'
+import { type MapHit, type MapSource, MoveMap, Profile } from './map'
 import { Action, Card, clock, deg, Empty, feet, Meter, num, Row, Scroll, Stat, Stats, Switch } from './ui'
 import './mappage.css'
 
@@ -105,6 +106,185 @@ function CruisePanel({ cruise, onSet, onClose }: { cruise: LegBrief['cruise']; o
   )
 }
 
+const AIRSPACE: Record<AirspaceKind, string> = {
+  A: 'Class A',
+  B: 'Class B',
+  C: 'Class C',
+  D: 'Class D',
+  R: 'Restricted',
+  P: 'Prohibited',
+  Q: 'Danger',
+  M: 'Military operations',
+  Z: 'Radio or transponder zone'
+}
+
+/** What a thing on the map is called on the sheet: its ident, or for airspace its class. */
+const hitTitle = (hit: MapHit) => (hit.kind === 'airspace' ? AIRSPACE[hit.cls] : hit.ident)
+const hitType = (hit: MapHit) => (hit.kind === 'airport' ? 'Airport' : hit.kind === 'navaid' ? hit.type : 'Airspace')
+/** A distance as it is read: a decimal under 10 nm, whole miles past that. */
+const miles = (nm: number) => (nm < 10 ? nm.toFixed(1) : String(Math.round(nm)))
+
+/**
+ * The details of what was tapped on the map, over the bottom of it. With several things under the tap it lists
+ * them first, to choose one.
+ */
+function PickSheet({
+  hits,
+  chosen,
+  onChoose,
+  origin,
+  originName,
+  variationAt,
+  routeIdents,
+  onDirect,
+  onAirportInfo,
+  onAddToRoute,
+  onClose
+}: {
+  hits: MapHit[]
+  chosen: MapHit | null
+  onChoose: (hit: MapHit | null) => void
+  /** Where bearing and distance are measured from, and what to call it. */
+  origin: LatLon | null
+  originName: string
+  variationAt: (point: LatLon) => number | null
+  /** Idents already on the route, which Add to route isn't offered for. */
+  routeIdents: string[]
+  onDirect?: (to: DirectTo) => void
+  onAirportInfo?: (ident: string) => void
+  onAddToRoute?: (ident: string) => void
+  onClose: () => void
+}) {
+  if (!chosen) {
+    return (
+      <div className="mp-sheet" role="dialog" aria-label="On the map here">
+        <div className="mp-sheet-head">
+          <div className="mp-sheet-title">
+            <strong>{hits.length} here</strong>
+            <span>Choose one</span>
+          </div>
+          <button type="button" className="mp-quiet" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <div className="mp-sheet-list">
+          {hits.map((hit, i) => (
+            <button key={`${hit.kind}-${hit.ident}-${i}`} type="button" className="mp-sheet-pick" onClick={() => onChoose(hit)}>
+              <div>
+                <strong>{hitTitle(hit)}</strong>
+                <span>{hit.name}</span>
+                <em>{hit.kind === 'airspace' ? `${hit.floorFt <= 0 ? 'Surface' : feet(hit.floorFt)} to ${feet(hit.ceilingFt)}` : hitType(hit)}</em>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  const place = chosen.kind === 'airspace' ? null : chosen
+  const bearing = origin ? bearingShown(bearingTrue(origin, chosen), variationAt(origin)) : null
+  const nm = origin ? distanceBetweenNm(origin, chosen) : null
+  return (
+    <div className="mp-sheet" role="dialog" aria-label={`${hitTitle(chosen)} ${chosen.name}`}>
+      <div className="mp-sheet-head">
+        <div className="mp-sheet-title">
+          <strong>{hitTitle(chosen)}</strong>
+          <span>{hitType(chosen)}</span>
+        </div>
+        {hits.length > 1 && (
+          <button type="button" className="mp-quiet" onClick={() => onChoose(null)}>
+            All {hits.length} here
+          </button>
+        )}
+      </div>
+      <p className="mp-sheet-name">{chosen.name}</p>
+      <div className="mp-sheet-stats">
+        {bearing && nm !== null && (
+          <>
+            <div className="mp-sheet-stat">
+              <span>BRG</span>
+              <strong>
+                {deg(bearing.deg)}
+                <small>{bearing.ref}</small>
+              </strong>
+            </div>
+            <div className="mp-sheet-stat">
+              <span>DIS</span>
+              <strong>
+                {miles(nm)}
+                <small>nm</small>
+              </strong>
+            </div>
+          </>
+        )}
+        {chosen.kind === 'airport' && chosen.elevationFt !== null && (
+          <div className="mp-sheet-stat">
+            <span>Elevation</span>
+            <strong>
+              {num(chosen.elevationFt)}
+              <small>ft</small>
+            </strong>
+          </div>
+        )}
+        {chosen.kind === 'airport' && chosen.runwayFt !== null && (
+          <div className="mp-sheet-stat">
+            <span>Longest runway</span>
+            <strong>
+              {num(chosen.runwayFt)}
+              <small>ft{chosen.hardSurface === null ? '' : chosen.hardSurface ? ' hard' : ' soft'}</small>
+            </strong>
+          </div>
+        )}
+        {chosen.kind === 'navaid' && (
+          <div className="mp-sheet-stat">
+            <span>Frequency</span>
+            <strong>{chosen.frequency}</strong>
+          </div>
+        )}
+        {chosen.kind === 'airspace' && (
+          <>
+            <div className="mp-sheet-stat">
+              <span>Floor</span>
+              <strong>{chosen.floorFt <= 0 ? 'Surface' : feet(chosen.floorFt)}</strong>
+            </div>
+            <div className="mp-sheet-stat">
+              <span>Ceiling</span>
+              <strong>{feet(chosen.ceilingFt)}</strong>
+            </div>
+          </>
+        )}
+      </div>
+      {bearing && (
+        <p className="mp-sheet-from">
+          BRG and DIS from {originName}
+          {chosen.kind === 'airspace' ? ' to the spot tapped' : ''}
+          {bearing.ref === 'T' ? ', true' : ''}
+        </p>
+      )}
+      <div className="mp-sheet-actions">
+        {place && onDirect && (
+          <button type="button" className="mp-go" onClick={() => onDirect({ ident: place.ident, name: place.name, lat: place.lat, lon: place.lon })}>
+            Direct To
+          </button>
+        )}
+        {chosen.kind === 'airport' && onAirportInfo && (
+          <button type="button" className="mp-quiet" onClick={() => onAirportInfo(chosen.ident)}>
+            Airport Info
+          </button>
+        )}
+        {chosen.kind === 'airport' && onAddToRoute && routeIdents.indexOf(chosen.ident) < 0 && (
+          <button type="button" className="mp-quiet" onClick={() => onAddToRoute(chosen.ident)}>
+            Add to route
+          </button>
+        )}
+        <button type="button" className="mp-quiet last" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** One line of the Flight Plan pane: a point on the route and the stretch that leads to it. */
 interface PlanRow {
   ident: string
@@ -161,7 +341,11 @@ export function MapScreen({
   wide = false,
   above,
   onCruise,
-  onOpenPlan
+  onOpenPlan,
+  direct = null,
+  onDirect,
+  onAirportInfo,
+  onAddToRoute
 }: {
   leg: Leg | null
   live: LiveSim
@@ -183,10 +367,24 @@ export function MapScreen({
   onCruise?: (cruiseFt: number | null) => Promise<unknown>
   /** Opens the Flight Plan page. */
   onOpenPlan?: () => void
+  /** The place being flown straight to, if any. The Journey and its route are not changed by it. */
+  direct?: DirectTo | null
+  /** Starts a Direct To, or with null cancels it. Without it the page offers no Direct To. */
+  onDirect?: (to: DirectTo | null) => void
+  /** Opens an airport's page. */
+  onAirportInfo?: (ident: string) => void
+  /** Adds an airport to the route being planned. */
+  onAddToRoute?: (ident: string) => void
 }) {
   const [open, setOpenState] = useState(() => kept.open ?? true)
   const [picked, setPicked] = useState<PaneKey | null>(() => kept.pane)
   const [cruiseOpen, setCruiseOpen] = useState(false)
+  const [hits, setHits] = useState<MapHit[]>([])
+  const [chosen, setChosen] = useState<MapHit | null>(null)
+  const closeSheet = () => {
+    setHits([])
+    setChosen(null)
+  }
 
   const airborne = live.connected && live.onGround === false
   const flying = live.connected && (live.onGround === false || live.flightId !== null)
@@ -218,17 +416,52 @@ export function MapScreen({
     kept.pane = key
     setPicked(key)
   }
+  // Bearings and distances are from the aircraft, or from the departure when the sim gives no position.
+  const position: LatLon | null = live.connected && live.lat !== null && live.lon !== null ? { lat: live.lat, lon: live.lon } : null
+  const origin: LatLon | null = position ?? leg?.from ?? null
+  const originName = position ? 'the aircraft' : leg ? leg.from.ident : ''
+  const variationAt = (point: LatLon) => variationFrom(point, leg?.vorRoute)
+  const xtk = leg && position && airborne ? crossTrackNm([leg.from, ...(leg.vorRoute ?? []), leg.to], position) : null
   const canCruise = onCruise !== undefined && brief !== null
   const toggleCruise = canCruise ? () => setCruiseOpen(!cruiseOpen) : undefined
   const none = '--'
 
+  // The way the aircraft is moving over the ground, or where it points when the sim doesn't say.
+  const trackField =
+    live.trackTrue != null ? (
+      <Field label="TRK" value={deg(live.trackTrue)} unit="T" />
+    ) : (
+      <Field label="HDG" value={live.headingTrue == null ? none : deg(live.headingTrue)} unit={live.headingTrue == null ? undefined : 'T'} />
+    )
+  const xtkText = xtk !== null ? crossTrackText(xtk).split(' ') : null
+
   let bar: ReactNode
-  if (airborne && progress) {
+  if (direct) {
+    const bearing = origin ? bearingShown(bearingTrue(origin, direct), variationAt(origin)) : null
+    const nm = origin ? distanceBetweenNm(origin, direct) : null
+    // In the air the time is at the speed over the ground now; before that, at the planned cruise speed.
+    const speed = airborne && gs > 30 ? gs : !airborne && brief ? brief.plan.tasKts : null
+    const ete = nm !== null && speed ? (nm / speed) * 60 : null
+    const today = new Date()
+    const nowMin = live.simLocalMin ?? today.getHours() * 60 + today.getMinutes()
+    bar = (
+      <>
+        {airborne && <Field label="GS" value={String(Math.round(gs))} unit="kt" />}
+        {airborne && <Field label="ALT" value={live.altFt == null ? none : num(live.altFt)} unit={live.altFt == null ? undefined : 'ft'} />}
+        {airborne && trackField}
+        <Field label="BRG" value={bearing ? deg(bearing.deg) : none} unit={bearing ? bearing.ref : undefined} />
+        <Field label="DIS" value={nm !== null ? miles(nm) : none} unit={nm !== null ? 'nm' : undefined} />
+        <Field label="ETE" value={ete !== null ? clock(ete) : none} />
+        <Field label="ETA" value={ete !== null ? timeOfDay(minutesLater(nowMin, ete)) : none} unit={ete !== null ? 'LCL' : undefined} />
+      </>
+    )
+  } else if (airborne && progress) {
     bar = (
       <>
         <Field label="GS" value={String(Math.round(gs))} unit="kt" />
         <Field label="ALT" value={live.altFt == null ? none : num(live.altFt)} unit={live.altFt == null ? undefined : 'ft'} />
-        <Field label="HDG" value={live.headingTrue == null ? none : deg(live.headingTrue)} unit={live.headingTrue == null ? undefined : 'T'} />
+        {trackField}
+        <Field label="XTK" value={xtkText ? xtkText[0] : none} unit={xtkText ? xtkText.slice(1).join(' ') : undefined} />
         <Field label="DIS (dest)" value={String(Math.round(progress.toGoNm))} unit="nm" />
         <Field label="ETE (dest)" value={gs > 30 ? clock((progress.toGoNm / gs) * 60) : none} />
         <Field label={next ? `DTK ${next.row.ident ?? next.row.name}` : 'DTK'} value={next ? deg(next.row.courseDeg) : none} />
@@ -259,7 +492,24 @@ export function MapScreen({
 
   const mapPane = (
     <div className="mp-map">
-      <MoveMap leg={leg} brief={brief} live={live} source={source} weather={weather} efb />
+      <MoveMap
+        leg={leg}
+        brief={brief}
+        live={live}
+        source={source}
+        weather={weather}
+        efb
+        onPick={(found) => {
+          setHits(found)
+          setChosen(found.length === 1 ? found[0] : null)
+          if (found.length) setCruiseOpen(false)
+        }}
+        direct={direct}
+        marked={chosen && chosen.kind !== 'airspace' ? chosen : null}
+        ruler
+        cruiseKts={brief ? brief.plan.tasKts : null}
+        turns
+      />
       <div className="m-chips">
         {station && stretch && (
           <div className="m-chip">
@@ -296,6 +546,35 @@ export function MapScreen({
           {wide ? <path d={open ? 'M22 9l3 3-3 3z' : 'M26 9l-3 3 3 3z'} /> : <path d={open ? 'M13 15.5h6l-3 3.5z' : 'M13 19h6l-3-3.5z'} />}
         </svg>
       </button>
+      {hits.length > 0 && (
+        <PickSheet
+          hits={hits}
+          chosen={chosen}
+          onChoose={setChosen}
+          origin={origin}
+          originName={originName}
+          variationAt={variationAt}
+          routeIdents={leg ? [leg.from.ident, ...(leg.vorRoute ?? []).map((fix) => fix.ident), leg.to.ident] : []}
+          onDirect={
+            onDirect
+              ? (to) => {
+                  onDirect(to)
+                  closeSheet()
+                }
+              : undefined
+          }
+          onAirportInfo={onAirportInfo}
+          onAddToRoute={
+            onAddToRoute
+              ? (ident) => {
+                  onAddToRoute(ident)
+                  closeSheet()
+                }
+              : undefined
+          }
+          onClose={closeSheet}
+        />
+      )}
     </div>
   )
 
@@ -479,7 +758,21 @@ export function MapScreen({
 
   return (
     <div className={wide ? 'mp wide' : 'mp'}>
-      <div className="mp-bar">{bar}</div>
+      <div className={airborne && (direct || progress) ? 'mp-bar seven' : 'mp-bar'}>{bar}</div>
+      {direct && (
+        <div className="mp-direct-bar">
+          <div className="mp-direct-name">
+            <span>Direct To</span>
+            <strong>{direct.ident}</strong>
+            <em>{direct.name}</em>
+          </div>
+          {onDirect && (
+            <button type="button" className="mp-quiet" onClick={() => onDirect(null)}>
+              Cancel Direct To
+            </button>
+          )}
+        </div>
+      )}
       <div className="mp-split">
         {mapPane}
         {open && (

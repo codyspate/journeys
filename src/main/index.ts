@@ -33,7 +33,9 @@ import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
 import { loadFromStations } from '../core/legPlan'
+import { registerAirportInfoCalls } from './airportInfo'
 import { registerScratchpadCalls } from './scratchpad'
+import { registerNavCalls } from './tabletNav'
 import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { syncEfb } from './efbInstall'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
@@ -342,6 +344,16 @@ void app.whenReady().then(() => {
     return body.trim() ? JSON.parse(body) : []
   })
   const weatherOn = () => airframes.settings.weather !== false
+  registerNavCalls(tabletCalls, journeys.airports)
+  registerAirportInfoCalls(tabletCalls, {
+    airports: journeys.airports,
+    weather,
+    weatherOn,
+    simWind: () => {
+      const sample = sim.status.connected && lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
+      return sample ? { fromTrue: sample.windDirTrue, kts: sample.windKts } : null
+    }
+  })
   /** The answer if it comes in time, and null if it is late or fails: weather never holds anything else up. */
   const soon = <T>(work: Promise<T>, ms = 4000): Promise<T | null> => Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
   ipcMain.handle('weather:here', async () => {

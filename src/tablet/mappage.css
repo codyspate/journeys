@@ -211,7 +211,7 @@
   letter-spacing: 0.04em;
 }
 
-.mp-alt strong {
+.journeys-efb .mp-alt strong {
   font-size: 16px;
 }
 
@@ -247,7 +247,7 @@
   min-height: 64px;
 }
 
-.mp-nav .t-tr.on .c-name strong {
+.journeys-efb .mp-nav .t-tr.on .c-name strong {
   font-size: 22px;
 }
 
@@ -375,7 +375,7 @@
   margin-bottom: 4px;
 }
 
-.mp-settings-head strong {
+.journeys-efb .mp-settings-head strong {
   flex: 1;
   font-size: 15px;
 }
@@ -430,7 +430,7 @@
   margin-bottom: 8px;
 }
 
-.mp-cruise-head strong {
+.journeys-efb .mp-cruise-head strong {
   flex: 1;
   font-size: 15px;
 }
@@ -469,7 +469,7 @@
   text-align: center;
 }
 
-.mp-cruise-value strong {
+.journeys-efb .mp-cruise-value strong {
   font-size: 32px;
 }
 
@@ -491,4 +491,403 @@
 .journeys-efb .mp-cruise-foot .mp-text.done {
   flex: none;
   margin: 0 0 0 auto;
+}
+
+/* Seven fields in flight: a little smaller, so each still fits a portrait tablet */
+.mp-bar.seven .mp-field-value {
+  font-size: 20px;
+}
+
+/* Direct To: a strip under the navigation bar naming the target, and its line on the map */
+.mp-direct-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 50px;
+  padding: 0 8px 0 14px;
+  background: #0c2226;
+  border-bottom: 1px solid var(--line);
+}
+
+.mp-direct-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mp-direct-name span {
+  flex: none;
+  margin-right: 10px;
+  font-size: 11px;
+  color: #5fe3ea;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.journeys-efb .mp-direct-name strong {
+  flex: none;
+  margin-right: 10px;
+  font-size: 20px;
+}
+
+.mp-direct-name em {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-style: normal;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.mp-dim {
+  opacity: 0.35;
+}
+
+.mp-direct-edge {
+  fill: none;
+  stroke: #04181b;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.mp-direct {
+  fill: none;
+  stroke: #5fe3ea;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.mp-direct-mark {
+  fill: #5fe3ea;
+  stroke: #04181b;
+  stroke-width: 2;
+}
+
+.mp-direct-mark.known {
+  fill: none;
+  stroke: #5fe3ea;
+  stroke-width: 3;
+}
+
+.mp-marked {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+
+/* Quiet and main buttons on the map's sheets and strips */
+.journeys-efb .mp-quiet,
+.journeys-efb .mp-go {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  font-family: var(--bold);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-go {
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* What was tapped on the map, over the bottom of it */
+.mp-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 86%;
+  padding: 10px 14px 12px;
+  overflow-y: auto;
+  cursor: default;
+  background: rgba(8, 13, 21, 0.97);
+  border-top: 1px solid var(--line);
+}
+
+.mp-sheet-head {
+  display: flex;
+  align-items: center;
+}
+
+.mp-sheet-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.journeys-efb .mp-sheet-title strong {
+  margin-right: 10px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.mp-sheet-title span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mp-sheet-name {
+  margin: 0 0 6px;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-sheet-stats {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.mp-sheet-stat {
+  margin: 0 22px 6px 0;
+}
+
+.mp-sheet-stat span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.journeys-efb .mp-sheet-stat strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.mp-sheet-stat small {
+  margin-left: 3px;
+  font-family: var(--regular);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.mp-sheet-from {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mp-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.journeys-efb .mp-sheet-actions button {
+  margin: 6px 8px 0 0;
+}
+
+.journeys-efb .mp-sheet-actions .last {
+  margin-right: 0;
+  margin-left: auto;
+}
+
+.mp-sheet-list {
+  margin-top: 6px;
+}
+
+.journeys-efb .mp-sheet-pick {
+  width: 100%;
+  min-height: 50px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mp-sheet-pick div {
+  display: flex;
+  align-items: baseline;
+}
+
+.journeys-efb .mp-sheet-pick strong {
+  flex: none;
+  margin-right: 10px;
+  font-size: 17px;
+}
+
+.mp-sheet-pick span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-sheet-pick em {
+  flex: none;
+  margin-left: 10px;
+  font-size: 13px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* The compass as a button: the arrow shows where north is, a tap switches between North Up and Track Up */
+.journeys-efb .mp-north.tap {
+  width: 46px;
+  height: 46px;
+  padding: 6px;
+  cursor: pointer;
+  background: rgba(5, 8, 13, 0.86);
+  border-radius: 23px;
+}
+
+.journeys-efb .mp-north.tap.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.mp-north.tap svg {
+  width: 34px;
+  height: 34px;
+}
+
+.mp-north .mp-north-tail {
+  fill: var(--muted);
+}
+
+/* Map Settings: orientation */
+.mp-settings {
+  max-height: calc(100% - 74px);
+  overflow-y: auto;
+}
+
+.mp-settings-head.sub {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.mp-orient {
+  display: flex;
+  margin: 6px 0 10px;
+}
+
+.journeys-efb .mp-orient button {
+  flex: 1;
+  height: 44px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  border: 1px solid var(--line);
+}
+
+.journeys-efb .mp-orient button:first-child {
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.journeys-efb .mp-orient button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.journeys-efb .mp-orient button.on {
+  font-family: var(--bold);
+  font-weight: 600;
+  color: #14100a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mp-orient-note {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The ruler: its line on the map and what it measures */
+.mp-rule-edge {
+  fill: none;
+  stroke: #1c1a05;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.mp-rule {
+  fill: none;
+  stroke: #ffe66b;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.mp-rule-end {
+  fill: #ffe66b;
+  stroke: #1c1a05;
+  stroke-width: 2;
+}
+
+.mp-ruler {
+  position: absolute;
+  right: 66px;
+  bottom: 64px;
+  left: 10px;
+  max-width: 420px;
+  padding: 8px 14px;
+  cursor: default;
+  background: rgba(5, 8, 13, 0.94);
+  border: 1px solid #ffe66b;
+  border-radius: 8px;
+}
+
+.journeys-efb .mp-ruler p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 28px;
+}
+
+.mp-ruler-row {
+  display: flex;
+}
+
+.mp-ruler-cell {
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-ruler-cell.wide {
+  flex: 2;
+}
+
+.mp-ruler-cell span {
+  display: block;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.journeys-efb .mp-ruler-cell strong {
+  display: block;
+  font-size: 19px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.mp-ruler-cell small {
+  margin: 0 4px;
+  font-family: var(--regular);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
 }

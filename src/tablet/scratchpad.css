@@ -58,7 +58,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.sp-band h3 {
+.journeys-efb .sp-band h3 {
   flex: 1;
   font-size: 13px;
   color: var(--muted);
@@ -147,7 +147,7 @@
   padding-right: 12px;
 }
 
-.sp-item-main strong {
+.journeys-efb .sp-item-main strong {
   display: block;
   overflow: hidden;
   font-size: 18px;
