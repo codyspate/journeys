@@ -1,3 +1,4 @@
+import type { Taf, TafNear, TafPeriod } from '../shared/airportInfo'
 import type { Wind } from '../shared/brief'
 import type { AirportWeather, WeatherNear, WindAloft, WindsAloft } from '../shared/weather'
 import { distanceNm } from './recorder'
@@ -21,7 +22,13 @@ export const WEATHER = {
   worthClimbingKts: 3,
   /** How far above the lowest clear altitude a cruise is looked for, and no higher than this without a ceiling set. */
   climbSpanFt: 6000,
-  highestWithoutCeilingFt: 12_500
+  highestWithoutCeilingFt: 12_500,
+  /** Forecasts (TAFs) are kept this long, and one from another airport is only shown when it is this close. */
+  tafTtlMs: 10 * 60_000,
+  tafNearNm: 50,
+  /** Reports along a route are asked for in bigger pieces: places rounded to this, and a box this far around each. */
+  routeCellDeg: 1,
+  routeBoxDeg: 1.5
 } as const
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
@@ -143,4 +150,138 @@ export function windAt(aloft: WindsAloft, altitudeFt: number): Wind {
   const n = a.n + (b.n - a.n) * share
   const e = a.e + (b.e - a.e) * share
   return { fromTrue: (Math.atan2(e, n) / toRad + 360) % 360, kts: Math.hypot(n, e) }
+}
+
+/** Cloud covers that make a ceiling: broken, overcast, or a sky that can't be seen. */
+const CEILINGS = ['BKN', 'OVC', 'OVX', 'VV']
+
+/** The lowest broken or overcast layer, in feet above the ground. null when there is none. */
+export function ceilingFt(clouds: { cover: string; baseFt: number | null }[]): number | null {
+  const bases = clouds.flatMap((layer) => (CEILINGS.includes(layer.cover) && layer.baseFt !== null ? [layer.baseFt] : []))
+  return bases.length > 0 ? Math.min(...bases) : null
+}
+
+/** A visibility as reported ("10+", "3", "1/2", "1 1/2") in statute miles. null when it can't be read. */
+export function visibilityMiles(visibilitySm: string | null): number | null {
+  if (!visibilitySm) return null
+  let miles = 0
+  for (const part of visibilitySm.replace('+', '').trim().split(/\s+/)) {
+    const [top, bottom] = part.split('/').map(Number)
+    const value = bottom === undefined ? top : top / bottom
+    if (!Number.isFinite(value)) return null
+    miles += value
+  }
+  return miles
+}
+
+/**
+ * VFR, MVFR, IFR or LIFR from a visibility and a sky, by the usual US limits. null when neither says anything.
+ * A sky with no ceiling counts as clear of one.
+ */
+export function flightCategory(visibilitySm: string | null, clouds: { cover: string; baseFt: number | null }[]): string | null {
+  const miles = visibilityMiles(visibilitySm)
+  if (miles === null && clouds.length === 0) return null
+  const ceiling = ceilingFt(clouds) ?? Infinity
+  const seen = miles ?? Infinity
+  if (ceiling < 500 || seen < 1) return 'LIFR'
+  if (ceiling < 1000 || seen < 3) return 'IFR'
+  if (ceiling <= 3000 || seen <= 5) return 'MVFR'
+  return 'VFR'
+}
+
+const CHANGES: TafPeriod['change'][] = ['FM', 'BECMG', 'TEMPO', 'PROB']
+
+/** Reads the weather service's list of airport forecasts (TAFs). Anything that isn't a usable forecast is left out. */
+export function parseTafs(data: unknown): Taf[] {
+  if (!Array.isArray(data)) return []
+  return data.flatMap((entry): Taf[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const r = entry as Record<string, unknown>
+    const ident = text(r.icaoId)
+    const lat = num(r.lat)
+    const lon = num(r.lon)
+    const validFrom = num(r.validTimeFrom)
+    const validTo = num(r.validTimeTo)
+    const raw = text(r.rawTAF)
+    if (!ident || lat === null || lon === null || validFrom === null || validTo === null || !raw) return []
+    const issued = typeof r.issueTime === 'string' ? Date.parse(r.issueTime) : NaN
+    const periods = (Array.isArray(r.fcsts) ? r.fcsts : []).flatMap((item): TafPeriod[] => {
+      if (!item || typeof item !== 'object') return []
+      const f = item as Record<string, unknown>
+      const from = num(f.timeFrom)
+      const to = num(f.timeTo)
+      if (from === null || to === null) return []
+      const kts = num(f.wspd)
+      const clouds = Array.isArray(f.clouds)
+        ? f.clouds.flatMap((layer) => {
+            const cover = layer && typeof layer === 'object' ? text((layer as Record<string, unknown>).cover) : null
+            return cover ? [{ cover, baseFt: num((layer as Record<string, unknown>).base) }] : []
+          })
+        : []
+      const visibilitySm = text(f.visib)
+      const change = CHANGES.find((known) => known === text(f.fcstChange)) ?? null
+      return [
+        {
+          change,
+          probability: num(f.probability),
+          from: from * 1000,
+          to: to * 1000,
+          wind: kts === null ? null : { fromTrue: num(f.wdir), kts, gustKts: num(f.wgst) },
+          visibilitySm,
+          weather: text(f.wxString),
+          clouds,
+          category: flightCategory(visibilitySm, clouds)
+        }
+      ]
+    })
+    return [
+      {
+        ident,
+        name: (text(r.name) ?? ident).split(',')[0],
+        lat,
+        lon,
+        issuedAt: Number.isFinite(issued) ? issued : null,
+        validFrom: validFrom * 1000,
+        validTo: validTo * 1000,
+        raw,
+        periods
+      }
+    ]
+  })
+}
+
+/** The newest forecast from each airport that hasn't run out. */
+export function currentTafs(tafs: Taf[], now: number): Taf[] {
+  const newest = new Map<string, Taf>()
+  for (const taf of tafs) {
+    if (taf.validTo <= now) continue
+    const known = newest.get(taf.ident)
+    if (!known || (taf.issuedAt ?? taf.validFrom) > (known.issuedAt ?? known.validFrom)) newest.set(taf.ident, taf)
+  }
+  return [...newest.values()]
+}
+
+/** An airport's own forecast, or else the closest one within `withinNm`. null when there is none. */
+export function nearestTaf(tafs: Taf[], airport: { ident: string; lat: number; lon: number }, withinNm: number): TafNear | null {
+  const own = tafs.find((taf) => taf.ident === airport.ident)
+  if (own) return { taf: own, distanceNm: 0 }
+  let best: TafNear | null = null
+  for (const taf of tafs) {
+    const away = distanceNm(airport.lat, airport.lon, taf.lat, taf.lon)
+    if (away <= withinNm && (!best || away < best.distanceNm)) best = { taf, distanceNm: away }
+  }
+  return best
+}
+
+/** A forecast as issued, broken into one line for each period: the opening line, then each FM, BECMG, TEMPO and PROB. */
+export function tafLines(raw: string): string[] {
+  const lines: string[][] = []
+  let previous = ''
+  for (const word of raw.trim().split(/\s+/)) {
+    const starts = /^(FM\d{6}|BECMG|PROB\d{2})$/.test(word) || (word === 'TEMPO' && !/^PROB\d{2}$/.test(previous))
+    if (starts || lines.length === 0) lines.push([])
+    lines[lines.length - 1].push(word)
+    previous = word
+  }
+  return lines.map((words) => words.join(' '))
 }

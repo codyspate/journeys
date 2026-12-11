@@ -1,12 +1,14 @@
-import { currentReports, nearestReport, parseAloft, parseReports, searchBox, WEATHER } from '../core/weather'
+import { currentReports, currentTafs, nearestReport, nearestTaf, parseAloft, parseReports, parseTafs, searchBox, WEATHER } from '../core/weather'
+import type { Taf, TafNear } from '../shared/airportInfo'
 import type { AirportWeather, WeatherNear, WindsAloft } from '../shared/weather'
 
 const REPORTS_URL = 'https://aviationweather.gov/api/data/metar'
+const TAFS_URL = 'https://aviationweather.gov/api/data/taf'
 const ALOFT_URL = 'https://api.open-meteo.com/v1/forecast'
 /** Places are rounded to this many degrees before anything is asked, so neighbors share an answer and the exact spot is never sent. */
 const CELL_DEG = 0.5
 
-const cell = (value: number) => Math.round(value / CELL_DEG) * CELL_DEG
+const cell = (value: number, deg: number = CELL_DEG) => Math.round(value / deg) * deg
 
 interface Kept<T> {
   at: number
@@ -20,6 +22,7 @@ interface Kept<T> {
 export class WeatherService {
   private readonly reports = new Map<string, Kept<AirportWeather[]>>()
   private readonly winds = new Map<string, Kept<WindsAloft | null>>()
+  private readonly forecasts = new Map<string, Kept<Taf[]>>()
 
   constructor(
     private readonly fetchJson: (url: string) => Promise<unknown>,
@@ -61,12 +64,54 @@ export class WeatherService {
     return own ? { weather: own, distanceNm: 0 } : nearestReport(reports, airport.lat, airport.lon)
   }
 
+  /**
+   * Every current report around the spots given, each airport once: for the weather along a route. Asked for in
+   * bigger pieces than a single airport's, so a long route takes few requests. Throws only when nothing came at all.
+   */
+  async along(spots: { lat: number; lon: number }[]): Promise<AirportWeather[]> {
+    const pieces = new Map<string, { lat: number; lon: number }>()
+    for (const spot of spots) {
+      const at = { lat: cell(spot.lat, WEATHER.routeCellDeg), lon: cell(spot.lon, WEATHER.routeCellDeg) }
+      pieces.set(`route:${at.lat},${at.lon}`, at)
+    }
+    let failure: unknown = null
+    const lists = await Promise.all(
+      [...pieces].map(([key, at]) =>
+        this.keep(this.reports, key, WEATHER.reportTtlMs, async () => {
+          const box = searchBox(at.lat, at.lon, WEATHER.routeBoxDeg)
+          return currentReports(parseReports(await this.fetchJson(`${REPORTS_URL}?bbox=${box.south},${box.west},${box.north},${box.east}&format=json`)), this.now())
+        }).catch((error: unknown) => {
+          failure = error
+          return null
+        })
+      )
+    )
+    if (lists.length > 0 && lists.every((list) => list === null)) throw failure instanceof Error ? failure : new Error('The weather service did not answer.')
+    return currentReports(
+      lists.flatMap((list) => list ?? []),
+      this.now()
+    )
+  }
+
+  /** An airport's own forecast (TAF), or else the one from the closest airport nearby that has one. null when none does. */
+  async taf(airport: { ident: string; lat: number; lon: number }): Promise<TafNear | null> {
+    const at = { lat: cell(airport.lat), lon: cell(airport.lon) }
+    const tafs = await this.keep(this.forecasts, `${at.lat},${at.lon}`, WEATHER.tafTtlMs, async () => {
+      const box = searchBox(at.lat, at.lon, WEATHER.searchDeg[0])
+      return currentTafs(parseTafs(await this.fetchJson(`${TAFS_URL}?bbox=${box.south},${box.west},${box.north},${box.east}&format=json`)), this.now())
+    })
+    return nearestTaf(tafs, airport, WEATHER.tafNearNm)
+  }
+
   /** The forecast wind by height over a spot, for the hour it is now. null when the forecast has nothing usable. */
   aloft(lat: number, lon: number): Promise<WindsAloft | null> {
     const at = { lat: cell(lat), lon: cell(lon) }
     return this.keep(this.winds, `${at.lat},${at.lon}`, WEATHER.aloftTtlMs, async () => {
       const wanted = WEATHER.levelsHpa.flatMap((level) => [`wind_speed_${level}hPa`, `wind_direction_${level}hPa`, `geopotential_height_${level}hPa`]).join(',')
-      return parseAloft(await this.fetchJson(`${ALOFT_URL}?latitude=${at.lat}&longitude=${at.lon}&hourly=${wanted}&wind_speed_unit=kn&forecast_hours=3&timeformat=unixtime`), this.now())
+      return parseAloft(
+        await this.fetchJson(`${ALOFT_URL}?latitude=${at.lat}&longitude=${at.lon}&hourly=${wanted}&wind_speed_unit=kn&forecast_hours=3&timeformat=unixtime`),
+        this.now()
+      )
     })
   }
 }

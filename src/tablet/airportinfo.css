@@ -1,0 +1,583 @@
+/* SPIKE. The Airport Info page of the new look. Flex boxes and margins only, as in tablet.css. */
+.ai {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Which airport: quick picks and the search */
+.ai-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 8px 8px 8px 16px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+
+.journeys-efb .ai-quick {
+  flex: none;
+  min-width: 88px;
+  height: 48px;
+  margin-right: 8px;
+  padding: 0 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.journeys-efb .ai-quick.on {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+
+.ai-quick small {
+  display: block;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.journeys-efb .ai-quick strong {
+  display: block;
+  font-family: var(--bold);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.journeys-efb .ai-quick.on strong {
+  color: var(--accent);
+}
+
+.ai-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 48px;
+  margin-right: 8px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ai-search svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.journeys-efb .ai-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.journeys-efb .ai-clear {
+  flex: none;
+  height: 48px;
+  margin-right: 8px;
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+/* The airport being looked at */
+.ai-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 52px;
+  padding: 4px 16px;
+}
+
+.journeys-efb .ai-head h2 {
+  flex: none;
+  margin-right: 12px;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.ai-head-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  overflow: hidden;
+  font-size: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Side by side in a wide window */
+.ai-panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ai-pane {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ai-pane.side {
+  border-left: 1px solid var(--line);
+}
+
+/* Rows of label and value under a strip of big numbers */
+.ai-rows {
+  margin-top: 16px;
+}
+
+.ai-rows.first {
+  margin-top: -8px;
+}
+
+.ai-rows.first > .t-row:first-child {
+  border-top: 0;
+}
+
+.ai-rows .t-row {
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 0;
+}
+
+.ai-rows .t-row-label {
+  width: 36%;
+  font-size: 14px;
+}
+
+.ai-rows .t-row-value {
+  font-size: 16px;
+  text-align: right;
+}
+
+.ai-rows .t-row-value.strong {
+  font-size: 18px;
+}
+
+.ai-line {
+  padding: 12px 0;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.ai-note {
+  padding: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Flight category tags: green, blue, red and magenta, as weather maps color them */
+.ai-cat {
+  display: inline-block;
+  flex: none;
+  min-width: 48px;
+  padding: 3px 6px;
+  font-family: var(--bold);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0b111b;
+  text-align: center;
+  background: var(--muted);
+  border-radius: 4px;
+}
+
+.ai-cat.vfr {
+  background: var(--good);
+}
+
+.ai-cat.mvfr {
+  background: #4f9dff;
+}
+
+.ai-cat.ifr {
+  color: #fff;
+  background: var(--bad);
+}
+
+.ai-cat.lifr {
+  background: #ff5ad1;
+}
+
+.ai-cat.none {
+  color: var(--muted);
+  background: none;
+}
+
+.ai-stat-cat {
+  display: block;
+  padding-top: 4px;
+}
+
+.ai-stat-cat .ai-cat {
+  min-width: 64px;
+  font-size: 17px;
+}
+
+/* Direct To: the page's one filled button */
+.journeys-efb .ai-direct {
+  display: block;
+  width: 100%;
+  height: 50px;
+  margin: 14px 0 6px;
+  font-family: var(--bold);
+  font-size: 17px;
+  font-weight: 600;
+  color: #14100a;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.ai-direct-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-direct svg {
+  flex: none;
+  width: 28px;
+  height: 16px;
+  margin-right: 10px;
+  fill: none;
+  stroke: #14100a;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Runways */
+.ai-runways {
+  margin: -10px -16px -8px;
+}
+
+.ai-runway {
+  padding: 4px 16px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-runway:first-child {
+  border-top: 0;
+}
+
+.ai-runway-top {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.journeys-efb .ai-runway-top strong {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--bold);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.ai-runway-top span {
+  flex: none;
+  font-size: 16px;
+}
+
+.ai-end {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 2px 8px 2px 10px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.ai-end.on {
+  color: var(--text);
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ai-end-ident {
+  flex: none;
+  width: 52px;
+  font-family: var(--bold);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-end-hdg {
+  flex: none;
+  width: 88px;
+}
+
+.ai-end-wind {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+.ai-tag {
+  flex: none;
+  margin-left: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+/* Reports and forecasts as issued */
+.ai-raw {
+  margin: 12px 0 6px;
+  padding: 10px 12px;
+  font-family: Consolas, Menlo, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  word-wrap: break-word;
+  background: var(--bg);
+  border-left: 3px solid var(--line);
+}
+
+.ai-raw span {
+  display: block;
+}
+
+.ai-raw span.more {
+  padding-left: 16px;
+}
+
+/* A forecast, period by period */
+.ai-periods {
+  margin: 10px -16px -8px;
+}
+
+.ai-period {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-period.on {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ai-period-when {
+  flex: none;
+  width: 150px;
+  padding-right: 10px;
+}
+
+.journeys-efb .ai-period-when strong {
+  display: block;
+  font-size: 16px;
+}
+
+.ai-period-when span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ai-period-what {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  font-size: 15px;
+}
+
+/* Weather along the route */
+.ai-wx {
+  margin: -10px -16px -8px;
+}
+
+.journeys-efb .ai-wx-row {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 10px 0 16px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.journeys-efb .ai-wx-row.head {
+  min-height: 34px;
+  border-top: 0;
+}
+
+.ai-wx-row.on {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ai-wx-in {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+}
+
+.ai-wx-row.head .ai-wx-in {
+  min-height: 34px;
+}
+
+.ai-wx-in > span {
+  flex: none;
+  font-size: 16px;
+  text-align: right;
+}
+
+.ai-wx-row.head .ai-wx-in > span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ai-wx-in > .ai-wx-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+  text-align: left;
+}
+
+.journeys-efb .ai-wx-name strong {
+  display: block;
+  font-family: var(--bold);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.journeys-efb .ai-wx-row.departure .ai-wx-name strong,
+.journeys-efb .ai-wx-row.destination .ai-wx-name strong {
+  color: var(--accent);
+}
+
+.ai-wx-name small,
+.ai-wx-dis small {
+  display: block;
+  min-height: 15px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-wx-dis {
+  width: 60px;
+}
+
+.journeys-efb .ai-wx-dis strong {
+  display: block;
+  font-weight: 400;
+}
+
+.ai-wx-cat {
+  width: 62px;
+}
+
+.ai-wx-wind {
+  width: 96px;
+}
+
+.ai-wx-vis {
+  width: 48px;
+}
+
+.ai-wx-cig {
+  width: 66px;
+}
+
+.ai-wx-age {
+  width: 54px;
+  color: var(--muted);
+}
+
+/* Search results */
+.ai .t-page > .ai-found {
+  margin: 0;
+}
+
+.journeys-efb .ai-found-row {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-found-in {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+}
+
+.journeys-efb .ai-found-in strong {
+  flex: none;
+  width: 76px;
+  font-family: var(--bold);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ai-found-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-found-name small {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.ai-found-side {
+  flex: none;
+  padding-left: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ai .t-page > p,
+.ai-note {
+  margin-right: 16px;
+  margin-left: 16px;
+}

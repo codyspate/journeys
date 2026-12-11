@@ -2,7 +2,17 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { WeatherService } from './weather'
 
 const T0 = 1_796_938_000_000
-const report = (icaoId: string, lat: number, lon: number, altim: number | null = 1013) => ({ icaoId, lat, lon, altim, obsTime: T0 / 1000 - 600, name: `${icaoId} Field, XX`, wspd: 5, wdir: 90, rawOb: `METAR ${icaoId}` })
+const report = (icaoId: string, lat: number, lon: number, altim: number | null = 1013) => ({
+  icaoId,
+  lat,
+  lon,
+  altim,
+  obsTime: T0 / 1000 - 600,
+  name: `${icaoId} Field, XX`,
+  wspd: 5,
+  wdir: 90,
+  rawOb: `METAR ${icaoId}`
+})
 
 let now: number
 let asked: string[]
@@ -78,5 +88,64 @@ describe('winds aloft', () => {
     now += 20 * 60_000
     await service.aloft(37.6, -122.4)
     expect(asked).toHaveLength(1)
+  })
+})
+
+describe('weather along a route', () => {
+  it('asks in big pieces, gives each airport once, and never sends the exact spots', async () => {
+    answers = () => [report('KAAA', 37.6, -122.4), report('KBBB', 37.9, -122.1)]
+    const reports = await service.along([
+      { lat: 37.61, lon: -122.37 },
+      { lat: 37.72, lon: -122.21 },
+      { lat: 38.6, lon: -121.4 }
+    ])
+    expect(reports.map((r) => r.ident).sort()).toEqual(['KAAA', 'KBBB'])
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toContain('bbox=36.5,')
+    expect(asked.join(' ')).not.toContain('37.61')
+    await service.along([{ lat: 37.9, lon: -122.3 }])
+    expect(asked).toHaveLength(2)
+  })
+
+  it('gives what came when one piece fails, and fails only when none came', async () => {
+    answers = (url) => {
+      if (url.includes('bbox=36.5,')) throw new Error('offline')
+      return [report('KCCC', 39, -121)]
+    }
+    const spots = [
+      { lat: 37.6, lon: -122.4 },
+      { lat: 39.1, lon: -121.2 }
+    ]
+    expect((await service.along(spots)).map((r) => r.ident)).toEqual(['KCCC'])
+    answers = () => {
+      throw new Error('offline')
+    }
+    now += 6 * 60_000
+    await expect(service.along(spots)).rejects.toThrow('offline')
+  })
+})
+
+describe('airport forecasts', () => {
+  const taf = (icaoId: string, lat: number, lon: number) => ({
+    icaoId,
+    lat,
+    lon,
+    name: `${icaoId} Field, XX`,
+    validTimeFrom: T0 / 1000 - 3600,
+    validTimeTo: T0 / 1000 + 36_000,
+    rawTAF: `TAF ${icaoId}`,
+    fcsts: []
+  })
+
+  it("gives an airport's own forecast or one close by, from the forecast service, kept for ten minutes", async () => {
+    answers = () => [taf('KAAA', 37.6, -122.4)]
+    expect(await service.taf({ ident: 'KAAA', lat: 37.6, lon: -122.4 })).toMatchObject({ taf: { ident: 'KAAA', raw: 'TAF KAAA' }, distanceNm: 0 })
+    expect((await service.taf({ ident: '9X9', lat: 37.7, lon: -122.3 }))!.distanceNm).toBeGreaterThan(0)
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toContain('/api/data/taf?bbox=36.5,')
+    now += 11 * 60_000
+    answers = () => []
+    expect(await service.taf({ ident: 'KAAA', lat: 37.6, lon: -122.4 })).toBeNull()
+    expect(asked).toHaveLength(2)
   })
 })
