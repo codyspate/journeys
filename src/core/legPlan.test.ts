@@ -27,6 +27,17 @@ describe('withPlanChanges', () => {
     expect(() => set({ fuelGal: Number.NaN })).toThrow("isn't a number")
   })
 
+  it('keeps an alternate airport, tidied, and clears it with null', () => {
+    const chosen = set({ alternate: { ident: ' ccc ', name: 'C Field', lat: 0, lon: 2, elevationFt: 12 } as never }, set({ fuelGal: 40 }))
+    expect(planOf(chosen, leg)).toEqual({ from: 'AAA', to: 'BBB', fuelGal: 40, alternate: { ident: 'CCC', name: 'C Field', lat: 0, lon: 2 } })
+    expect(planOf(set({ alternate: null }, chosen), leg)).toEqual({ from: 'AAA', to: 'BBB', fuelGal: 40 })
+  })
+
+  it('turns away an alternate that is not an airport with a position', () => {
+    for (const bad of [{ ident: 'CCC', name: 'C', lat: 91, lon: 0 }, { ident: '', name: 'C', lat: 0, lon: 0 }, { ident: 'CCC', name: 'C', lat: '1', lon: 0 }, 'CCC', 7])
+      expect(() => set({ alternate: bad as never })).toThrow("isn't an airport")
+  })
+
   it('leaves other legs alone', () => {
     const other = withPlanChanges(set({ fuelGal: 40 }), 'BBB', 'CCC', { fuelGal: 20 })
     expect(other.legPlans).toHaveLength(2)
@@ -78,6 +89,31 @@ describe('planFigures', () => {
   it('works out the arrival time from a departure time, past midnight too', () => {
     expect(planFigures(journey, leg, log)).toMatchObject({ departMin: null, arriveMin: null })
     expect(planFigures(set({ departMin: 23 * 60 }), leg, log)).toMatchObject({ departMin: 1380, arriveMin: 70 })
+  })
+
+  it('has no alternate figures until one is chosen', () => {
+    expect(planFigures(journey, leg, log)).toMatchObject({ alternate: null, alternateBelowReserve: false })
+  })
+
+  it('works out the flight on to the alternate at the planned speed and burn', () => {
+    // One degree of longitude on the equator is 60 nm: 22.5 minutes and 5.25 gal at 160 kt and 14 gph.
+    const figures = planFigures(set({ alternate: { ident: 'CCC', name: 'C', lat: 0, lon: 2 } }), leg, log)
+    expect(figures.alternate).toMatchObject({ ident: 'CCC', name: 'C' })
+    expect(figures.alternate!.distanceNm).toBeCloseTo(60, 0)
+    expect(figures.alternate!.minutes).toBeCloseTo(22.5, 0)
+    expect(figures.alternate!.fuelGal).toBeCloseTo(5.25, 1)
+    expect(figures.alternate!.fuelAtAlternateGal).toBeCloseTo(24.75, 1)
+    expect(figures).toMatchObject({ belowReserve: false, alternateBelowReserve: false })
+    const slower = planFigures(set({ tasKts: 80, alternate: { ident: 'CCC', name: 'C', lat: 0, lon: 2 } }), leg, log)
+    expect(slower.alternate!.minutes).toBeCloseTo(45, 0)
+  })
+
+  it('flags the alternate apart from the destination when it is reached under the reserve', () => {
+    // 43 gal on board: 13 at the destination, over the 10.5 reserve, but 7.75 at the alternate.
+    const short = planFigures(set({ fuelGal: 43, alternate: { ident: 'CCC', name: 'C', lat: 0, lon: 2 } }), leg, log)
+    expect(short).toMatchObject({ belowReserve: false, alternateBelowReserve: true })
+    const both = planFigures(set({ fuelGal: 38, alternate: { ident: 'CCC', name: 'C', lat: 0, lon: 2 } }), leg, log)
+    expect(both).toMatchObject({ belowReserve: true, alternateBelowReserve: true })
   })
 
   it('falls back to the leg when there is no nav log', () => {

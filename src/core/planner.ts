@@ -241,7 +241,8 @@ function planCorridor(
       keyOf: stopKey
     })
   const router = limits.vorRoutes && vors ? routerFor(limit) : null
-  const ownRoute = router && vors ? radioRoutes.find((c) => c.from === from.ident && c.to === to.ident) : undefined
+  // The player's own route for exactly this leg is kept even with radio routes off, so waypoints can be added to any flight.
+  const ownRoute = vors ? radioRoutes.find((c) => c.from === from.ident && c.to === to.ident) : undefined
   if (ownRoute) return { stops: [], routes: [chosenRoute(from, to, ownRoute, vors!, limits.maxAltitudeFt)] }
   // Further out, only for drawing a route to a stop the player chose that's past the longest leg.
   let further: VorRouter | null = null
@@ -553,23 +554,36 @@ function keepStop(journey: Journey, stop: Stop): Journey {
   return { ...journey, via, avoid: journey.avoid.filter((ident) => ident !== stop.ident) }
 }
 
-function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radio-skip' | 'radio-add' | 'radio-reset' }>, vors: Vor[]): Journey {
+type RadioEdit = Extract<RouteEdit, { kind: 'radio-skip' | 'radio-add' | 'radio-reset' | 'radio-move' | 'radio-direct' }>
+const isRadioEdit = (edit: RouteEdit): edit is RadioEdit => edit.kind.startsWith('radio-')
+
+function editRadioRoute(journey: Journey, edit: RadioEdit, vors: Vor[]): Journey {
   if (edit.kind === 'radio-reset') return withRadioRoute(journey, edit.from, edit.to, null)
   const leg = journey.legs.find((l) => l.status === 'planned' && l.from.ident === edit.from && l.to.ident === edit.to)
   if (!leg) throw new Error(`${edit.from} to ${edit.to} isn't a leg you still have to fly.`)
   const current = (leg.vorRoute ?? []).map(refOf)
+  // With radio routes off a leg has no stations of its own, so one left with none is simply back as it was.
+  const chosen = (stations: StationRef[]) =>
+    stations.length === 0 && !journey.limits.vorRoutes
+      ? withRadioRoute(journey, edit.from, edit.to, null)
+      : keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
+  const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
 
-  if (edit.kind === 'radio-skip')
-    return keepStop(
-      withRadioRoute(
-        journey,
-        edit.from,
-        edit.to,
-        current.filter((_, i) => i !== edit.index)
-      ),
-      leg.to
-    )
+  if (edit.kind === 'radio-direct') return chosen([])
 
+  if (edit.kind === 'radio-skip') return chosen(current.filter((_, i) => i !== edit.index))
+
+  if (edit.kind === 'radio-move') {
+    const to = edit.index + edit.offset
+    if (!whole(edit.index) || (edit.offset !== 1 && edit.offset !== -1) || edit.index < 0 || edit.index >= current.length)
+      throw new Error("That station isn't on this leg's route.")
+    if (to < 0 || to >= current.length) return journey
+    const stations = [...current]
+    ;[stations[edit.index], stations[to]] = [stations[to], stations[edit.index]]
+    return chosen(stations)
+  }
+
+  if (typeof edit.ident !== 'string' || !edit.ident.trim()) throw new Error('Type the ident of a radio station to add.')
   const ident = edit.ident.trim().toUpperCase()
   const middle = { lat: (leg.from.lat + leg.to.lat) / 2, lon: (leg.from.lon + leg.to.lon) / 2 }
   const allowed = vors.filter((v) => v.ident === ident && (journey.limits.useNdbs || !isNdb(v)))
@@ -582,6 +596,13 @@ function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radi
     throw new Error(ndbOnly ? `${ident} is an NDB. Turn on "Use NDBs too" to add it.` : `Couldn't find a station called ${ident} near this leg.`)
   }
   if (current.some((ref) => sameStation(station, ref))) throw new Error(`${ident} is already on this leg's route.`)
+  const stations = [...current]
+  if (edit.at !== undefined && edit.at !== null) {
+    // Where the player said: before the station now at that place, or last when it is past them all.
+    if (!whole(edit.at)) throw new Error("That place on the route isn't a number.")
+    stations.splice(Math.max(0, Math.min(current.length, edit.at)), 0, refOf(station))
+    return chosen(stations)
+  }
   // Where it adds the least distance, keeping the stations already chosen in order.
   const points: StationRef[] = [leg.from, ...current, leg.to]
   let at = 0
@@ -593,9 +614,8 @@ function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radi
       at = i
     }
   }
-  const stations = [...current]
   stations.splice(at, 0, refOf(station))
-  return keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
+  return chosen(stations)
 }
 
 /**
@@ -610,9 +630,7 @@ function withCruise(journey: Journey, from: string, to: string, cruiseFt: number
 /** Applies one change the player made to the part of the route they haven't flown. */
 export function editRoute(journey: Journey, edit: RouteEdit, index: AirportIndex, terrain?: Terrain, vors?: Vor[]): Journey {
   const airports = index.all
-  if (edit.kind === 'radio-skip' || edit.kind === 'radio-add' || edit.kind === 'radio-reset') {
-    return reflow(editRadioRoute(journey, edit, vors ?? []), airports, terrain, vors)
-  }
+  if (isRadioEdit(edit)) return reflow(editRadioRoute(journey, edit, vors ?? []), airports, terrain, vors)
   if (edit.kind === 'cruise') return withCruise(journey, edit.from, edit.to, edit.cruiseFt)
   if (edit.kind === 'plan') return withPlanChanges(journey, edit.from, edit.to, edit.changes)
   if (edit.kind === 'reset') return reflow({ ...journey, via: [], avoid: [] }, airports, terrain, vors)

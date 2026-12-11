@@ -49,6 +49,24 @@ export interface PlanFigures {
   /** Departure and arrival, in minutes after midnight on the player's clock, when a departure time was given. */
   departMin: number | null
   arriveMin: number | null
+  /** The alternate the player chose for this flight, with what flying on to it takes. null when none is chosen. */
+  alternate: AlternateFigures | null
+  /** Reaching the alternate with less than the reserve. Informational only; `belowReserve` is about the destination. */
+  alternateBelowReserve: boolean
+}
+
+/** Flying on from the destination to the alternate, in still air at the planned speed and burn. */
+export interface AlternateFigures {
+  ident: string
+  name: string
+  lat: number
+  lon: number
+  /** From the destination to the alternate, direct. */
+  distanceNm: number
+  minutes: number
+  fuelGal: number
+  /** Fuel left on reaching the alternate, after flying to the destination and on to it. */
+  fuelAtAlternateGal: number
 }
 
 export interface ProfilePoint {

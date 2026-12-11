@@ -1,9 +1,9 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { planOf } from '../core/legPlan'
 import type { LiveSim } from '../shared/airframe'
 import type { LegBrief, NavLogRow } from '../shared/brief'
-import { type AircraftLoad, CRUISE_CHOICE, type Journey, type Leg, type LegPlanOptions, PLAN_LIMITS } from '../shared/journey'
-import { formatCourse, isNdbFix, isVor, type RouteSegment, routeSegments } from '../shared/vorCourse'
+import { type AircraftLoad, type Airport, CRUISE_CHOICE, type Journey, type Leg, type LegPlanOptions, PLAN_LIMITS, type RouteEdit } from '../shared/journey'
+import { formatCourse, frequencyLabel, isNdbFix, isVor, type RouteSegment, routeSegments } from '../shared/vorCourse'
 import { nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
 import { SendToAvionics } from './avionics'
 import { Card, deg, Empty, feet, num, Row, Scroll, Stat, Stats } from './ui'
@@ -13,7 +13,9 @@ import './flightplan.css'
  * SPIKE. The Flight Plan page: the route on one line, a row of data fields, the waypoints grouped as Origin,
  * Enroute and Destination, and a bar of tabs along the bottom for Route, PERF, NavLog and Warnings. What can be
  * changed about the flight is offered for the next leg only: its options sit on the PERF tab as cards for
- * Performance, Fuel, Payload, Weights and Departure, and fuel and payload can be read from the loaded aircraft.
+ * Performance, Fuel, Alternate, Payload, Weights and Departure, and fuel and payload can be read from the loaded
+ * aircraft. On the Route tab, Edit turns the list into one where the enroute waypoints can be removed, moved and
+ * added to.
  */
 
 type Tab = 'route' | 'perf' | 'navlog' | 'warnings'
@@ -31,7 +33,14 @@ interface SyncState {
 }
 
 const pad = (value: number) => String(value).padStart(2, '0')
-const say = (problem: unknown) => (problem instanceof Error ? problem.message : String(problem))
+/** What went wrong, in the words it was thrown with, without what a call across to the main process puts in front. */
+const say = (problem: unknown) => (problem instanceof Error ? problem.message : String(problem)).replace(/^Error invoking remote method '[^']*': /, '').replace(/^Error: /, '')
+const toRad = Math.PI / 180
+/** Nautical miles between two points, along the great circle. */
+const nmBetween = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const h = Math.sin(((b.lat - a.lat) * toRad) / 2) ** 2 + Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(((b.lon - a.lon) * toRad) / 2) ** 2
+  return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
 /** Gallons to one decimal place, without a trailing .0. */
 const gal = (value: number) => {
   const tenths = Math.round(Math.abs(value) * 10)
@@ -532,6 +541,278 @@ function SyncPanel({ sync, onUse, onCancel }: { sync: SyncState; onUse: () => vo
   )
 }
 
+const UP_ICON = 'M12 5l7 8h-4.5v6h-5v-6H5z'
+const DOWN_ICON = 'M12 19l-7-8h4.5V5h5v6H19z'
+const REMOVE_ICON = 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z'
+
+/** One of the square controls beside a waypoint in edit mode. */
+function WaypointButton({ icon, label, bad, disabled, onTap }: { icon: string; label: string; bad?: boolean; disabled: boolean; onTap: () => void }) {
+  return (
+    <button type="button" className={bad ? 'fp-ed-btn bad' : 'fp-ed-btn'} aria-label={label} title={label} disabled={disabled} onClick={onTap}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={icon} />
+      </svg>
+    </button>
+  )
+}
+
+/**
+ * The Route tab in edit mode: each enroute waypoint with remove, move up and move down, a row to add one by its
+ * ident at a chosen place, and Direct and Reset to suggested. The origin and destination are shown but fixed.
+ * `onEdit` resolves true when the change was made, so the box typed in can be emptied.
+ */
+function RouteEditor(props: { leg: Leg; ndbs: boolean; busy: boolean; error: string | null; onEdit: (edit: RouteEdit) => Promise<boolean> }) {
+  const { leg, ndbs, busy, error, onEdit } = props
+  const [ident, setIdent] = useState('')
+  const [place, setPlace] = useState('end')
+  const fixes = leg.vorRoute ?? []
+  const pair = { from: leg.from.ident, to: leg.to.ident }
+  const points = [leg.from, ...fixes, leg.to]
+  const typedIdent = ident.trim().toUpperCase()
+  const add = () => {
+    if (!typedIdent || busy) return
+    const at = place === 'best' ? undefined : place === 'end' || Number(place) >= fixes.length ? fixes.length : Number(place)
+    onEdit(at === undefined ? { kind: 'radio-add', ...pair, ident: typedIdent } : { kind: 'radio-add', ...pair, ident: typedIdent, at }).then((done) => {
+      if (done) setIdent('')
+    })
+  }
+  const fixed = (stop: Leg['from'], nm: number | null) => (
+    <div className="fp-ed-row fixed">
+      <div className="fp-ed-name">
+        <strong>{stop.ident}</strong>
+        <small>{stop.name}</small>
+      </div>
+      {nm !== null && <div className="fp-ed-dis">{Math.round(nm)} nm</div>}
+    </div>
+  )
+  return (
+    <div className="fp-ed">
+      <div className="fp-group">Origin</div>
+      {fixed(leg.from, null)}
+      <div className="fp-group">Enroute</div>
+      {fixes.length === 0 && (
+        <div className="fp-ed-row fixed">
+          <div className="fp-ed-name">
+            <strong className="fp-ed-muted">Direct</strong>
+            <small>No enroute waypoints</small>
+          </div>
+        </div>
+      )}
+      {fixes.map((fix, i) => (
+        <div key={`${fix.ident}-${fix.lat}-${fix.lon}`} className="fp-ed-row">
+          <div className="fp-ed-name">
+            <strong>
+              {fix.ident} {frequencyLabel(fix)}
+            </strong>
+            <small>{fix.name}</small>
+          </div>
+          <div className="fp-ed-dis">{Math.round(nmBetween(points[i], fix))} nm</div>
+          <WaypointButton icon={UP_ICON} label={`Move ${fix.ident} up`} disabled={busy || i === 0} onTap={() => onEdit({ kind: 'radio-move', ...pair, index: i, offset: -1 })} />
+          <WaypointButton
+            icon={DOWN_ICON}
+            label={`Move ${fix.ident} down`}
+            disabled={busy || i === fixes.length - 1}
+            onTap={() => onEdit({ kind: 'radio-move', ...pair, index: i, offset: 1 })}
+          />
+          <WaypointButton icon={REMOVE_ICON} label={`Remove ${fix.ident}`} bad disabled={busy} onTap={() => onEdit({ kind: 'radio-skip', ...pair, index: i })} />
+        </div>
+      ))}
+      <div className="fp-ed-add">
+        <div className="fp-ed-add-title">Add waypoint</div>
+        <div className="fp-ed-add-row">
+          <label className="fp-ed-add-ident">
+            <span>Ident</span>
+            <input
+              className="fp-ed-input"
+              type="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={8}
+              placeholder="SLP"
+              value={ident}
+              disabled={busy}
+              onChange={(event) => setIdent(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') add()
+              }}
+            />
+          </label>
+          <label className="fp-ed-add-place">
+            <span>Insert</span>
+            <select
+              className="fp-ed-input"
+              value={place !== 'end' && place !== 'best' && Number(place) >= fixes.length ? 'end' : place}
+              disabled={busy}
+              onChange={(event) => setPlace(event.target.value)}
+            >
+              {fixes.map((fix, i) => (
+                <option key={i} value={String(i)}>
+                  Before {fix.ident}
+                </option>
+              ))}
+              <option value="end">Before {leg.to.ident}</option>
+              <option value="best">Where it adds the least distance</option>
+            </select>
+          </label>
+          <button type="button" className="fp-btn fp-ed-add-go" disabled={busy || !typedIdent} onClick={add}>
+            Add
+          </button>
+        </div>
+        <p className="f-note">Waypoints are radio stations ({ndbs ? 'VORs and NDBs' : 'VORs'}), added by ident.</p>
+      </div>
+      <div className="fp-group">Destination</div>
+      {fixed(leg.to, nmBetween(points[points.length - 2], leg.to))}
+      <div className="fp-ed-foot">
+        {error && (
+          <p className="f-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="fp-actions">
+          <button type="button" className="fp-btn" disabled={busy || fixes.length === 0} onClick={() => onEdit({ kind: 'radio-direct', ...pair })}>
+            Direct
+          </button>
+          <button type="button" className="fp-btn" disabled={busy || !leg.vorRouteChosen} onClick={() => onEdit({ kind: 'radio-reset', ...pair })}>
+            Reset to suggested
+          </button>
+        </div>
+        <p className="f-note">Origin and destination are changed under Flights &gt; Journeys.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Whether something a search came back with can be used as an airport. */
+const isAirport = (item: unknown): item is Airport => {
+  const a = item as Partial<Airport> | null
+  return (
+    Boolean(a) &&
+    typeof a === 'object' &&
+    typeof a!.ident === 'string' &&
+    a!.ident !== '' &&
+    typeof a!.lat === 'number' &&
+    typeof a!.lon === 'number' &&
+    isFinite(a!.lat) &&
+    isFinite(a!.lon)
+  )
+}
+
+/** Finds an alternate: type an ident or a name, then tap one of the airports found. */
+function AlternateSearch(props: {
+  call: (method: string, args: unknown[]) => Promise<unknown>
+  /** The destination, which distances are from and which isn't offered as its own alternate. */
+  to: Leg['to']
+  busy: boolean
+  error: string | null
+  onPick: (airport: Airport) => void
+  onCancel: () => void
+}) {
+  const { call, to, busy, error, onPick, onCancel } = props
+  const [text, setText] = useState('')
+  const [found, setFound] = useState<Airport[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const asked = useRef(0)
+  // The latest call is kept to one side, so a search under way isn't started again each time the page is redrawn.
+  const callNow = useRef(call)
+  callNow.current = call
+  const wanted = text.trim()
+  useEffect(() => {
+    const mine = ++asked.current
+    if (wanted.length < 2) {
+      setFound(null)
+      setSearching(false)
+      setProblem(null)
+      return undefined
+    }
+    setSearching(true)
+    // A short wait, so a search isn't made for every letter typed.
+    const timer = setTimeout(() => {
+      callNow.current('tabletAirportSearch', [wanted]).then(
+        (result) => {
+          if (asked.current !== mine) return
+          setSearching(false)
+          setProblem(null)
+          setFound(
+            (Array.isArray(result) ? result : [])
+              .filter(isAirport)
+              .filter((airport) => airport.ident !== to.ident)
+              .slice(0, 12)
+          )
+        },
+        (failure) => {
+          if (asked.current !== mine) return
+          setSearching(false)
+          setFound(null)
+          setProblem(say(failure))
+        }
+      )
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [wanted, to.ident])
+  return (
+    <div className="fp-altn-search" role="region" aria-label="Choose an alternate">
+      <label className="fp-altn-box">
+        <span>Ident or name</span>
+        <input
+          className="fp-ed-input"
+          type="text"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={60}
+          placeholder="KSAT or San Antonio"
+          value={text}
+          disabled={busy}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
+      {wanted.length < 2 ? (
+        <p className="f-note">Type at least two letters.</p>
+      ) : searching && !found ? (
+        <p className="f-note" role="status">
+          Searching.
+        </p>
+      ) : problem ? (
+        <p className="f-error" role="alert">
+          {problem}
+        </p>
+      ) : found && found.length === 0 ? (
+        <p className="f-note" role="status">
+          No airport found for {wanted}.
+        </p>
+      ) : null}
+      {found && found.length > 0 && (
+        <div className="fp-altn-list">
+          {found.map((airport) => (
+            <button key={airport.ident} type="button" className="fp-altn-pick" disabled={busy} onClick={() => onPick(airport)}>
+              <div className="fp-altn-pick-in">
+                <div className="fp-altn-pick-name">
+                  <strong>{airport.ident}</strong>
+                  <small>{[airport.name, airport.city].filter(Boolean).join(', ')}</small>
+                </div>
+                <div className="fp-altn-pick-dis">
+                  {Math.round(nmBetween(to, airport))} nm<small>from {to.ident}</small>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {error && (
+        <p className="f-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="fp-actions">
+        <button type="button" className="fp-btn" disabled={busy} onClick={onCancel}>
+          {busy ? 'Saving' : 'Cancel'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** The Flight Plan page for one leg of the Journey. */
 export function FlightPlanScreen(props: {
   wide: boolean
@@ -546,8 +827,12 @@ export function FlightPlanScreen(props: {
   onPlan?: (changes: PlanChanges) => Promise<unknown>
   /** Reads what the sim's loaded aircraft holds now. Resolves null when the sim isn't running. */
   onReadAircraft?: () => Promise<AircraftLoad | null>
+  /** Changes this leg's route. Only the `radio-*` kinds are sent. Missing where the route can't be changed. */
+  onEdit?: (edit: RouteEdit) => Promise<unknown>
+  /** A named call to the main process, used to search airports for an alternate. */
+  call?: (method: string, args: unknown[]) => Promise<unknown>
 }) {
-  const { wide, journey, leg, live, brief, isNext, onCruise, onPlan, onReadAircraft } = props
+  const { wide, journey, leg, live, brief, isNext, onCruise, onPlan, onReadAircraft, onEdit, call } = props
   const [tab, setTab] = useState<Tab>('route')
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -556,6 +841,9 @@ export function FlightPlanScreen(props: {
   const [saving, setSaving] = useState(false)
   const [planError, setPlanError] = useState<string | null>(null)
   const [sync, setSync] = useState<SyncState | null>(null)
+  const [routeEditing, setRouteEditing] = useState(false)
+  const [routeBusy, setRouteBusy] = useState(false)
+  const [routeError, setRouteError] = useState<string | null>(null)
 
   // Anything half done belongs to the leg it was started on.
   const legNow = useRef(leg.id)
@@ -566,6 +854,9 @@ export function FlightPlanScreen(props: {
     setEditing(null)
     setPlanError(null)
     setSync(null)
+    setRouteEditing(false)
+    setRouteBusy(false)
+    setRouteError(null)
   }
 
   const perf = journey.performance
@@ -595,6 +886,27 @@ export function FlightPlanScreen(props: {
             (problem) => {
               setSaving(false)
               if (legNow.current === forLeg) setPlanError(say(problem))
+            }
+          )
+        }
+      : undefined
+  const editRouteNow =
+    open && onEdit
+      ? (edit: RouteEdit): Promise<boolean> => {
+          const forLeg = leg.id
+          setRouteBusy(true)
+          setRouteError(null)
+          return onEdit(edit).then(
+            () => {
+              if (legNow.current === forLeg) setRouteBusy(false)
+              return true
+            },
+            (problem) => {
+              if (legNow.current === forLeg) {
+                setRouteBusy(false)
+                setRouteError(say(problem))
+              }
+              return false
             }
           )
         }
@@ -784,63 +1096,90 @@ export function FlightPlanScreen(props: {
     )
   }
 
-  const routeList = (
-    <>
-      <div className="t-table">
-        <div className="t-tr head">
-          <span className="c-name">Waypoint</span>
-          <span>ALT</span>
-          <span>DTK</span>
-          <span>DIS LEG</span>
-          <span>ETE TO</span>
-        </div>
-        <div className="fp-group">Origin</div>
-        <div className={progress ? 't-tr done' : 't-tr'}>
-          <span className="c-name">
-            <strong>{leg.from.ident}</strong>
-            <small>{leg.from.name}</small>
-          </span>
-          <span>{brief.departure ? num(brief.departure.elevationFt) : ''}</span>
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="fp-group">Enroute</div>
-        {enroute.length > 0 ? (
-          enroute.map((stop) => stopRow(stop, cruise.plannedFt))
-        ) : (
-          <div className="t-tr fp-direct">
-            <span className="c-name">
-              <strong>Direct</strong>
-              <small>
-                {deg(cruise.courseDeg)} {cruise.magnetic ? 'mag' : 'true'}
-              </small>
-            </span>
-            <span>{num(cruise.plannedFt)}</span>
-            <span />
-            <span />
-            <span />
-          </div>
-        )}
-        <div className="fp-group">Destination</div>
-        {arrival ? (
-          stopRow(arrival, brief.arrival ? brief.arrival.elevationFt : null)
-        ) : (
-          <div className="t-tr">
-            <span className="c-name">
-              <strong>{leg.to.ident}</strong>
-              <small>{leg.to.name}</small>
-            </span>
-            <span>{brief.arrival ? num(brief.arrival.elevationFt) : ''}</span>
-            <span>{deg(cruise.courseDeg)}</span>
-            <span>{Math.round(leg.distanceNm)}</span>
-            <span>{hmm(leg.minutes)}</span>
-          </div>
-        )}
+  const hasWaypoints = Boolean(leg.vorRoute && leg.vorRoute.length)
+  const routeBar = editRouteNow ? (
+    <div className="fp-route-bar">
+      <div className="fp-route-bar-text" role="status">
+        {routeEditing ? (routeBusy ? 'Saving the route' : 'Editing the route') : hasWaypoints ? (leg.vorRouteChosen ? 'Your route' : 'Suggested route') : 'Direct'}
       </div>
-      {leg.status === 'planned' && <SendToAvionics leg={leg} cruiseFt={cruise.plannedFt} />}
-    </>
-  )
+      <button
+        type="button"
+        className="fp-btn fp-route-edit"
+        aria-pressed={routeEditing}
+        onClick={() => {
+          setRouteError(null)
+          setRouteEditing((on) => !on)
+        }}
+      >
+        {routeEditing ? 'Done' : 'Edit'}
+      </button>
+    </div>
+  ) : null
+
+  const routeList =
+    routeEditing && editRouteNow ? (
+      <>
+        {routeBar}
+        <RouteEditor leg={leg} ndbs={journey.limits.useNdbs} busy={routeBusy} error={routeError} onEdit={editRouteNow} />
+      </>
+    ) : (
+      <>
+        {routeBar}
+        <div className="t-table">
+          <div className="t-tr head">
+            <span className="c-name">Waypoint</span>
+            <span>ALT</span>
+            <span>DTK</span>
+            <span>DIS LEG</span>
+            <span>ETE TO</span>
+          </div>
+          <div className="fp-group">Origin</div>
+          <div className={progress ? 't-tr done' : 't-tr'}>
+            <span className="c-name">
+              <strong>{leg.from.ident}</strong>
+              <small>{leg.from.name}</small>
+            </span>
+            <span>{brief.departure ? num(brief.departure.elevationFt) : ''}</span>
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="fp-group">Enroute</div>
+          {enroute.length > 0 ? (
+            enroute.map((stop) => stopRow(stop, cruise.plannedFt))
+          ) : (
+            <div className="t-tr fp-direct">
+              <span className="c-name">
+                <strong>Direct</strong>
+                <small>
+                  {deg(cruise.courseDeg)} {cruise.magnetic ? 'mag' : 'true'}
+                </small>
+              </span>
+              <span>{num(cruise.plannedFt)}</span>
+              <span />
+              <span />
+              <span />
+            </div>
+          )}
+          <div className="fp-group">Destination</div>
+          {arrival ? (
+            stopRow(arrival, brief.arrival ? brief.arrival.elevationFt : null)
+          ) : (
+            <div className="t-tr">
+              <span className="c-name">
+                <strong>{leg.to.ident}</strong>
+                <small>{leg.to.name}</small>
+              </span>
+              <span>{brief.arrival ? num(brief.arrival.elevationFt) : ''}</span>
+              <span>{deg(cruise.courseDeg)}</span>
+              <span>{Math.round(leg.distanceNm)}</span>
+              <span>{hmm(leg.minutes)}</span>
+            </div>
+          )}
+        </div>
+        {leg.status === 'planned' && <SendToAvionics leg={leg} cruiseFt={cruise.plannedFt} />}
+      </>
+    )
 
   const picker = <AltitudePicker cruise={cruise} ceilingFt={ceilingFt} onSet={setCruise} busy={busy} error={error} />
 
@@ -849,6 +1188,7 @@ export function FlightPlanScreen(props: {
   const overReserveGal = figs.fuelAtArrivalGal - figs.reserveGal
   const marginLb = figs.rampLb !== null && figs.maxGrossLb !== null ? figs.maxGrossLb - figs.rampLb : null
   const cardAside = savePlan ? 'This leg' : 'Read only'
+  const altn = figs.alternate
   const numberRow = (o: {
     key: string
     option: 'tasKts' | 'fuelGal' | 'people' | 'peopleLb' | 'cargoLb'
@@ -940,6 +1280,7 @@ export function FlightPlanScreen(props: {
           set: figs.fuelChosen
         })}
         <PlanRow label="Flight Fuel" value={gal(figs.flightFuelGal)} unit="gal" />
+        {altn && <PlanRow label="Alternate Fuel" sub={`${altn.ident}, ${Math.round(altn.distanceNm)} nm on`} value={gal(altn.fuelGal)} unit="gal" />}
         <PlanRow label="Reserve" sub={`${Math.round(perf.reserveMinutes)} min`} value={gal(figs.reserveGal)} unit="gal" />
         <PlanRow label="Fuel at Arrival" value={gal(figs.fuelAtArrivalGal)} unit="gal" bad={figs.belowReserve} />
         <PlanRow label="Over Reserve" value={gal(overReserveGal)} unit="gal" bad={figs.belowReserve} tag={figs.belowReserve ? 'Below reserve' : undefined} />
@@ -949,6 +1290,62 @@ export function FlightPlanScreen(props: {
             <SyncButton small busy={syncing} onTap={() => readAircraft('fuel')} />
             {syncAt('fuel')}
           </div>
+        )}
+      </Card>
+      <Card title="Alternate" aside={cardAside}>
+        <PlanRow label="Alternate" sub={altn ? altn.name : undefined} value={altn ? altn.ident : 'None'} />
+        {altn && (
+          <>
+            <PlanRow label="DIS" sub={`From ${leg.to.ident}`} value={String(Math.round(altn.distanceNm))} unit="nm" />
+            <PlanRow label="ETE" sub={`At ${Math.round(figs.tasKts)} kt, still air`} value={hmm(altn.minutes)} />
+            <PlanRow label="Fuel to Alternate" value={gal(altn.fuelGal)} unit="gal" />
+            <PlanRow
+              label="Fuel at Alternate"
+              value={gal(altn.fuelAtAlternateGal)}
+              unit="gal"
+              bad={figs.alternateBelowReserve}
+              tag={figs.alternateBelowReserve ? 'Below reserve' : undefined}
+            />
+          </>
+        )}
+        {savePlan && editing !== 'alternate' && (
+          <>
+            {editing === 'alternate-clear' && planError && (
+              <p className="f-error" role="alert">
+                {planError}
+              </p>
+            )}
+            <div className="fp-actions">
+              {call && (
+                <button type="button" className="fp-btn" disabled={saving} onClick={() => toggle('alternate')}>
+                  {altn ? 'Change' : 'Choose'}
+                </button>
+              )}
+              {altn && (
+                <button
+                  type="button"
+                  className="fp-btn"
+                  disabled={saving}
+                  onClick={() => {
+                    setEditing('alternate-clear')
+                    savePlan({ alternate: null })
+                  }}
+                >
+                  No alternate
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {savePlan && call && editing === 'alternate' && (
+          <AlternateSearch
+            call={call}
+            to={leg.to}
+            busy={saving}
+            error={planError}
+            onPick={({ ident, name, lat, lon }) => savePlan({ alternate: { ident, name, lat, lon } })}
+            onCancel={() => toggle('alternate')}
+          />
         )}
       </Card>
       <Card title="Payload" aside={cardAside}>
@@ -1131,6 +1528,14 @@ export function FlightPlanScreen(props: {
       title: 'Below reserve',
       detail: `Fuel at arrival is ${gal(figs.fuelAtArrivalGal)} gal, under the ${gal(figs.reserveGal)} gal reserve`,
       value: `${gal(overReserveGal)} gal`
+    })
+  }
+  if (altn && figs.alternateBelowReserve) {
+    flags.push({
+      key: 'alternate',
+      title: 'Alternate below reserve',
+      detail: `Fuel at ${altn.ident} is ${gal(altn.fuelAtAlternateGal)} gal, under the ${gal(figs.reserveGal)} gal reserve`,
+      value: `${gal(altn.fuelAtAlternateGal - figs.reserveGal)} gal`
     })
   }
   if (figs.overMaxGross && figs.rampLb !== null && figs.maxGrossLb !== null) {

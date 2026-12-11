@@ -361,7 +361,7 @@ void app.whenReady().then(() => {
   }
   // The flight options for a leg (altitude, speed, fuel, who and what is aboard, departure time). Values are checked
   // and kept in range where they are applied.
-  const PLAN_OPTIONS = ['cruiseFt', 'tasKts', 'fuelGal', 'people', 'peopleLb', 'cargoLb', 'departMin', 'aircraft']
+  const PLAN_OPTIONS = ['cruiseFt', 'tasKts', 'fuelGal', 'people', 'peopleLb', 'cargoLb', 'departMin', 'aircraft', 'alternate']
   tabletCalls.tabletSetPlan = (journeyId: unknown, from: unknown, to: unknown, changes: unknown) => {
     if (typeof journeyId !== 'string' || typeof from !== 'string' || typeof to !== 'string') throw new Error('Journeys does not know that leg.')
     if (!changes || typeof changes !== 'object') throw new Error('Nothing to change.')

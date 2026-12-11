@@ -1,5 +1,6 @@
 import type { NavLogRow, PlanFigures } from '../shared/brief'
 import { CRUISE_CHOICE, type Journey, type Leg, type LegPlanChoice, type LegPlanOptions, type Performance, PLAN_LIMITS } from '../shared/journey'
+import { distanceNm } from './recorder'
 
 /**
  * The options a player sets for the one flight they are about to fly (altitude, speed, fuel on board, who and what
@@ -20,6 +21,14 @@ function kept<K extends keyof LegPlanOptions>(key: K, value: NonNullable<LegPlan
     if (![emptyLb, maxGrossLb, fuelLbPerGal].every((part) => typeof part === 'number' && Number.isFinite(part) && part >= 0))
       throw new Error("Those aircraft weights aren't numbers.")
     return { emptyLb: Math.round(emptyLb), maxGrossLb: Math.round(maxGrossLb), fuelLbPerGal: Math.round(fuelLbPerGal * 100) / 100 } as LegPlanOptions[K]
+  }
+  if (key === 'alternate') {
+    const given = (typeof value === 'object' ? value : {}) as Partial<Record<keyof NonNullable<LegPlanOptions['alternate']>, unknown>>
+    const { ident, name, lat, lon } = given
+    const placed = typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    if (typeof ident !== 'string' || !ident.trim() || !placed) throw new Error("That alternate isn't an airport with a position.")
+    const shown = typeof name === 'string' && name.trim() ? name.trim() : ident.trim()
+    return { ident: ident.trim().toUpperCase().slice(0, 12), name: shown.slice(0, 120), lat: lat as number, lon: lon as number } as LegPlanOptions[K]
   }
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error("That isn't a number.")
   const number = value as number
@@ -57,7 +66,7 @@ export function withPlanChanges(journey: Journey, from: string, to: string, chan
   return { ...journey, legPlans: Object.keys(options).length ? [...others, { from, to, ...options }] : others }
 }
 
-const PLAN_KEYS: (keyof LegPlanOptions)[] = ['cruiseFt', 'tasKts', 'fuelGal', 'people', 'peopleLb', 'cargoLb', 'departMin', 'aircraft']
+const PLAN_KEYS: (keyof LegPlanOptions)[] = ['cruiseFt', 'tasKts', 'fuelGal', 'people', 'peopleLb', 'cargoLb', 'departMin', 'aircraft', 'alternate']
 
 /** The aircraft's numbers with this flight's own cruise speed in place of the usual one, when the player set one. */
 export function performanceFor(journey: Journey, leg: Pick<Leg, 'from' | 'to'>): Performance {
@@ -105,6 +114,14 @@ export function planFigures(journey: Journey, leg: Leg, navLog: NavLogRow[]): Pl
   const rampLb = aircraft && payloadLb !== null ? Math.round(aircraft.emptyLb + payloadLb + fuelOnBoardGal * aircraft.fuelLbPerGal) : null
   const landingLb = rampLb !== null && aircraft ? Math.round(rampLb - flightFuelGal * aircraft.fuelLbPerGal) : null
   const departMin = own?.departMin ?? null
+  // On to the alternate: straight from the destination, in still air, at this flight's speed and burn.
+  const chosen = own?.alternate ?? null
+  const alternateNm = chosen ? distanceNm(leg.to.lat, leg.to.lon, chosen.lat, chosen.lon) : 0
+  const alternateMinutes = performance.cruiseKts > 0 ? (alternateNm / performance.cruiseKts) * 60 : 0
+  const alternateFuelGal = (alternateMinutes / 60) * performance.burnGph
+  const alternate = chosen
+    ? { ...chosen, distanceNm: alternateNm, minutes: alternateMinutes, fuelGal: alternateFuelGal, fuelAtAlternateGal: fuelAtArrivalGal - alternateFuelGal }
+    : null
   return {
     tasKts: performance.cruiseKts,
     tasChosen: own?.tasKts !== undefined,
@@ -125,6 +142,8 @@ export function planFigures(journey: Journey, leg: Leg, navLog: NavLogRow[]): Pl
     maxGrossLb: aircraft && aircraft.maxGrossLb > 0 ? aircraft.maxGrossLb : null,
     overMaxGross: rampLb !== null && aircraft !== null && aircraft.maxGrossLb > 0 && rampLb > aircraft.maxGrossLb,
     departMin,
-    arriveMin: departMin === null ? null : Math.round(departMin + flightMinutes) % 1440
+    arriveMin: departMin === null ? null : Math.round(departMin + flightMinutes) % 1440,
+    alternate,
+    alternateBelowReserve: alternate !== null && alternate.fuelAtAlternateGal < reserveGal
   }
 }

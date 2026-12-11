@@ -246,6 +246,96 @@ describe('planning with radio navigation', () => {
       expect(() => apply(journey, { kind: 'radio-add', ...pair, ident: 'ZZZZ' })).toThrow("Couldn't find a station called ZZZZ")
       expect(() => apply(journey, { kind: 'radio-add', ...pair, ident: first.vorRoute![0].ident })).toThrow('already on this leg')
     })
+
+    const along = (leg: (typeof journey.legs)[number]) => {
+      const points = [leg.from, ...(leg.vorRoute ?? []), leg.to]
+      return points.slice(1).reduce((sum, p, i) => sum + distanceNm(points[i].lat, points[i].lon, p.lat, p.lon), 0)
+    }
+    const figuresFit = (leg: (typeof journey.legs)[number], of: typeof journey) => {
+      expect(leg.distanceNm).toBeCloseTo(along(leg), 3)
+      expect(leg.minutes).toBeCloseTo((leg.distanceNm / of.performance.cruiseKts) * 60, 3)
+      expect(leg.fuelGal).toBeCloseTo((leg.minutes / 60) * of.performance.burnGph, 3)
+    }
+
+    it('moves a station earlier or later, with the distance, time and fuel following', () => {
+      const before = idents(journey)!
+      expect(before.length).toBeGreaterThan(1)
+      const later = apply(journey, { kind: 'radio-move', ...pair, index: 0, offset: 1 })
+      expect(idents(later)).toEqual([before[1], before[0], ...before.slice(2)])
+      expect(later.legs[0].vorRouteChosen).toBe(true)
+      expect(later.legs[0].to.ident).toBe(first.to.ident)
+      expect(later.legs[0].distanceNm).toBeGreaterThan(first.distanceNm)
+      figuresFit(later.legs[0], later)
+      const back = apply(later, { kind: 'radio-move', ...pair, index: 1, offset: -1 })
+      expect(idents(back)).toEqual(before)
+      expect(back.legs[0].distanceNm).toBeCloseTo(first.distanceNm, 3)
+    })
+
+    it('leaves the route alone when a station is moved past either end, and says when it is not there', () => {
+      expect(idents(apply(journey, { kind: 'radio-move', ...pair, index: 0, offset: -1 }))).toEqual(idents(journey))
+      expect(idents(apply(journey, { kind: 'radio-move', ...pair, index: first.vorRoute!.length - 1, offset: 1 }))).toEqual(idents(journey))
+      expect(() => apply(journey, { kind: 'radio-move', ...pair, index: 99, offset: 1 })).toThrow("isn't on this leg's route")
+    })
+
+    it('adds a station at the place asked for', () => {
+      const before = first.vorRoute!
+      const without = apply(journey, { kind: 'radio-skip', ...pair, index: 0 })
+      const rest = before.slice(1).map((f) => f.ident)
+      const last = apply(without, { kind: 'radio-add', ...pair, ident: before[0].ident, at: rest.length })
+      expect(idents(last)).toEqual([...rest, before[0].ident])
+      figuresFit(last.legs[0], last)
+      const second = apply(without, { kind: 'radio-add', ...pair, ident: before[0].ident, at: 1 })
+      expect(idents(second)).toEqual([rest[0], before[0].ident, ...rest.slice(1)])
+      // A place past the end is the end, and one before the start is the start.
+      expect(idents(apply(without, { kind: 'radio-add', ...pair, ident: before[0].ident, at: 99 }))).toEqual([...rest, before[0].ident])
+      expect(idents(apply(without, { kind: 'radio-add', ...pair, ident: before[0].ident, at: -3 }))).toEqual(before.map((f) => f.ident))
+      expect(() => apply(without, { kind: 'radio-add', ...pair, ident: before[0].ident, at: 0.5 })).toThrow("isn't a number")
+    })
+
+    it('goes direct in one step, and back to the suggestion', () => {
+      const direct = apply(journey, { kind: 'radio-direct', ...pair })
+      expect(direct.legs[0].vorRoute).toEqual([])
+      expect(direct.legs[0].vorRouteChosen).toBe(true)
+      expect(direct.legs[0].to.ident).toBe(first.to.ident)
+      expect(direct.legs[0].distanceNm).toBeCloseTo(distanceNm(first.from.lat, first.from.lon, first.to.lat, first.to.lon), 3)
+      figuresFit(direct.legs[0], direct)
+      expect(idents(apply(direct, { kind: 'radio-reset', ...pair }))).toEqual(idents(journey))
+    })
+  })
+
+  describe('waypoints on a leg with radio routes off', () => {
+    const journey = plan('KSAN', 'KBOS', {}, false)
+    const first = journey.legs[0]
+    const pair = { from: first.from.ident, to: first.to.ident }
+    const apply = (j: typeof journey, change: Parameters<typeof editRoute>[1]) => editRoute(j, change, index, world, vors)
+    // A station the same leg is routed through when radio routes are on is certainly near it.
+    const near = plan('KSAN', first.to.ident).legs[0].vorRoute!.map((f) => f.ident)
+
+    it('adds stations to the leg, keeps where it ends, and leaves the other legs without routes', () => {
+      expect(near.length).toBeGreaterThan(1)
+      const one = apply(journey, { kind: 'radio-add', ...pair, ident: near[0], at: 0 })
+      expect(one.legs[0].to.ident).toBe(first.to.ident)
+      expect(one.legs[0].vorRoute!.map((f) => f.ident)).toEqual([near[0]])
+      expect(one.legs[0].vorRouteChosen).toBe(true)
+      expect(one.legs[0].distanceNm).toBeGreaterThanOrEqual(first.distanceNm)
+      expect(one.legs[0].minutes).toBeCloseTo((one.legs[0].distanceNm / one.performance.cruiseKts) * 60, 3)
+      expect(one.legs.slice(1).every((leg) => leg.vorRoute === undefined)).toBe(true)
+      const two = apply(one, { kind: 'radio-add', ...pair, ident: near[1], at: 1 })
+      expect(two.legs[0].vorRoute!.map((f) => f.ident)).toEqual([near[0], near[1]])
+      const swapped = apply(two, { kind: 'radio-move', ...pair, index: 1, offset: -1 })
+      expect(swapped.legs[0].vorRoute!.map((f) => f.ident)).toEqual([near[1], near[0]])
+    })
+
+    it('is back as it was once the last station is taken off, by skip, Direct or reset', () => {
+      const one = apply(journey, { kind: 'radio-add', ...pair, ident: near[0] })
+      for (const change of [{ kind: 'radio-skip', ...pair, index: 0 }, { kind: 'radio-direct', ...pair }, { kind: 'radio-reset', ...pair }] as const) {
+        const back = apply(one, change)
+        expect(back.legs[0].vorRoute).toBeUndefined()
+        expect(back.legs[0].vorRouteChosen).toBeUndefined()
+        expect(back.legs[0].distanceNm).toBeCloseTo(first.distanceNm, 3)
+        expect(back.radioRoutes ?? []).toEqual([])
+      }
+    })
   })
 
   it('leaves legs without routes when it is off', () => {

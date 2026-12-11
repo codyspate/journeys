@@ -362,6 +362,13 @@ export function EfbApp({
                   setBriefAsk((n) => n + 1)
                 })
               }
+              onEdit={(edit) =>
+                call('tabletEditRoute', [journey.id, edit]).then(() => {
+                  setJourneysAsk((n) => n + 1)
+                  setBriefAsk((n) => n + 1)
+                })
+              }
+              call={call}
               onReadAircraft={() => call('tabletAircraftLoad', []) as Promise<AircraftLoad | null>}
             />
           ) : (

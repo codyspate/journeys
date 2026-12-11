@@ -278,6 +278,8 @@ export interface LegPlanOptions {
   departMin?: number
   /** The aircraft's own weights, read from the sim, so the flight's weights can be added up. */
   aircraft?: { emptyLb: number; maxGrossLb: number; fuelLbPerGal: number }
+  /** The airport to fly on to when the destination can't be landed at. */
+  alternate?: Stop
 }
 
 /** The player's own flight plan options for the leg between two airports. */
@@ -344,8 +346,16 @@ export type RouteEdit =
   | { kind: 'plan'; from: string; to: string; changes: { [K in keyof LegPlanOptions]?: LegPlanOptions[K] | null } }
   /** Changes to one leg's radio route: leave a station out, add one by its ident, or go back to the suggestion. */
   | { kind: 'radio-skip'; from: string; to: string; index: number }
-  | { kind: 'radio-add'; from: string; to: string; ident: string }
+  /**
+   * `at` is where the new station goes among the leg's stations: 0 puts it first, their count puts it last,
+   * just before the arrival. Without it the station goes where it adds the least distance.
+   */
+  | { kind: 'radio-add'; from: string; to: string; ident: string; at?: number }
   | { kind: 'radio-reset'; from: string; to: string }
+  /** Moves the station at `index` one place earlier (-1) or later (1) on the leg's radio route. */
+  | { kind: 'radio-move'; from: string; to: string; index: number; offset: -1 | 1 }
+  /** Leaves every station out, so the leg is flown straight from its departure to its arrival. */
+  | { kind: 'radio-direct'; from: string; to: string }
 
 export interface ReachChoice {
   stop: Stop
