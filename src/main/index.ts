@@ -13,7 +13,16 @@ import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { type EfbInstallState, airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
-import { type Airport, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
+import {
+  type AircraftLoad,
+  type Airport,
+  type CreateJourneyInput,
+  DEFAULT_DESCENT,
+  type DescentSettings,
+  type JourneySettings,
+  type PlaceKind,
+  type RouteEdit
+} from '../shared/journey'
 import { type AircraftFlight, type Atlas, isUnfinished, type LogbookFlight, type PhotoSettings, SIM_PAUSED_ITSELF, type TelemetrySample } from '../shared/logbook'
 import type { BasemapView, Bounds, LegExtras } from '../shared/tabletMap'
 import type { RestoreOptions, SimStatus } from '../shared/types'
@@ -23,6 +32,7 @@ import { applyPendingRestore, backupBeforeNewVersion, readBackup, stageRestore, 
 import { checkPayload, loadPayload, whyNotLoad } from '../core/carry/payload'
 import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
+import { loadFromStations } from '../core/legPlan'
 import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { syncEfb } from './efbInstall'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
@@ -348,6 +358,32 @@ void app.whenReady().then(() => {
     if (cruiseFt !== null && typeof cruiseFt !== 'number') throw new Error('That altitude is not a number.')
     journeys.edit(journeyId, { kind: 'cruise', from, to, cruiseFt })
     return true
+  }
+  // The flight options for a leg (altitude, speed, fuel, who and what is aboard, departure time). Values are checked
+  // and kept in range where they are applied.
+  const PLAN_OPTIONS = ['cruiseFt', 'tasKts', 'fuelGal', 'people', 'peopleLb', 'cargoLb', 'departMin', 'aircraft']
+  tabletCalls.tabletSetPlan = (journeyId: unknown, from: unknown, to: unknown, changes: unknown) => {
+    if (typeof journeyId !== 'string' || typeof from !== 'string' || typeof to !== 'string') throw new Error('Journeys does not know that leg.')
+    if (!changes || typeof changes !== 'object') throw new Error('Nothing to change.')
+    const known: Record<string, unknown> = {}
+    for (const key of PLAN_OPTIONS) if (key in changes) known[key] = (changes as Record<string, unknown>)[key]
+    journeys.edit(journeyId, { kind: 'plan', from, to, changes: known })
+    return true
+  }
+  // What the loaded aircraft holds now: fuel, who and what is in its seats and holds, and its own weights.
+  tabletCalls.tabletAircraftLoad = async (): Promise<AircraftLoad | null> => {
+    if (!sim.status.connected) return null
+    const [stations, weights, limits] = await Promise.all([sim.readPayloadStations(TUNING.payload.maxStations), sim.readWeights(), sim.readWeightLimits()])
+    const sample = lastSample && Date.now() - lastSample.t < 60_000 ? lastSample : null
+    const fuelGal = sample && Number.isFinite(sample.fuelGal) ? Math.round(sample.fuelGal * 10) / 10 : null
+    const fuelLbPerGal = fuelGal && weights.fuelLb ? weights.fuelLb / fuelGal : null
+    return {
+      aircraftName: tracker.currentKey ? splitAirframeKey(tracker.currentKey)[0] : null,
+      fuelGal,
+      ...loadFromStations(stations),
+      hasStations: stations.length > 0,
+      aircraft: weights.emptyLb && fuelLbPerGal ? { emptyLb: weights.emptyLb, maxGrossLb: limits.maxGrossLb ?? 0, fuelLbPerGal } : null
+    }
   }
   ipcMain.handle('journeys:brief', async (_event, journeyId: string, legId: string) => {
     // The wind where the aircraft is now, if the sim is running; a rough guide for any leg.

@@ -257,13 +257,50 @@ export interface Journey {
   legs: Leg[]
 }
 
+/**
+ * What the player can set for the one flight they are about to fly. Anything missing is left to Journeys: the
+ * suggested altitude, the aircraft's usual cruise speed, full tanks.
+ */
+export interface LegPlanOptions {
+  /** Cruise altitude in feet, in place of the suggested one. */
+  cruiseFt?: number
+  /** True airspeed in knots for this flight, in place of the aircraft's usual cruise. */
+  tasKts?: number
+  /** Fuel on board at departure, in US gallons. */
+  fuelGal?: number
+  /** People aboard, the pilot included. */
+  people?: number
+  /** What the people aboard weigh together, in pounds. */
+  peopleLb?: number
+  /** Baggage and cargo, in pounds. */
+  cargoLb?: number
+  /** When the flight leaves, in minutes after midnight on whichever clock the player goes by. */
+  departMin?: number
+  /** The aircraft's own weights, read from the sim, so the flight's weights can be added up. */
+  aircraft?: { emptyLb: number; maxGrossLb: number; fuelLbPerGal: number }
+}
+
 /** The player's own flight plan options for the leg between two airports. */
-export interface LegPlanChoice {
+export interface LegPlanChoice extends LegPlanOptions {
   from: string
   to: string
-  /** Cruise altitude in feet, in place of the suggested one. */
-  cruiseFt: number
 }
+
+/** What the loaded aircraft holds right now, read from the sim, to fill a flight's options from. */
+export interface AircraftLoad {
+  /** The aircraft the sim has loaded. */
+  aircraftName: string | null
+  fuelGal: number | null
+  people: number
+  peopleLb: number
+  cargoLb: number
+  /** Whether the aircraft named any payload stations at all. */
+  hasStations: boolean
+  aircraft: NonNullable<LegPlanOptions['aircraft']> | null
+}
+
+/** The widest values a flight's options are kept to. */
+export const PLAN_LIMITS = { tasKts: [30, 700] as [number, number], fuelGal: 100000, people: 900, weightLb: 2000000 }
 
 /** The lowest and highest cruise altitude a leg can be planned at, and the step it is kept to, in feet. */
 export const CRUISE_CHOICE = { lowestFt: 500, highestFt: 60000, stepFt: 500 }
@@ -303,6 +340,8 @@ export type RouteEdit =
   | { kind: 'reset' }
   /** Sets the cruise altitude for one leg, or with null goes back to the suggested one. */
   | { kind: 'cruise'; from: string; to: string; cruiseFt: number | null }
+  /** Sets some of one leg's flight options; a null clears that option. */
+  | { kind: 'plan'; from: string; to: string; changes: { [K in keyof LegPlanOptions]?: LegPlanOptions[K] | null } }
   /** Changes to one leg's radio route: leave a station out, add one by its ident, or go back to the suggestion. */
   | { kind: 'radio-skip'; from: string; to: string; index: number }
   | { kind: 'radio-add'; from: string; to: string; ident: string }

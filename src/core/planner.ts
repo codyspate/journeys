@@ -1,8 +1,8 @@
+import { withPlanChanges } from './legPlan'
 import { airMinutes, type LogbookFlight } from '../shared/logbook'
 import {
   type Airport,
   type CreateJourneyInput,
-  CRUISE_CHOICE,
   type Journey,
   type JourneySettings,
   type Leg,
@@ -603,12 +603,8 @@ function editRadioRoute(journey: Journey, edit: Extract<RouteEdit, { kind: 'radi
  * Kept to whole steps and to altitudes an aircraft could cruise at.
  */
 function withCruise(journey: Journey, from: string, to: string, cruiseFt: number | null): Journey {
-  const others = (journey.legPlans ?? []).filter((plan) => !(plan.from === from && plan.to === to))
-  if (cruiseFt === null) return { ...journey, legPlans: others }
-  if (!Number.isFinite(cruiseFt)) throw new Error('That altitude is not a number.')
-  const { lowestFt, highestFt, stepFt } = CRUISE_CHOICE
-  const kept = Math.max(lowestFt, Math.min(highestFt, Math.round(cruiseFt / stepFt) * stepFt))
-  return { ...journey, legPlans: [...others, { from, to, cruiseFt: kept }] }
+  if (cruiseFt !== null && !Number.isFinite(cruiseFt)) throw new Error('That altitude is not a number.')
+  return withPlanChanges(journey, from, to, { cruiseFt })
 }
 
 /** Applies one change the player made to the part of the route they haven't flown. */
@@ -618,6 +614,7 @@ export function editRoute(journey: Journey, edit: RouteEdit, index: AirportIndex
     return reflow(editRadioRoute(journey, edit, vors ?? []), airports, terrain, vors)
   }
   if (edit.kind === 'cruise') return withCruise(journey, edit.from, edit.to, edit.cruiseFt)
+  if (edit.kind === 'plan') return withPlanChanges(journey, edit.from, edit.to, edit.changes)
   if (edit.kind === 'reset') return reflow({ ...journey, via: [], avoid: [] }, airports, terrain, vors)
   if (edit.kind === 'remove') return removeVia(journey, edit.ident, airports, terrain, vors)
   if (edit.kind === 'move') return moveStop(journey, edit.ident, edit.offset, airports, terrain, vors)

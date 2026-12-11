@@ -1,3 +1,4 @@
+import { performanceFor, planFigures, planOf } from './legPlan'
 import type { Arrival, ArrivalRunway, CruiseHint, CruiseWind, LegBrief, NavLogRow, ProfilePoint, Wind } from '../shared/brief'
 import type { WeatherNear, WindsAloft } from '../shared/weather'
 import { WEATHER, windAt } from './weather'
@@ -292,7 +293,7 @@ function cruiseOf(leg: Leg, journey: Journey, profile: ProfilePoint[], vors: Vor
   const highestGroundFt = profile.length > 0 ? Math.max(...profile.map((p) => p.groundFt)) : (leg.highestTerrainFt ?? 0)
   const { altitudeFt, heldByCeiling } = vfrAltitude(eastbound, highestGroundFt + journey.limits.terrainClearanceFt, journey.limits.maxAltitudeFt)
   const hint = { courseDeg, magnetic: variation !== null, eastbound, highestGroundFt, heldByCeiling, lowestFt: altitudeFt }
-  const own = journey.legPlans?.find((plan) => plan.from === leg.from.ident && plan.to === leg.to.ident)?.cruiseFt ?? null
+  const own = planOf(journey, leg)?.cruiseFt ?? null
   const planned = (suggestedFt: number) => ({ suggestedFt, plannedFt: own ?? suggestedFt, chosen: own !== null })
   if (!aloft || heldByCeiling) return { ...hint, ...planned(altitudeFt), winds: null }
   const winds = cruiseWinds(altitudeFt, journey.limits.maxAltitudeFt, courseTrue, journey.performance.cruiseKts, aloft)
@@ -344,13 +345,16 @@ function airportCard(ident: string, airports: Airport[], simWind: Wind | null, r
 }
 
 /** Everything on a leg's kneeboard. Suggestions only: nothing here limits what the player does. */
-export function legBrief(journey: Journey, leg: Leg, sources: BriefSources): LegBrief {
+export function legBrief(planned: Journey, leg: Leg, sources: BriefSources): LegBrief {
+  // Times and fuel for this flight use the speed the player set for it, when they set one.
+  const journey = { ...planned, performance: performanceFor(planned, leg) }
   const path = pathOf(leg)
   const { profile, totalNm } = profileOf(path, sources.ground)
   const cruise = cruiseOf(leg, journey, profile, sources.vors, sources.aloft ?? null)
   // Headings and times use the forecast wind at the cruise when there is one, and else the wind at the aircraft.
   const wind = sources.aloft ? windAt(sources.aloft, cruise.plannedFt) : sources.wind
   const enRoute = { ...sources, wind }
+  const navLog = navLogOf(leg, journey, enRoute)
   return {
     legId: leg.id,
     profile,
@@ -358,7 +362,8 @@ export function legBrief(journey: Journey, leg: Leg, sources: BriefSources): Leg
     cruise,
     wind,
     windFrom: sources.aloft ? 'aloft' : sources.wind ? 'sim' : null,
-    navLog: navLogOf(leg, journey, enRoute),
+    navLog,
+    plan: planFigures(journey, leg, navLog),
     departure: airportCard(leg.from.ident, sources.airports, sources.wind, sources.reports?.[leg.from.ident] ?? null),
     arrival: airportCard(leg.to.ident, sources.airports, sources.wind, sources.reports?.[leg.to.ident] ?? null)
   }

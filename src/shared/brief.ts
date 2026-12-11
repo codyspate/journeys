@@ -16,6 +16,39 @@ export interface LegBrief {
   /** The field the leg leaves from, with the runway most into the wind there now. */
   departure: Arrival | null
   arrival: Arrival | null
+  /** The flight's own figures: speed, fuel, weights and times, from the options the player set for it. */
+  plan: PlanFigures
+}
+
+export interface PlanFigures {
+  /** The cruise speed times and fuel are worked out at. */
+  tasKts: number
+  /** The player set that speed for this flight. */
+  tasChosen: boolean
+  burnGph: number
+  flightMinutes: number
+  flightFuelGal: number
+  /** Fuel at departure: what the player said is on board, or else full usable tanks. */
+  fuelOnBoardGal: number
+  fuelChosen: boolean
+  reserveGal: number
+  fuelAtArrivalGal: number
+  /** Landing with less than the reserve. Informational only. */
+  belowReserve: boolean
+  people: number | null
+  peopleLb: number | null
+  cargoLb: number | null
+  /** People and cargo together, or null when neither was given. */
+  payloadLb: number | null
+  /** Weight at departure and on landing, when the aircraft's own weights are known. */
+  rampLb: number | null
+  landingLb: number | null
+  maxGrossLb: number | null
+  /** Heavier at departure than the aircraft's limit. Informational only. */
+  overMaxGross: boolean
+  /** Departure and arrival, in minutes after midnight on the player's clock, when a departure time was given. */
+  departMin: number | null
+  arriveMin: number | null
 }
 
 export interface ProfilePoint {
