@@ -2074,4 +2074,73 @@
   .t-bar-mid h1 {
     font-size: 17px;
   }
+
+  /* The sim's state and the simulation-only line wrap rather than cut off. */
+  .journeys-efb .t-bar-side .t-status,
+  .journeys-efb .t-sim-only {
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .journeys-efb .t-bar-side .t-status {
+    font-size: 11px;
+  }
+
+  .journeys-efb .t-sim-only {
+    font-size: 8px;
+  }
+
+  /* The map's six fields keep their full labels and slide sideways. */
+  .journeys-efb .mp-bar {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .journeys-efb .mp-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .journeys-efb .mp-field,
+  .journeys-efb .mp-field.tap {
+    flex: 1 0 auto;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .journeys-efb .mp-field-label {
+    overflow: visible;
+  }
+
+  /* The map's credit sits under its buttons rather than behind them. */
+  .journeys-efb .m-credit {
+    right: auto;
+    bottom: 2px;
+    left: 6px;
+    font-size: 9px;
+  }
+
+  .journeys-efb .mp-tools {
+    bottom: 22px;
+  }
+
+  /* Flight plan fields two across. */
+  .journeys-efb .fp-field {
+    width: 50%;
+  }
+
+  /* Airports: the search box gets a line of its own under the quick picks. */
+  .journeys-efb .ai-bar {
+    flex-wrap: wrap;
+  }
+
+  .journeys-efb .ai-quick {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .journeys-efb .ai-search {
+    flex: 1 0 100%;
+    margin: 8px 0 0;
+  }
 }

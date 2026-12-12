@@ -84,6 +84,9 @@ function useCovered(holder: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const measure = () => {
       const element = holder.current
+      // Opened from another device there is no tablet around the page, and phone browsers answer for points under
+      // their own toolbars in ways that read as covered.
+      if ((window as unknown as { journeysRemote?: boolean }).journeysRemote === true) return
       if (!element || typeof document.elementFromPoint !== 'function') return
       const box = element.getBoundingClientRect()
       if (box.height < 100) return

@@ -46,7 +46,7 @@ document.getElementById('pair').onsubmit = function (event) {
 }
 </script></body></html>`
 
-const APP_PAGE = `${PAGE_HEAD}<link rel="stylesheet" href="/journeys-tablet.css"><style>html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden}#journeys-tablet{position:fixed;top:0;left:0;right:0;bottom:0}</style></head><body><div id="journeys-tablet"></div><script>window.journeysRemote = true</script><script src="/journeys-tablet.js"></script></body></html>`
+const APP_PAGE = `${PAGE_HEAD}<link rel="stylesheet" href="/journeys-tablet.css"><style>html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden}#journeys-tablet{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#05080d}</style></head><body><div id="journeys-tablet"></div><script>window.journeysRemote = true</script><script src="/journeys-tablet.js"></script></body></html>`
 
 const FILES: Record<string, string> = { '/journeys-tablet.js': 'text/javascript; charset=utf-8', '/journeys-tablet.css': 'text/css; charset=utf-8' }
 
@@ -175,7 +175,8 @@ export class LanServer {
     })
   }
 
-  start(port = LAN_PORT): Promise<LanState> {
+  // JOURNEYS_LAN_PORT lets a test copy run beside the installed app, which holds the usual port.
+  start(port = Number(process.env.JOURNEYS_LAN_PORT) || LAN_PORT): Promise<LanState> {
     if (this.server) return Promise.resolve(this.state())
     return new Promise((resolve) => {
       const server = createServer((request, response) => {
