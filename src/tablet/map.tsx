@@ -118,19 +118,28 @@ function TerrainTile({ source, zoom, x, y, left, top, grow }: { source: MapSourc
   return <img className="m-tile" src={address} alt="" draggable={false} style={grow ? { left, top, width: TILE + 1, height: TILE + 1 } : { left, top }} />
 }
 
+/** How long a radar picture counts as current. The service brings out a new one about every ten minutes. */
+const RADAR_FRESH_MS = 5 * 60_000
+
 const radarKept: Record<string, { at: number; address: string }> = {}
 
 function RadarTile({ source, zoom, x, y, left, top, size }: { source: MapSource; zoom: number; x: number; y: number; left: number; top: number; size: number }) {
   const key = `${zoom}/${x}/${y}`
-  const known = radarKept[key] && Date.now() - radarKept[key].at < 5 * 60_000 ? radarKept[key].address : null
+  const known = radarKept[key] && Date.now() - radarKept[key].at < RADAR_FRESH_MS ? radarKept[key].address : null
   const [address, setAddress] = useState<string | null>(known)
+  // A map left open keeps asking: the picture on screen stays until a newer one arrives.
+  const [turn, setTurn] = useState(0)
   useEffect(() => {
-    if (known) return
+    const timer = setInterval(() => setTurn((before) => before + 1), RADAR_FRESH_MS + 10_000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (known && turn === 0) return
     let current = true
     source.tile('radar', zoom, x, y).then(
       (got) => {
         if (got) radarKept[key] = { at: Date.now(), address: got }
-        if (current) setAddress(got)
+        if (current && (got || turn === 0)) setAddress(got)
       },
       () => undefined
     )
@@ -138,7 +147,7 @@ function RadarTile({ source, zoom, x, y, left, top, size }: { source: MapSource;
       current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, turn])
   return address ? <img className="m-radar" alt="" src={address} style={{ left, top, width: size, height: size }} /> : null
 }
 
