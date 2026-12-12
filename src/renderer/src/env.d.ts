@@ -6,3 +6,8 @@ declare global {
     journeys: JourneysApi
   }
 }
+
+declare global {
+  /** The version the screens were built at, set by the build. */
+  const __JOURNEYS_VERSION__: string
+}

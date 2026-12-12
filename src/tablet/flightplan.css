@@ -251,9 +251,9 @@
   color: var(--muted);
 }
 
-.journeys-efb .fp-flag {
-  box-shadow: inset 3px 0 0 var(--accent);
+.journeys-efb .t-item.fp-flag {
   padding-left: 12px;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* A short tag beside a value */

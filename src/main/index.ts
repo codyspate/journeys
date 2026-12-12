@@ -13,15 +13,7 @@ import { FlightRecorder, hasPosition } from '../core/recorder'
 import { DEFAULT_TIMING } from '../core/restore'
 import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { type EfbInstallState, airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
-import {
-  type AircraftLoad,
-  type CreateJourneyInput,
-  DEFAULT_DESCENT,
-  type DescentSettings,
-  type JourneySettings,
-  type PlaceKind,
-  type RouteEdit
-} from '../shared/journey'
+import { type AircraftLoad, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import { type AircraftFlight, type Atlas, isUnfinished, type LogbookFlight, type PhotoSettings, SIM_PAUSED_ITSELF, type TelemetrySample } from '../shared/logbook'
 import type { BasemapView, Bounds, LegExtras } from '../shared/tabletMap'
 import type { RestoreOptions, SimStatus } from '../shared/types'
@@ -393,6 +385,8 @@ void app.whenReady().then(() => {
   }
   // The sim's own waypoints, stations and airways, read once and kept, and routes worked out over them.
   const navdata = new Navdata(join(app.getPath('userData'), 'navdata'), () => !process.env.JOURNEYS_NO_SIM && sim.status.connected)
+  // The screens in the sim are the ones it loaded as it started, so they ask which version the app is at now.
+  tabletCalls.tabletVersion = () => app.getVersion()
   tabletCalls.tabletNavdataState = () => navdata.state()
   tabletCalls.tabletAirportFrequencies = (ident: unknown) =>
     typeof ident === 'string' && /^[A-Za-z0-9-]{2,8}$/.test(ident) ? navdata.airportFrequencies(ident.toUpperCase()) : null

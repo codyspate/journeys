@@ -4,6 +4,7 @@ import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
 import type { AircraftLoad, Journey, Leg } from '../shared/journey'
 import type { WeatherNear } from '../shared/weather'
+import { screensBehind } from '../core/version'
 import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
 import type { BasemapView, Bounds, DirectTo, LegExtras, MapAirspace } from '../shared/tabletMap'
@@ -74,6 +75,10 @@ function usePolled<T>(load: (() => Promise<T>) | null, everyMs: number, key: str
   }, [key, everyMs, on, again])
   return state.key === key ? state : { value: null, failed: false }
 }
+
+/** The version these screens were built at. In the sim that is the version it loaded as it started. */
+const SCREENS_VERSION = typeof __JOURNEYS_VERSION__ === 'string' ? __JOURNEYS_VERSION__ : ''
+const REMOTE = (window as unknown as { journeysRemote?: boolean }).journeysRemote === true
 
 /**
  * How much of the top and bottom of the app's own area the tablet covers with its clock and its dock. Found by
@@ -221,6 +226,10 @@ export function EfbApp({
   const [morePart, setMorePart] = useState<string | null>(null)
 
   const live = usePolled<LiveSim>(() => window.journeys.liveSim(), 2000, 'live')
+  // The desktop app can update while these screens stay as the sim loaded them.
+  const appVersion = usePolled<string>(() => call('tabletVersion', []) as Promise<string>, 60_000, 'version')
+  const [versionSeen, setVersionSeen] = useState<string | null>(null)
+  const behind = screensBehind(SCREENS_VERSION, appVersion.value)
   const [journeysAsk, setJourneysAsk] = useState(0)
   const [briefAsk, setBriefAsk] = useState(0)
   // In the desktop window: the Journey builder is open in place of the Flights page.
@@ -271,6 +280,7 @@ export function EfbApp({
       : ''
   const waiting = <Scroll>{<Empty>{journeys.value ? 'No Journey is under way.' : 'Getting your Journey.'}</Empty>}</Scroll>
   const facts: [string, string][] = [
+    ['Version', behind ? `${SCREENS_VERSION}, desktop app at ${appVersion.value}` : SCREENS_VERSION || 'Not known'],
     ['Desktop app', live.failed ? 'Not answering' : live.value ? 'Answering' : 'Not asked yet'],
     ['Sim', sim.connected ? 'Connected' : 'Not connected'],
     ['Page', location.origin],
@@ -338,6 +348,22 @@ export function EfbApp({
           <span className="t-bar-craft">{aircraftName}</span>
         </span>
       </header>
+      {behind && versionSeen !== appVersion.value && (
+        <div className="t-behind" role="status">
+          <span>
+            Journeys EFB on your computer updated to version {appVersion.value}.{' '}
+            {REMOTE ? 'Reload this page to get the new screens.' : `This tablet still shows version ${SCREENS_VERSION} and picks up the new one when you restart the sim.`}
+          </span>
+          {REMOTE && (
+            <button type="button" onClick={() => location.reload()}>
+              Reload
+            </button>
+          )}
+          <button type="button" onClick={() => setVersionSeen(appVersion.value)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {desk && <Notices />}
       <div className="t-body">
         {tool === 'nearest' ? (
