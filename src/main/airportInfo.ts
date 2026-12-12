@@ -52,7 +52,7 @@ const tried = <T>(work: Promise<T>): Promise<{ ok: true; value: T } | { ok: fals
   ])
 
 /**
- * SPIKE. Adds the Airport Info page's calls to the tablet's record of calls:
+ * Adds the Airport Info page's calls to the tablet's record of calls:
  *
  * - `tabletAirportInfo(ident)`: everything the page shows for one airport, or null when Journeys doesn't know it.
  * - `tabletRouteWeather(fromIdent, toIdent, via)`: the reports at both ends of a leg and along it. `via` is the

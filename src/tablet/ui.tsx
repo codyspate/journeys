@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 
-/** SPIKE. Small pieces every tablet page is built from. */
+/** Small pieces every tablet page is built from. */
 
 /** The sim's browser prints 12345 for toLocaleString, so thousands are grouped by hand. */
 export const num = (value: number) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')

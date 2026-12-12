@@ -12,7 +12,7 @@ import { Card, deg, Empty, feet, num, Row, Scroll, Stat, Stats } from './ui'
 import './flightplan.css'
 
 /**
- * SPIKE. The Flight Plan page: the route on one line, a row of data fields, the waypoints grouped as Origin,
+ * The Flight Plan page: the route on one line, a row of data fields, the waypoints grouped as Origin,
  * Enroute and Destination, and a bar of tabs along the bottom for Route, PERF, NavLog and Warnings. What can be
  * changed about the flight is offered for the next leg only: its options sit on the PERF tab as cards for
  * Performance, Fuel, Alternate, Payload, Weights and Departure, and fuel and payload can be read from the loaded
@@ -161,7 +161,7 @@ function AltitudePicker({
   const levels = vfrLevels(cruise, ceilingFt)
   const windAt = (ft: number) => (cruise.winds ? cruise.winds.find((option) => option.altitudeFt === ft) : undefined)
   return (
-    <div className="fp-alt">
+    <div>
       <div className="fp-alt-rule">
         <span>
           Course {deg(cruise.courseDeg)} {cruise.magnetic ? 'mag' : 'true'}
@@ -1148,7 +1148,7 @@ export function FlightPlanScreen(props: {
       <div className="fp-route">
         <div className="fp-route-line">{routeLine}</div>
         <div className="fp-route-sub">
-          {isNext ? 'Next leg' : 'Leg'} {number} of {journey.legs.length}
+          {isNext ? 'Next flight' : 'Flight'} {number} of {journey.legs.length}
         </div>
       </div>
       <div className={flying ? 'fp-mode nav' : 'fp-mode'}>{flying ? 'Navigating' : 'Planning'}</div>
@@ -1203,10 +1203,10 @@ export function FlightPlanScreen(props: {
       <div className={wide ? 'fp-page wide' : 'fp-page'}>
         {head}
         {fields}
-        {!isNext && <p className="fp-readonly">Options are set when this is the next leg.</p>}
+        {!isNext && <p className="fp-readonly">Options are set when this is the next flight.</p>}
         <div className="fp-body">
           <Scroll resetKey={leg.id}>
-            <Empty>Getting the leg.</Empty>
+            <Empty>Getting the flight.</Empty>
           </Scroll>
         </div>
         {bar}
@@ -1469,7 +1469,7 @@ export function FlightPlanScreen(props: {
   const stored = planOf(journey, leg)
   const overReserveGal = figs.fuelAtArrivalGal - figs.reserveGal
   const marginLb = figs.rampLb !== null && figs.maxGrossLb !== null ? figs.maxGrossLb - figs.rampLb : null
-  const cardAside = savePlan ? 'This leg' : 'Read only'
+  const cardAside = savePlan ? 'This flight' : 'Read only'
   const altn = figs.alternate
   const numberRow = (o: {
     key: string
@@ -1726,7 +1726,7 @@ export function FlightPlanScreen(props: {
               ? 'Winds aloft forecast at cruise'
               : brief.windFrom === 'sim'
                 ? 'The wind at the aircraft now, from the sim'
-                : 'No wind is known for this leg'
+                : 'No wind is known for this flight'
           }
         />
         {alongText && <Row label="Along the route" value={alongText} />}
@@ -1848,7 +1848,7 @@ export function FlightPlanScreen(props: {
     })
   }
   if (leg.belowMinimum) {
-    flags.push({ key: 'short', title: 'Short leg', detail: 'Shorter than your shortest leg', value: `${Math.round(leg.distanceNm)} nm` })
+    flags.push({ key: 'short', title: 'Short flight', detail: 'Shorter than your shortest leg', value: `${Math.round(leg.distanceNm)} nm` })
   }
 
   const warningsPane = (
@@ -1866,7 +1866,7 @@ export function FlightPlanScreen(props: {
       </Card>
       <Card title="Warnings" aside={flags.length ? String(flags.length) : undefined}>
         {flags.length === 0 ? (
-          <p className="fp-none">No warnings for this leg.</p>
+          <p className="fp-none">No warnings for this flight.</p>
         ) : (
           <div className="t-list">
             {flags.map((flag) => (
@@ -1900,7 +1900,7 @@ export function FlightPlanScreen(props: {
 
   const body = picking ? pickerPane : shown === 'route' ? routeList : shown === 'perf' ? perfPane : shown === 'navlog' ? navLogPane : warningsPane
   const bodyKey = `${leg.id}-${picking ? 'altitude' : shown}`
-  const note = !isNext ? <p className="fp-readonly">Options are set when this is the next leg.</p> : null
+  const note = !isNext ? <p className="fp-readonly">Options are set when this is the next flight.</p> : null
 
   if (wide) {
     return (

@@ -1,4 +1,4 @@
-// SPIKE. Builds the Journeys tablet app into a package folder the sim can load from its Community folder.
+// Builds the Journeys tablet app into a package folder the sim can load from its Community folder.
 // Needs `npm run build:tablet` first. The tablet's own library and the sim's SDK come from npm (both MIT).
 import { build } from 'esbuild'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -93,7 +93,7 @@ writeFileSync(
     {
       dependencies: [],
       content_type: 'MISC',
-      title: 'Journeys (tablet spike)',
+      title: 'Journeys',
       manufacturer: '',
       creator: 'Journeys',
       package_version: version,

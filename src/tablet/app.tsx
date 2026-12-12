@@ -176,7 +176,7 @@ function DeskMore({
   )
 }
 
-/** Asks the desktop app for something only this look uses: over localhost from the tablet, directly in the window. */
+/** Asks the desktop app for what the screens show: over localhost from the tablet, directly in the window. */
 export type EfbCall = (method: string, args: unknown[]) => Promise<unknown>
 
 /**
@@ -192,7 +192,10 @@ export function EfbApp({
   call: EfbCall
   /** At least about 1100px across: panes sit side by side. Otherwise everything is one column, portrait. */
   wide?: boolean
-  /** In the desktop window, where Journeys can be planned and everything changed. The sim's tablet only reads. */
+  /**
+   * In the desktop window, where Journeys can be planned and everything changed. The sim's tablet changes only a
+   * flight's route, cruise altitude and plan, the scratchpad and two settings.
+   */
   desk?: boolean
   demo?: boolean
 }) {

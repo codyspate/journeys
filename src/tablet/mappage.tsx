@@ -4,10 +4,9 @@ import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
 import { CRUISE_CHOICE, type DescentSettings, type Leg } from '../shared/journey'
 import type { AirspaceKind, DirectTo, LegExtras } from '../shared/tabletMap'
-import { frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
+import { currentSegment, frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
 import type { WeatherNear } from '../shared/weather'
 import { descentAhead, nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
-import { currentSegment } from '../renderer/src/VorRouteList'
 import { reportedAt, skyText, windText } from '../renderer/src/Weather'
 import { bearingShown, bearingTrue, crossTrackNm, crossTrackText, distanceBetweenNm, type LatLon, minutesLater, timeOfDay, variationFrom } from '../core/navTo'
 import { type MapHit, type MapSource, MoveMap, Profile } from './map'
@@ -15,7 +14,7 @@ import { Action, Card, clock, deg, Empty, feet, Meter, num, Row, Scroll, Stat, S
 import './mappage.css'
 
 /**
- * SPIKE. The Map page, laid out as an electronic flight bag's: a navigation bar of six fields across the top, the
+ * The Map page, laid out as an electronic flight bag's: a navigation bar of six fields across the top, the
  * map with its buttons, and a split screen whose lower pane shows the flight plan, the leg from the side, the next
  * waypoint, or everything else about the flight.
  */
@@ -619,7 +618,7 @@ export function MapScreen({
           </div>
         </div>
       ) : (
-        <Empty>No Journey leg.</Empty>
+        <Empty>No flight planned.</Empty>
       )}
       {cruiseButton && <div className="mp-plan-alt">{cruiseButton}</div>}
       {onOpenPlan && <Action label="Open Flight Plan" onClick={onOpenPlan} />}
@@ -647,7 +646,7 @@ export function MapScreen({
         {leg && brief ? (
           <Profile leg={leg} brief={brief} descent={descent} aircraft={progress && live.altFt != null ? { alongNm: progress.alongNm, altFt: live.altFt } : null} extras={extras} />
         ) : (
-          <Empty>{leg ? 'Getting the leg.' : 'No Journey leg.'}</Empty>
+          <Empty>{leg ? 'Getting the flight.' : 'No flight planned.'}</Empty>
         )}
       </div>
     </div>
@@ -690,7 +689,7 @@ export function MapScreen({
           )}
         </div>
       ) : (
-        <Empty>{leg ? (brief ? 'No waypoint ahead.' : 'Getting the leg.') : 'No Journey leg.'}</Empty>
+        <Empty>{leg ? (brief ? 'No waypoint ahead.' : 'Getting the flight.') : 'No flight planned.'}</Empty>
       )}
       {leg && (
         <Card title="Destination" aside={leg.to.ident}>

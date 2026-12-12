@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import type { EfbInstallState, MapStyleId, RestoreOffer, Settings, UntrackedFlight } from '../shared/airframe'
+import type { EfbInstallState, RestoreOffer, Settings, UntrackedFlight } from '../shared/airframe'
 import type { TopOfDescent } from '../shared/journey'
 import type { PhotoSettings } from '../shared/logbook'
+import type { LanState } from '../shared/lan'
 import type { BackupManifest, UpdateState } from '../shared/types'
 import { errorText } from '../renderer/src/errors'
-import { MAP_STYLES, setMapLook } from '../renderer/src/mapLook'
 import { restoreSummary } from '../renderer/src/RestoreResult'
 import { Card, Empty, feet, num, Picker, Row, Scroll, Stat, Stats, Switch } from './ui'
 import './settings.css'
@@ -430,7 +430,7 @@ function About() {
         </p>
       </Card>
       <Card title="Data credits">
-        <Row label="Airports, runways, VORs" value={<Link href="https://ourairports.com/data/">OurAirports (public domain)</Link>} />
+        <Row label="Airports, runways, VORs, NDBs" value={<Link href="https://ourairports.com/data/">OurAirports (public domain)</Link>} />
         <Row
           label="Town names for checkpoints"
           value={
@@ -440,13 +440,14 @@ function About() {
           }
         />
         <Row label="Terrain heights" value="USGS GMTED2010 and Natural Earth (public domain)" />
-        <Row label="Maps" value="OpenFreeMap, © OpenStreetMap contributors" />
         <Row label="Map terrain" value="Terrain Tiles (Mapzen, on AWS)" />
-        <Row label="Map borders, water, roads" value="Made with Natural Earth" />
-        <Row label="Airspace" value="openAIP (openaip.net), CC BY-NC" />
+        <Row label="Map borders, water, roads" value="Made with Natural Earth (public domain)" />
+        <Row label="Airspace" value="openAIP (openaip.net), CC BY-NC 4.0" />
         <Row label="Radar" value="RainViewer" />
-        <Row label="Airport reports" value="aviationweather.gov" />
-        <Row label="Winds aloft" value="Weather data by Open-Meteo.com" />
+        <Row label="Airport reports and forecasts" value="Aviation Weather Center (aviationweather.gov)" />
+        <Row label="Winds aloft" value="Weather data by Open-Meteo.com, CC BY 4.0" />
+        <Row label="Waypoints, airways, frequencies" value="Your own copy of Microsoft Flight Simulator 2024" />
+        <Row label="Sim connection" value="node-simconnect (LGPL-3.0)" />
       </Card>
     </>
   )
@@ -505,6 +506,47 @@ function TabletApp({ on, onChange }: { on: boolean; onChange: (on: boolean) => v
   )
 }
 
+/** Journeys in a browser on a phone or another computer on the same network. */
+function OtherDevices({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const [state, setState] = useState<LanState | null>(null)
+  useEffect(() => {
+    let current = true
+    void window.journeys.lanState().then((found) => current && setState(found))
+    return () => {
+      current = false
+    }
+  }, [on])
+  const [first, ...others] = state?.addresses ?? []
+  return (
+    <Card title="Other devices" aside={on ? 'On' : 'Off'}>
+      <Setting
+        label="Open Journeys on other devices on this network"
+        hint="Look in on a flight from your phone or another computer: the map, the flight plan and the rest, in a browser. Only on your own network, only while Journeys is running here, and only for devices that give the code below."
+        on={on}
+        onChange={onChange}
+      />
+      {on && state?.problem && <p className="st-note">{state.problem}</p>}
+      {on && state?.on && !first && <p className="st-note">This computer isn't on a network right now.</p>}
+      {on && state?.on && first && <Row label="Open in a browser" value={first.replace('http://', '')} />}
+      {on && state?.on && others.length > 0 && <Row label={others.length === 1 ? 'Or, on another network card' : 'Or, on other network cards'} value={others.map((url) => url.replace('http://', '')).join(', ')} />}
+      {on && state?.on && <Row label="Code" value={`${state.code.slice(0, 3)} ${state.code.slice(3)}`} />}
+      {on && state?.on && (
+        <>
+          <p className="st-hint">
+            Windows may ask once whether to let Journeys through its firewall; choose private networks. A device is asked for the code the first time. Make a new code to turn away every device that
+            has it.
+          </p>
+          <div className="st-actions">
+            <button type="button" className="st-quiet" onClick={() => void window.journeys.lanNewCode().then(setState)}>
+              New code
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
 export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarryChange: (on: boolean) => void }) {
   const [part, setPart] = useState<Part>('flying')
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -521,10 +563,6 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
   const change = (changes: Partial<Settings>, then?: () => void) => {
     setError(null)
     update(changes).then(then, (e) => setError(errorText(e)))
-  }
-  const look = (changes: Parameters<typeof setMapLook>[0]) => {
-    setError(null)
-    setMapLook(changes).then(setSettings, (e) => setError(errorText(e)))
   }
   const failed = error && (
     <p className="f-error" role="alert">
@@ -552,6 +590,7 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
                       />
                     </Card>
                     <TabletApp on={settings.efbInstall === true} onChange={(on) => change({ efbInstall: on })} />
+                    <OtherDevices on={settings.lanAccess === true} onChange={(on) => change({ lanAccess: on })} />
                     <Card title="Aircraft">
                       <Setting
                         label="Save aircraft location"
@@ -574,7 +613,7 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
                     <Card title="Weather" aside={settings.weather !== false ? 'Real-world' : 'Off'}>
                       <Setting
                         label="Show real-world weather"
-                        hint="The altimeter setting near your aircraft, each airport's latest report, and winds aloft. To fetch it, Journeys sends a rounded position, never your exact one, to aviationweather.gov and Open-Meteo. With this off, nothing is fetched and the kneeboard uses the wind at your aircraft."
+                        hint="The altimeter setting near your aircraft, each airport's latest report, and winds aloft. To fetch it, Journeys sends a rounded position, never your exact one, to aviationweather.gov and Open-Meteo. With this off, nothing is fetched and a flight's headings and times use the wind at your aircraft."
                         on={settings.weather !== false}
                         onChange={(on) => change({ weather: on })}
                       />
@@ -603,13 +642,6 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
               left={
                 settings ? (
                   <Card title="Maps">
-                    <Choice
-                      label="Map style"
-                      items={MAP_STYLES.map((style) => ({ key: style.id, label: style.label }))}
-                      picked={settings.mapStyle}
-                      onPick={(style: MapStyleId) => look({ style })}
-                    />
-                    <Setting label="Shade terrain" hint="Draw hills and mountains on every map." on={settings.terrainShading} onChange={(on) => look({ terrain: on })} />
                     <Setting
                       label="Show unfinished flights on maps"
                       hint="Draw flights that ended before you landed and parked, such as ones cut off when the sim closed. They're always listed in the Logbook either way."

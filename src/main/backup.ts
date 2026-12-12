@@ -7,6 +7,8 @@ const DATABASE = 'logbook.db'
 /** Passengers and cargo records, in their own file. Only there once the player has turned carrying on. */
 const CARRY_DATABASE = 'carrying.db'
 const PHOTOS = 'photos'
+/** The scratchpad's pads. Small, and only there once a pad has been written. */
+const SCRATCHPAD = 'scratchpad.json'
 const MANIFEST = 'journeys-backup.json'
 const PENDING = 'restore-pending'
 const BACKUP_VERSION = 1
@@ -51,6 +53,7 @@ export function writeBackup(userData: string, destination: string, now = new Dat
       ...(carrying ? { carrying } : {})
     }
     if (existsSync(join(userData, PHOTOS))) cpSync(join(userData, PHOTOS), join(folder, PHOTOS), { recursive: true })
+    if (existsSync(join(userData, SCRATCHPAD))) cpSync(join(userData, SCRATCHPAD), join(folder, SCRATCHPAD))
     writeFileSync(join(folder, MANIFEST), JSON.stringify(manifest, null, 2))
     return { folder, manifest }
   } finally {
@@ -145,6 +148,11 @@ export function applyPendingRestore(userData: string, now = new Date()): string 
     renameSync(join(pending, CARRY_DATABASE), join(userData, CARRY_DATABASE))
   }
   if (existsSync(join(pending, PHOTOS))) renameSync(join(pending, PHOTOS), join(userData, PHOTOS))
+  // A backup made before the scratchpad was kept in backups leaves the pads here as they are.
+  if (existsSync(join(pending, SCRATCHPAD))) {
+    if (existsSync(join(userData, SCRATCHPAD))) renameSync(join(userData, SCRATCHPAD), join(setAside, SCRATCHPAD))
+    renameSync(join(pending, SCRATCHPAD), join(userData, SCRATCHPAD))
+  }
   rmSync(pending, { recursive: true, force: true })
   return setAside
 }

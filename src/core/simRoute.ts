@@ -21,9 +21,6 @@ export interface SimRouteFix {
   lon: number
 }
 
-/** How far the sim's station may be from Journeys' and still be taken as the same one. */
-export const SAME_STATION_NM = 5
-
 export function simRouteFor(leg: Leg, cruiseFt: number | null): SimRoute {
   return {
     from: leg.from.ident,

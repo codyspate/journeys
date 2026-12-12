@@ -1,3 +1,4 @@
+import type { LanState } from './lan'
 import type { LegBrief } from './brief'
 import type { WeatherNear } from './weather'
 import type { JourneySummary } from './summary'
@@ -211,8 +212,12 @@ export interface JourneysApi {
   onOffer(listener: (offer: RestoreOffer | null) => void): () => void
   /** A flight isn't being logged because No teleport is on and the aircraft is elsewhere; null clears it. */
   onUntracked(listener: (untracked: UntrackedFlight | null) => void): () => void
-  /** SPIKE. Map data for the new look, by the same names the sim's tablet asks for. */
+  /** What the shared screens ask for in the window, by the same names the sim's tablet uses. */
   efbCall(method: string, args: unknown[]): Promise<unknown>
   /** The tablet app in the sim: whether it is installed and current. Looks again, and copies it when the setting is on. */
   efbInstallState(): Promise<EfbInstallState>
+  /** Journeys on other devices on this network: whether it is listening, where, and the code to give. */
+  lanState(): Promise<LanState>
+  /** Makes a new code, so every device has to give it again. */
+  lanNewCode(): Promise<LanState>
 }

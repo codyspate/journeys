@@ -4,7 +4,7 @@ import type { LegBrief } from '../shared/brief'
 import { airMinutes, type LogbookFlight } from '../shared/logbook'
 import { Card, deg, Empty, feet, num, Picker, Row, Scroll, Stat, Stats, Switch } from './ui'
 
-/** SPIKE. The tablet's pages. Each shows values to read at a glance; none explains itself in sentences. */
+/** The tablet's pages. Each shows values to read at a glance; none explains itself in sentences. */
 
 export interface TabletFlight {
   flight: LogbookFlight
@@ -130,7 +130,7 @@ export function RulesPage({ brief }: { brief: LegBrief | null }) {
   return (
     <Scroll>
       {brief && (
-        <Card title="This leg">
+        <Card title="This flight">
           <Stats>
             <Stat label="Course" value={deg(brief.cruise.courseDeg)} unit={brief.cruise.magnetic ? 'mag' : 'true'} />
             <Stat label="VFR altitudes" value={brief.cruise.eastbound ? 'Odd+500' : 'Even+500'} />

@@ -7,7 +7,7 @@ export const TABLET_PORT = 19741
 export const SIM_ORIGIN = 'coui://html_ui'
 
 /**
- * SPIKE. Lets the Journeys app on the sim's tablet ask the desktop app for what it shows. Only the calls listed in
+ * Lets the Journeys app on the sim's tablet ask the desktop app for what it shows. Only the calls listed in
  * `calls` are answered. It listens on this computer only, and answers only pages it was told to: the sim's own, and
  * any named in JOURNEYS_TABLET_ORIGINS for trying the tablet app in a browser. A web page open in a browser on this
  * computer is refused.

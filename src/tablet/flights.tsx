@@ -5,7 +5,7 @@ import type { Journey, Leg } from '../shared/journey'
 import './flights.css'
 import { Empty, feet, num, Scroll, Stat, Stats } from './ui'
 
-/** SPIKE. The Flights page: the Journey under way as a list of flights, with the next one opened at the top. */
+/** The Flights page: the Journey under way as a list of flights, with the next one opened at the top. */
 
 /** Hours and minutes as h:mm, the way ETE is written. */
 const ete = (minutes: number) => {
@@ -35,7 +35,6 @@ function flagsOf(leg: Leg, brief: LegBrief | null): string[] {
   if (leg.aboveCeiling) flags.push('Terrain near your ceiling')
   if (leg.overWater) flags.push('Long water crossing')
   if (leg.belowMinimum) flags.push('Shorter than your shortest leg')
-  if (leg.vorRoute === null) flags.push('No radio route, direct')
   if (leg.confidence === 'tentative') flags.push('Tentative stop')
   if (leg.pinned) flags.push('Your stop')
   return flags

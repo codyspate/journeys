@@ -3,7 +3,7 @@ import { FSComponent } from '@microsoft/msfs-sdk'
 import { sendRoute } from './sendRoute'
 
 /**
- * SPIKE. Journeys as an app on the sim's tablet. This file is only the shell the tablet asks for: a name, an icon and
+ * Journeys as an app on the sim's tablet. This file is only the shell the tablet asks for: a name, an icon and
  * a view. The view is one empty element; the Journeys screens (React, built by `npm run build:tablet`) are mounted
  * into it. Nothing here talks to the sim: the screens ask the Journeys desktop app over localhost.
  *

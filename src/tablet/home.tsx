@@ -10,9 +10,8 @@ import { AirportBox, Field } from './planning'
 import { Card, Empty, Row, Stat, Stats } from './ui'
 
 /**
- * SPIKE. What the old Home page said that the new look's flying pages didn't yet: whether you and your aircraft are
- * where the next leg starts, what fuel allows near the end of a leg, your pinned places, and the look back over a
- * finished Journey.
+ * Cards shown in the desktop window beside the flying pages: whether you and your aircraft are where the next leg
+ * starts, what fuel allows near the end of a leg, your pinned places, and the look back over a finished Journey.
  */
 
 /** Where you are against where the next leg starts, with the aircraft put back there in one tap when it can be. */

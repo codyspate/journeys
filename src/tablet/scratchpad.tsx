@@ -22,7 +22,7 @@ import type { Pad, PadKind, PadList, PadSaveResult, PadStroke } from '../shared/
 import './scratchpad.css'
 import { Empty, Scroll } from './ui'
 
-/** SPIKE. The Scratchpad: pads to jot a clearance, the ATIS or anything else on during a flight. */
+/** The Scratchpad: pads to jot a clearance, the ATIS or anything else on during a flight. */
 
 type Call = (method: string, args: unknown[]) => Promise<unknown>
 type Saving = { state: 'idle' | 'saving' | 'saved' } | { state: 'failed'; reason: string }

@@ -1,4 +1,4 @@
-/* SPIKE. The Flight Plan page. Written for the sim's browser: flex boxes and margins only. */
+/* The Flight Plan page. Written for the sim's browser: flex boxes and margins only. */
 .fp-page {
   display: flex;
   flex: 1;

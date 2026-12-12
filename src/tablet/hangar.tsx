@@ -13,7 +13,7 @@ import { Card, deg, Empty, feet, num, Row, Scroll, Stat, Stats, Switch } from '.
 import './hangar.css'
 
 /**
- * SPIKE. The Hangar in the new look: every aircraft Journeys has saved, and for the open one its state, its saves,
+ * The Hangar: every aircraft Journeys has saved, and for the open one its state, its saves,
  * its flights and a map of where it has been. Only in the desktop window for now.
  */
 
@@ -121,7 +121,7 @@ function Controls({
   }
 
   return (
-    <div className="hg-controls">
+    <div>
       {mode === 'idle' && (
         <div className="hg-links">
           {restore && (

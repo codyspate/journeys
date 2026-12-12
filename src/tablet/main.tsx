@@ -9,11 +9,13 @@ import type { JourneysApi } from '../shared/types'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
 
 /**
- * SPIKE. Journeys as a tablet app: in the sim's tablet, or in a browser. Its pages are its own, built for a small
+ * Journeys as a tablet app: in the sim's tablet, or in a browser on another device. Its pages are its own, built for a small
  * touch screen and the sim's older browser; the data, types and flight arithmetic are the desktop app's. Calls to
  * `window.journeys` go to the running desktop app over localhost.
  */
-const DESKTOP = 'http://127.0.0.1:19741'
+/** On another device on the network the page itself comes from the desktop app (src/main/lan.ts), so calls go back to where it came from. */
+const REMOTE = (window as unknown as { journeysRemote?: boolean }).journeysRemote === true
+const DESKTOP = REMOTE ? '' : 'http://127.0.0.1:19741'
 const CALLS = ['liveSim', 'listJourneys', 'legBrief', 'weatherHere', 'airportWeather', 'getSettings', 'updateSettings', 'listAirframes', 'cabinReading'] as const
 
 /** Plain XMLHttpRequest: the one request style sure to be in the sim's browser. */
@@ -30,6 +32,8 @@ function call(method: string, args: unknown[]): Promise<unknown> {
           error?: string
         }
         if (request.status === 200) resolve(answer.result)
+        // The code was changed on the computer: back to the page that asks for it.
+        else if (request.status === 401 && REMOTE) location.reload()
         else reject(new Error(answer.error ?? `The desktop app answered ${request.status}.`))
       } catch {
         reject(new Error(`The desktop app answered ${request.status} with something unreadable.`))

@@ -1,4 +1,4 @@
-/* SPIKE. The Airport Info page of the new look. Flex boxes and margins only, as in tablet.css. */
+/* The Airport Info page. Flex boxes and margins only, as in tablet.css. */
 .ai {
   display: flex;
   flex: 1;

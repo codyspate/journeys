@@ -1,4 +1,4 @@
-/* SPIKE. The Map page: navigation bar, map buttons, map settings, the cruise altitude panel and the split screen.
+/* The Map page: navigation bar, map buttons, map settings, the cruise altitude panel and the split screen.
    Written for the sim's browser (about Safari 11): flex boxes and margins only. */
 .mp {
   display: flex;

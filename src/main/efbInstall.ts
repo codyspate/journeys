@@ -5,7 +5,7 @@ import { COMMUNITY_FOLDER, EFB_PACKAGE, efbOutOfDate, packagesPathFrom, userCfgC
 import type { EfbInstallState } from '../shared/airframe'
 
 /** The tablet app this copy of Journeys carries: beside the app once installed, in the build folder while developing. */
-function carriedPackage(): string | null {
+export function carriedPackage(): string | null {
   const places = [join(process.resourcesPath ?? '', 'efb', EFB_PACKAGE), join(app.getAppPath(), 'out', 'efb', EFB_PACKAGE)]
   return places.find((place) => existsSync(join(place, 'layout.json'))) ?? null
 }

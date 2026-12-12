@@ -11,7 +11,7 @@ declare global {
 }
 
 /**
- * SPIKE. Hands this leg to the aircraft's GPS or flight computer. Only on the sim's tablet, which is the one place
+ * Hands this leg to the aircraft's GPS or flight computer. Only on the sim's tablet, which is the one place
  * that can reach the avionics.
  */
 export function SendToAvionics({ leg, cruiseFt }: { leg: Leg; cruiseFt: number | null }) {

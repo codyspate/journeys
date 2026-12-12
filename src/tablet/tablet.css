@@ -1,4 +1,4 @@
-/* SPIKE. The tablet app's own look. Written for the sim's browser (Coherent GT, about Safari 11): flex boxes and
+/* The tablet app's own look. Written for the sim's browser (Coherent GT, about Safari 11): flex boxes and
    margins only, no gap, no grid, no clamp. Every size is for a finger: nothing to tap is under 48px.
 
    The sim names each weight of its font as a family of its own (Roboto-Regular, Roboto-Bold) and has no Segoe UI,
@@ -2045,4 +2045,33 @@
 .tablet.wide .t-bar-craft {
   display: block;
   margin-left: 12px;
+}
+
+/* A phone held upright (Journeys opened from another device): the buttons keep their room and the title gives way. */
+@media (max-width: 480px) {
+  .t-bar {
+    padding: 0 8px;
+  }
+
+  .t-bar-side.right {
+    flex: none;
+    margin-left: 6px;
+  }
+
+  .t-bar-mid {
+    flex: 2 1 0;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+  }
+
+  .t-bar-mid h1,
+  .t-bar-mid span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .t-bar-mid h1 {
+    font-size: 17px;
+  }
 }

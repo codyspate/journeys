@@ -56,6 +56,17 @@ export const frequencyLabel = (fix: Pick<VorFix, 'type' | 'freqMhz'>) =>
 const isTuned = (point: Stop | VorFix): point is VorFix => isVor(point) && point.type !== 'FIX'
 const coverage = (point: Stop | VorFix) => (isVor(point) ? (point.rangeNm ?? Infinity) : 0)
 
+/** Which stretch the aircraft is on, from how far along the route it is. */
+export function currentSegment(leg: Pick<Leg, 'from' | 'to' | 'vorRoute'>, alongNm: number): number {
+  const segments = routeSegments(leg)
+  let end = 0
+  for (let i = 0; i < segments.length; i++) {
+    end += segments[i].distanceNm
+    if (alongNm < end) return i
+  }
+  return segments.length - 1
+}
+
 /** Each stretch of a leg's radio route, with what to set on the OBS for it. */
 export function routeSegments(leg: Pick<Leg, 'from' | 'to' | 'vorRoute'>): RouteSegment[] {
   if (!leg.vorRoute || leg.vorRoute.length === 0) return []

@@ -1,7 +1,7 @@
 import { EventBus, FacilityLoader, FacilityRepository, FacilitySearchType, FlightPlanRouteManager, FlightPlanRouteUtils, ICAO, IcaoType } from '@microsoft/msfs-sdk'
 
 /**
- * SPIKE. Hands a Journeys leg to the aircraft's avionics, through the sim's own flight plan route service. The leg
+ * Hands a Journeys leg to the aircraft's avionics, through the sim's own flight plan route service. The leg
  * arrives as plain data (see src/core/simRoute.ts): airports by ident, stations by ident and position.
  *
  * Each station is looked up in the sim's own lists so the avionics get the real VOR or NDB. One the sim doesn't

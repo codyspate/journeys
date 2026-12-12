@@ -8,7 +8,7 @@ import { Card, deg, Empty, num, Scroll } from './ui'
 import './nearest.css'
 
 /**
- * SPIKE. The NRST and Direct To pages: the airports nearest the aircraft, and a place to pick anything to fly
+ * The NRST and Direct To pages: the airports nearest the aircraft, and a place to pick anything to fly
  * straight to. Neither changes the Journey.
  */
 
@@ -119,7 +119,7 @@ export function NearestScreen({
       <Head title="NRST" note={note} onClose={onClose} />
       <Scroll>
         {!origin.point ? (
-          <Empty>Shows once the sim is running or a Journey has a next leg.</Empty>
+          <Empty>Shows once the sim is running or a Journey has a next flight.</Empty>
         ) : !rows ? (
           <Empty>{failed ? 'The nearest airports did not come. Journeys will ask again.' : 'Finding the nearest airports.'}</Empty>
         ) : rows.length === 0 ? (
@@ -385,11 +385,11 @@ export function DirectToScreen({
           </Card>
         )}
         <Card title="Flight plan" aside={leg ? `${leg.from.ident} to ${leg.to.ident}` : undefined}>
-          {plan.length ? <Waypoints rows={plan} {...lists} /> : <Empty>No Journey leg.</Empty>}
+          {plan.length ? <Waypoints rows={plan} {...lists} /> : <Empty>No flight planned.</Empty>}
         </Card>
         <Card title="Nearest" aside={origin.point ? (origin.aircraft ? 'to the aircraft' : `to ${origin.name}`) : undefined}>
           {!origin.point ? (
-            <Empty>Shows once the sim is running or a Journey has a next leg.</Empty>
+            <Empty>Shows once the sim is running or a Journey has a next flight.</Empty>
           ) : !near.rows ? (
             <Empty>{near.failed ? 'The nearest airports did not come.' : 'Finding the nearest airports.'}</Empty>
           ) : nearest.length === 0 ? (

@@ -20,7 +20,7 @@ import { Card, Empty, num, Picker, Scroll, Stat, Stats } from './ui'
 import './logbook.css'
 
 /**
- * SPIKE. The logbook in the new look: every flight in a list that opens the flight's own track, numbers, note and
+ * The logbook: every flight in a list that opens the flight's own track, numbers, note and
  * photos, and an Atlas of everywhere flown. Only in the desktop window, since it changes things.
  */
 

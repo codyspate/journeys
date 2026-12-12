@@ -1,4 +1,4 @@
-/* SPIKE. The Flights page of the new look. Flex boxes and margins only, as in tablet.css. */
+/* The Flights page. Flex boxes and margins only, as in tablet.css. */
 .fl {
   display: flex;
   flex: 1;

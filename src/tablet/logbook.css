@@ -1,4 +1,4 @@
-/* SPIKE. The Logbook page of the new look. Flex boxes and margins only, as in tablet.css. */
+/* The Logbook page. Flex boxes and margins only, as in tablet.css. */
 .lb {
   position: relative;
   display: flex;

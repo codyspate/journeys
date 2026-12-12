@@ -10,8 +10,8 @@ import { Places, SummaryCard } from './home'
 import { Card, Empty, Scroll, Switch } from './ui'
 
 /**
- * SPIKE. Planning in the new look: your Journeys down the left, and the open one's map, legs and settings beside it.
- * Only in the desktop window for now, since the tablet can't yet ask the desktop app to change a Journey.
+ * Planning: your Journeys down the left, and the open one's map, legs and settings beside it.
+ * Only in the desktop window: the sim's tablet changes a flight's route, altitude and plan, not the Journey's stops.
  */
 
 export function Field({ label, children, small }: { label: string; children: ReactNode; small?: boolean }) {

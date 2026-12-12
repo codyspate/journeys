@@ -39,7 +39,8 @@ import { autoroute, navKey, routeString } from '../core/navdata'
 import { AUTOROUTE_MODES, type NavPoint } from '../shared/navdata'
 import { registerNavCalls } from './tabletNav'
 import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
-import { syncEfb } from './efbInstall'
+import { carriedPackage, syncEfb } from './efbInstall'
+import { LanServer } from './lan'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
 import { WeatherService } from './weather'
 import { payloadPort } from './payload'
@@ -104,7 +105,7 @@ void app.whenReady().then(() => {
     console.error('Could not back up before the new version:', error)
   }
 
-  // SPIKE. A few read-only calls answered over localhost for the tablet app in the sim. The calls are the same ones
+  // The calls answered over localhost for the tablet app in the sim. Some are the same ones
   // the window makes, so they are picked up as they are registered below. The server only listens while the player
   // has the tablet app setting on, or with JOURNEYS_TABLET=1 for trying it out.
   const tabletCalls: Record<string, (...args: unknown[]) => unknown> = {}
@@ -160,7 +161,7 @@ void app.whenReady().then(() => {
   const logbook = new Logbook(join(app.getPath('userData'), 'logbook.db'))
   const recorder = new FlightRecorder(randomUUID)
   ipcMain.handle('logbook:list', () => logbook.listFlights())
-  // SPIKE. The logbook for the tablet: the latest flights, each with the airports it began and ended at.
+  // The logbook for the tablet: the latest flights, each with the airports it began and ended at.
   if (tabletCalls) {
     tabletCalls.tabletFlights = () =>
       logbook.listFlights(40).map((flight) => {
@@ -168,7 +169,7 @@ void app.whenReady().then(() => {
         return { flight: { ...flight, events: [] }, from: flight.startedAirborne ? null : at(flight.origin), to: at(flight.destination) }
       })
   }
-  // SPIKE. Airports for the tablet's map: the ones with the longest runways inside what the map shows.
+  // Airports for the tablet's map: the ones with the longest runways inside what the map shows.
   if (tabletCalls) {
     tabletCalls.tabletAirportsIn = (asked: unknown, most: unknown) => {
       const box = (asked ?? {}) as Record<string, unknown>
@@ -182,7 +183,7 @@ void app.whenReady().then(() => {
         .map(({ ident, name, lat, lon, runwayFt }) => ({ ident, name, lat, lon, runwayFt }))
     }
   }
-  // SPIKE. What the tablet's map draws under and over the route. Each file is read the first time it is wanted.
+  // What the tablet's map draws under and over the route. Each file is read the first time it is wanted.
   if (tabletCalls) {
     const resource = <T>(name: string) => {
       let kept: T | null = null
@@ -757,11 +758,22 @@ void app.whenReady().then(() => {
   }
   syncTablet()
   ipcMain.handle('efb:installState', () => syncTablet())
+  // Other devices on the same network, only while the player has that on. They may make the calls the sim's tablet may.
+  const lan = new LanServer(tabletCalls, join(userData, 'network.json'), () => {
+    const folder = carriedPackage()
+    return folder ? join(folder, 'html_ui', 'efb_ui', 'efb_apps', 'JourneysApp') : null
+  })
+  const syncLan = () => (airframes.settings.lanAccess === true ? lan.start() : Promise.resolve(lan.stop()))
+  void syncLan()
+  app.on('will-quit', () => lan.stop())
+  ipcMain.handle('lan:state', () => syncLan())
+  ipcMain.handle('lan:newCode', () => lan.newCode())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
     if (changes.descent) checkDescent({ ...airframes.settings.descent, ...changes.descent })
     const settings = airframes.updateSettings(changes)
     if ('shareWithAssistants' in changes) await syncAssistantEndpoint()
     if ('efbInstall' in changes) syncTablet()
+    if ('lanAccess' in changes) await syncLan()
     return settings
   })
 

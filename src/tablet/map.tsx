@@ -9,8 +9,8 @@ import { frequencyLabel, isVor } from '../shared/vorCourse'
 import { clock, deg, Empty, num, Switch } from './ui'
 
 /**
- * SPIKE. The tablet's moving map and its side view of the leg. Both are drawn here from scratch for the sim's
- * older browser, which can't run the desktop app's map. The ground is tinted by height from open elevation tiles;
+ * The tablet's moving map and its side view of the leg. Both are drawn here from scratch, simply enough for the
+ * sim's older browser. The ground is tinted by height from open elevation tiles;
  * borders, water, roads and towns come from the desktop app, cut to the view; airspace, radar, the route, stations,
  * airports and the aircraft are drawn over them.
  */
@@ -873,7 +873,7 @@ export function MoveMap({
                 setView(null)
               }}
             >
-              {flying ? 'Aircraft' : stops ? 'Whole route' : 'Whole leg'}
+              {flying ? 'Aircraft' : stops ? 'Whole route' : 'Whole flight'}
             </button>
           </div>
           <div className="m-layers">

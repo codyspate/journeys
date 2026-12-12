@@ -58,6 +58,11 @@ export interface Settings {
    * while Journeys runs. Missing means off.
    */
   efbInstall?: boolean
+  /**
+   * Let other devices on the same network open Journeys in a browser, once they give the code shown in Settings.
+   * Missing means off.
+   */
+  lanAccess?: boolean
 }
 
 /** What happened the last time Journeys looked at the tablet app in the sim. */

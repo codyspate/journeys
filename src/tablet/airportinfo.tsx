@@ -14,7 +14,7 @@ import { Card, clock, deg, Empty, num, Picker, Row, Scroll, Stat, Stats } from '
 import './airportinfo.css'
 
 /**
- * SPIKE. The Airport Info page: a bar to choose the airport (the leg's ends, the alternate, or a search), then tabs
+ * The Airport Info page: a bar to choose the airport (the leg's ends, the alternate, or a search), then tabs
  * for Info, Runways, Frequencies, Weather and the weather along the route. Everything comes from calls to the desktop
  * app, which keeps its answers for a few minutes; the frequencies are read from the sim and kept while the app runs.
  */

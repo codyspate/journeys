@@ -30,7 +30,7 @@ import { Card, Empty, Meter, num, Picker, Row, Scroll, Stat, Stats, Switch } fro
 import './carry.css'
 
 /**
- * SPIKE. Passengers and cargo in the new look: who is going where from the aircraft's airport, who is with you,
+ * Passengers and cargo: who is going where from the aircraft's airport, who is with you,
  * how the flights went, and the money behind it. See docs/PASSENGERS_AND_CARGO.md.
  */
 
@@ -39,7 +39,7 @@ type Act = (work: () => Promise<CarryView>) => Promise<void>
 type MapProps = Pick<PageProps, 'source' | 'live' | 'weather'>
 
 const FITS_ONLY = 'carry.offers.fitsOnly'
-/** How long a flight's report stays on Home after the flight. */
+/** How long a flight's report stays above the map after the flight. */
 const REPORT_SHOWN_MS = 30 * 60_000
 const CABIN_EVERY_MS = 10_000
 
@@ -988,9 +988,9 @@ export function CarryScreen({ wide, source, live, weather }: PageProps) {
   )
 }
 
-// ---- Home ----
+// ---- Above the map ----
 
-/** On Home, only with carrying on: how the cabin is doing in flight, the latest report, and who is with you. */
+/** Above the map in the desktop window, only with carrying on: how the cabin is doing in flight, the latest report, and who is with you. */
 export function CarryHomeCard({ onOpen }: { onOpen: () => void }) {
   const [view, setView] = useState<CarryView | null>(null)
   const [cabin, setCabin] = useState<CabinReading | null>(null)

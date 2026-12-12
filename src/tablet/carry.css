@@ -1,4 +1,4 @@
-/* SPIKE. Passengers and cargo in the new look. Everything here is under .journeys-efb and prefixed cy-. */
+/* Passengers and cargo. Everything here is under .journeys-efb and prefixed cy-. */
 
 /* Panes: one column in portrait, a list beside its detail when wide */
 .journeys-efb .cy-column {
@@ -253,6 +253,11 @@
 }
 
 .journeys-efb .cy-after-stats {
+  margin-top: 18px;
+}
+
+/* The latest report under the cabin's rows, on the card above the map */
+.journeys-efb .t-item + .cy-home-report {
   margin-top: 18px;
 }
 

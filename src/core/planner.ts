@@ -118,11 +118,6 @@ const stopKey = (stop: Stop) => (stop.ident === 'OFF-FIELD' || stop.ident === 'H
 
 const corridorWidth = (legNm: number) => Math.max(50, Math.min(200, legNm * 0.25))
 
-/** Picks the fewest, evenest, best-quality stops between two points. Always returns a route. */
-export function planStops(from: Stop, to: Stop, airports: Airport[], settings: JourneySettings, terrain?: Terrain, vors?: Vor[]): Stop[] {
-  return planSegment(from, to, airports, settings, terrain, vors).stops
-}
-
 interface Segment {
   stops: Stop[]
   /** The player's own route for the leg, when the stretch is one leg that has one; undefined otherwise. */
@@ -573,7 +568,7 @@ function editRadioRoute(journey: Journey, edit: RadioEdit, vors: Vor[]): Journey
     .sort((a, b) => a.nm - b.nm)[0]?.v
   if (!station) {
     const ndbOnly = vors.some((v) => v.ident === ident && isNdb(v)) && !journey.limits.useNdbs
-    throw new Error(ndbOnly ? `${ident} is an NDB. Turn on "Use NDBs too" to add it.` : `Couldn't find a station called ${ident} near this leg.`)
+    throw new Error(ndbOnly ? `${ident} is an NDB. Only VORs can be added by ident here.` : `Couldn't find a station called ${ident} near this leg.`)
   }
   if (current.some((ref) => sameStation(station, ref))) throw new Error(`${ident} is already on this leg's route.`)
   const stations = [...current]
