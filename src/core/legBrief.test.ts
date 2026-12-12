@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { type Airport, NO_LIMITS, PERFORMANCE_PRESETS, type Vor } from '../shared/journey'
 import { AirportIndex, airportsFromRows, type AirportRow } from './airports'
 import { type Ground, legBrief, type TownRow, townsFromRows, variationNear, vfrAltitude, windTriangle } from './legBrief'
-import { createJourney } from './planner'
+import { createJourney, editRoute } from './planner'
 import { TerrainGrid } from './terrain'
 import { type VorRow, vorsFromRows } from './vor'
 
@@ -173,14 +173,14 @@ describe('legBrief', () => {
   })
 
   it('briefs a real VOR leg in the US with towns, VORs and magnetic courses', () => {
-    const real = createJourney(
+    const direct = createJourney(
       {
         name: '',
         originIdent: 'KSAN',
         destinationIdent: 'KBOS',
         performance: PERFORMANCE_PRESETS.find((p) => p.name === 'Cessna 172')!,
         maxLegMinutes: 240,
-        limits: { ...NO_LIMITS, vorRoutes: true }
+        limits: NO_LIMITS
       },
       everywhere,
       'j',
@@ -188,6 +188,10 @@ describe('legBrief', () => {
       world,
       vors
     )
+    // A leg has stations only once the player gives it some.
+    const pair = { from: direct.legs[0].from.ident, to: direct.legs[0].to.ident }
+    const real = ['JLI', 'IPL', 'BZA'].reduce((j, ident, at) => editRoute(j, { kind: 'radio-add', ...pair, ident, at }, everywhere, world, vors), direct)
+    expect(real.legs[0].vorRoute).toHaveLength(3)
     const b = legBrief(real, real.legs[0], { airports: everywhere.all, vors, towns, ground: world, wind: null })
     expect(b.navLog.some((row) => row.kind === 'vor')).toBe(true)
     expect(b.navLog.some((row) => row.kind === 'town')).toBe(true)

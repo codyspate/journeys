@@ -101,7 +101,6 @@ export interface SimStatus {
 }
 
 export interface JourneysApi {
-  getStatus(): Promise<SimStatus>
   /** Where the loaded aircraft is right now. */
   liveSim(): Promise<LiveSim>
   /** Unpauses the sim after the descent pause. */
@@ -128,7 +127,6 @@ export interface JourneysApi {
   /** Screenshots were attached to a flight after it ended. */
   onPhotosAdded(listener: (flightId: string) => void): () => void
   searchAirports(query: string): Promise<Airport[]>
-  listAirports(): Promise<Airport[]>
   listJourneys(): Promise<Journey[]>
   /** A planned leg's kneeboard, with winds aloft and airport weather when they can be fetched, and the wind at the aircraft now. */
   legBrief(journeyId: string, legId: string): Promise<LegBrief>
@@ -160,7 +158,6 @@ export interface JourneysApi {
   createJourney(input: CreateJourneyInput): Promise<Journey>
   openJourney(id: string): Promise<Journey>
   updateJourneySettings(id: string, settings: JourneySettings): Promise<Journey>
-  hasTerrain(): Promise<boolean>
   editRoute(id: string, edit: RouteEdit): Promise<Journey>
   renameJourney(id: string, name: string): Promise<Journey>
   deleteJourney(id: string): Promise<void>

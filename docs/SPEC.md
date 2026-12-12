@@ -1,8 +1,10 @@
 # Journeys: Product Spec
 
-A free-form companion app for Microsoft Flight Simulator 2024. It remembers your world between sessions, plans and adapts multi-leg trips, logs everything you fly, and gives you a reason to come back.
+A free electronic flight bag for Microsoft Flight Simulator 2024, in the style of the EFB apps pilots use. It plans and flies the next flight with a map, a flight plan, airport pages and weather; chains flights into multi-leg trips and adapts them; remembers your world between sessions; logs everything you fly; and gives you a reason to come back.
 
-Platform: Windows PC. Storage: local to each install. No account, no server.
+Platform: Windows PC, with the same screens on the tablet in the sim's cockpit. Storage: local to each install. No account, no server.
+
+For flight simulation only. Nothing in Journeys is for planning or flying a real aircraft, and every page says so.
 
 ## 1. First principle: no barriers, only reasons
 
@@ -28,8 +30,9 @@ stops a flight. With it off, everything in this spec holds exactly as written.
 |---|---|
 | **Pilot** | You. Has a current location and a logbook. The data model allows several pilots; v1 shows one. |
 | **Airframe** | One persistent aircraft instance: location, fuel, switch state, hours, history. Stays where you leave it. |
-| **Journey** | A trip with a goal: an ordered chain of legs, belonging to the pilot. Each leg records its aircraft. |
-| **Leg** | One stage of a Journey. Flown legs are permanent history. Planned legs are editable. |
+| **Journey** | A trip with a goal: a departure, stops and a destination, flown as an ordered chain of legs, belonging to the pilot. Each leg records its aircraft. |
+| **Leg** | One stage of a Journey, shown to the player as a flight. Flown legs are permanent history. Planned legs are editable. |
+| **Flight plan** | The next leg in detail: its route, performance, nav log and warnings. |
 | **Flight** | One logbook record, whether or not it belongs to a Journey. |
 | **Passenger hop** | The in-world name for a teleport. Moves only the pilot. |
 | **Goal** | An optional thing to track on a Journey, such as "VOR only" or "stay within 100 NM of the coast". Never enforced. |
@@ -91,7 +94,7 @@ The planner proposes stops from these inputs:
 - Terrain and runway length
 - Fuel availability, as a hint only
 
-It plans stops, not routes. Setting up each flight is the pilot's job and part of the fun, using the GPS, SimBrief, Navigraph or whatever they like.
+It plans stops, not the route between them. A Journey is only its departure, its stops and its destination. The route for a leg is made when it becomes the next flight, on the Flight plan page (section 6). The stops can be added to, changed, removed and reordered at any time, and the suggested ones come back on request.
 
 Replanning happens as you go:
 
@@ -100,9 +103,26 @@ Replanning happens as you go:
 - **Confidence fades with distance:** the next leg or two use forecast winds. Later legs are estimates and display as tentative.
 - **Session-aware:** "I have 90 minutes tonight" picks a realistic next stop.
 
-The app opens to where you are and your active Journey, with the next leg front and center. Parked airframes appear as places you could go.
+The app opens on the map with the next leg of your active Journey, and says whether you and your aircraft are where it starts. The Flights page lists the Journey: the next flight, the ones to come and the ones flown.
 
-## 6. Logbook
+## 6. The next flight
+
+Journeys is the flight bag for the flight at hand. One set of pages serves the desktop window and the tablet in the cockpit: Map, Flight plan, Airports, Flights, Logbook and More.
+
+- **Flight plan:** the route, performance, a nav log and warnings for the next leg.
+  - **Route:** Autoroute works it out VOR to VOR, over low or high airways, by RNAV waypoints, or direct. Waypoints can be added, moved and removed by hand. Low and high airways and RNAV use the sim's own waypoints and airways, read from the running sim and kept on disk; VOR to VOR also works from the stations Journeys carries.
+  - **Performance:** cruise altitude, true airspeed, fuel on board, people, cargo, departure time and an alternate. Fuel and payload can be read from the loaded aircraft, which also gives the weights.
+  - **Warnings:** terrain clearance, reserve fuel, weight, range and the Journey's own limits. They inform and never block.
+- **To the avionics:** from the tablet in the sim, the route and cruise altitude can be handed to the aircraft's avionics. A waypoint the sim doesn't know by name goes as a position.
+- **Map:** the route over terrain, with radar, airspace and airports as layers. Tap for details, Direct To, nearest airports, a ruler, north up or track up, and a side view of the leg with terrain, airspace and winds. Direct To never changes the Journey.
+- **Airports:** info, runways with the likely one for the wind, frequencies from the sim, the current report and forecast, and the weather along the route.
+- **Scratchpad:** pads to type or sketch a clearance, the ATIS or anything else on.
+
+The tablet in the sim is an add-on Journeys puts in the sim's Community folder when the player turns that on, and keeps current. It gets everything it shows from the desktop app over a connection on the same computer, so the desktop app must be running. Planning a Journey, the full logbook, the hangar and passengers and cargo stay in the desktop window.
+
+Everything here is a suggestion. The pilot can ignore the plan, fly another route, or use other tools, and the flight is logged the same.
+
+## 7. Logbook
 
 Record raw telemetry at about 1 Hz for every flight, and derive stats afterward, so new metrics apply to old flights. Write continuously so a crash can't lose a flight.
 
@@ -117,7 +137,7 @@ Record raw telemetry at about 1 Hz for every flight, and derive stats afterward,
 
 Atlas: a map of airports visited, routes flown and regions uncovered. Hops draw as dashed lines and don't count toward flight hours or the atlas.
 
-## 7. Where to next?
+## 8. Where to next?
 
 Each source is a separate plug-in. Priority order:
 
@@ -127,16 +147,19 @@ Each source is a separate plug-in. Priority order:
 4. **Dispatcher and tour guide:** a brief before each leg and local history at each stop. AI-written with the user's own API key, with templates as the fallback.
 5. **Today's weather:** interesting real conditions near you.
 
-## 8. Technical approach
+## 9. Technical approach
 
 - Electron, React and TypeScript
 - `node-simconnect` for sim access, in the main process
 - Pure domain logic with no sim dependency, unit tested against a fake sim
 - SQLite for the logbook, starting in M1
-- MapLibre for maps, starting in M1
+- One set of React screens for the desktop window and the sim's tablet, written for the tablet's older browser
+- The map is drawn by the app itself from bundled borders, water, roads and airspace, with terrain and radar pictures fetched by the desktop app
+- The sim's tablet app is a thin shell around those screens; it asks the desktop app for everything over localhost
+- The sim's navigation data is read over SimConnect and kept on disk, never shipped
 - Journeys, profiles and exports are plain shareable files
 
-## 9. Milestones
+## 10. Milestones
 
 | | Goal | Done when |
 |---|---|---|
@@ -147,7 +170,7 @@ Each source is a separate plug-in. Priority order:
 | **M4** | Community | Shareable journey and profile packs. Public release. |
 | **Later** | Infrastructure | Suggestions from real-world events, and other server-backed features. |
 
-## 10. Open questions and risks
+## 11. Open questions and risks
 
 | Item | Status |
 |---|---|
@@ -156,8 +179,10 @@ Each source is a separate plug-in. Priority order:
 | A2A Comanche restore | Full standard restore works: 41 of 41 values, in one test. Still to check whether it interacts with A2A's own wear and engine state over time. |
 | Source for airport fuel availability | Open, hint only, not a blocker |
 | Winds source | Open-Meteo's free tier is non-commercial. A paid release needs a license. |
+| Airspace source | openAIP is CC BY-NC 4.0, which fits a free, non-commercial app. A paid release needs another source. |
+| Sending routes to avionics | Goes through the sim's own flight plan service. Some aircraft's avionics don't take routes from the tablet. |
 | Fighter profiles | Vary by developer. Address after M0. |
 
-## 11. Out of scope
+## 12. Out of scope
 
-An economy that gates flying (see [PASSENGERS_AND_CARGO.md](PASSENGERS_AND_CARGO.md) for the optional record of fares and costs), career progression, mid-air resume, Xbox and PlayStation, servers and accounts. Single-flight tooling that Navigraph and SimBrief already cover: routing, charts, and sending legs to the sim.
+An economy that gates flying (see [PASSENGERS_AND_CARGO.md](PASSENGERS_AND_CARGO.md) for the optional record of fares and costs), career progression, mid-air resume, Xbox and PlayStation, servers and accounts. Anything for real-world flying.

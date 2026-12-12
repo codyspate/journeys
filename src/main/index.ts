@@ -15,7 +15,6 @@ import { awayFromHome, FlightGate, type Home } from '../core/tracking'
 import { type EfbInstallState, airframeKey, type LiveSim, type RestoreOffer, type Settings, splitAirframeKey, type UntrackedFlight } from '../shared/airframe'
 import {
   type AircraftLoad,
-  type Airport,
   type CreateJourneyInput,
   DEFAULT_DESCENT,
   type DescentSettings,
@@ -89,8 +88,6 @@ function createWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
-  ipcMain.handle('status:get', () => sim.status)
-
   // A restore chosen last time is swapped in before anything opens the database.
   const userData = app.getPath('userData')
   let restoredFrom: string | null = null
@@ -335,9 +332,6 @@ void app.whenReady().then(() => {
     join(app.getAppPath(), 'resources/places.json')
   )
   ipcMain.handle('airports:search', (_event, query: string) => journeys.airports.search(query))
-  // The map only needs where airports are and what they're like, not every runway.
-  let airportList: Omit<Airport, 'runways'>[] | null = null
-  ipcMain.handle('airports:all', () => (airportList ??= journeys.airports.all.map(({ runways: _runways, ...airport }) => airport)))
   // Real-world weather, fetched only while the setting is on. Each request gives up after a few seconds.
   const weather = new WeatherService(async (url) => {
     const response = await net.fetch(url, { headers: { 'User-Agent': `Journeys/${app.getVersion()} (flight simulator companion app)` }, signal: AbortSignal.timeout(8000) })
@@ -500,7 +494,6 @@ void app.whenReady().then(() => {
   ipcMain.handle('journeys:create', (_event, input: CreateJourneyInput) => journeys.create(input))
   ipcMain.handle('journeys:open', (_event, id: string) => journeys.open(id))
   ipcMain.handle('journeys:settings', (_event, id: string, settings: JourneySettings) => journeys.updateSettings(id, settings))
-  ipcMain.handle('terrain:available', () => journeys.terrain !== undefined)
   ipcMain.handle('journeys:edit', (_event, id: string, edit: RouteEdit) => journeys.edit(id, edit))
   ipcMain.handle('journeys:rename', (_event, id: string, name: string) => journeys.rename(id, name))
   ipcMain.handle('journeys:delete', (_event, id: string) => journeys.delete(id))

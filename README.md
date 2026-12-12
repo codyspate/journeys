@@ -1,46 +1,56 @@
 # Journeys
 
-**A free companion app for Microsoft Flight Simulator 2024 that gives you a reason to keep flying.**
+**A free electronic flight bag for Microsoft Flight Simulator 2024 that gives you a reason to keep flying.**
 
-No economy, no career ladder, no grind. Pick somewhere you want to go, and Journeys turns it into a trip you fly a leg at a
-time, over as many evenings as you like. It remembers where you left each aircraft, logs every flight, and keeps the story
-of your travels. It never tells you what you can't do.
+No economy, no career ladder, no grind. Journeys plans and flies your next flight the way the EFB apps pilots use do: a
+moving map, a flight plan with a route and a nav log, airport pages and weather. Its own idea sits on top: pick somewhere
+you want to go, and it becomes a Journey you fly one flight at a time, over as many evenings as you like. It remembers
+where you left each aircraft, logs every flight, and never tells you what you can't do.
 
-**For flight simulation only.** Nothing in Journeys is for planning or flying a real aircraft.
+**For flight simulation only.** Nothing in Journeys is for planning or flying a real aircraft. Its maps, airspace,
+weather and numbers are not checked for real-world use.
 
-![A Journey from San Diego to Boston in a Comanche, routed under a 9,000 ft ceiling](docs/images/journey.png)
+![The Map page: the route over shaded terrain with radar and airspace, an airport tapped for its details, and the flight from the side](docs/images/map.png)
 
 ## What it does
 
+- **One set of pages, on your desktop and in the cockpit.** Map, Flight plan, Airports, Flights, Logbook and More. The
+  same pages show in the Journeys window and, if you turn it on, on the tablet in your aircraft in the sim.
 - **Picks up where you left off.** Park an aircraft and Journeys remembers where it is, its fuel and its switches. Load it
   again tomorrow and it offers to put everything back.
-- **Plans whole trips, not single flights.** "San Diego to Boston in the Comanche" becomes a chain of legs that fit your
-  aircraft's range and how long you like to fly. Stop early, go further, drag a stop to another airport: the rest re-plans
-  around what you actually did. You still set up each flight yourself, with whatever tools you like.
-- **Respects the terrain.** Optionally keep legs under a ceiling, limit water crossings, or skip high airports.
-- **Old-school radio navigation, if you want it.** Turn it on for a Journey and every leg becomes a chain of VORs (and
-  NDBs, if your aircraft has an ADF), with the course out of each and into the next, distances and frequencies, all within
-  your leg length and terrain limits. VORs reach further the higher you fly, and like the real thing a route can fly on
-  heading through a short gap until the next station comes in. You tune and fly it yourself.
-- **A kneeboard for every leg.** A side view of the terrain with a suggested VFR cruise altitude, a nav log of towns and
-  airports about every 12 nm with course, heading, time and fuel, and an arrival card with runways, pattern altitude and
-  the likely runway for the wind. All suggestions; nothing is enforced and nothing goes to the sim.
-- **Logs every flight in detail.** Path, times, fuel, landing rate, stalls and overspeeds. See any flight on a map colored
-  by altitude, height above ground or speed, add notes, and screenshots taken during a flight are added automatically.
-- **Real-world weather where it helps.** The altimeter setting near your aircraft, any airport's latest report from a
-  click on the map, and a suggested cruise altitude that weighs the winds aloft. It matches the sim when the sim uses live
-  weather.
-- **Shows where you've been.** An atlas of every flight and airport, per-aircraft flight maps, and a live map of the flight
-  you're on.
-- **Helps you get set up.** A home screen with your next leg, and an optional pause before top of descent so you have time
-  to brief the approach.
+- **Chains flights into a Journey.** "San Diego to Boston in the Comanche" becomes a departure, a few stops and a
+  destination that fit your aircraft's range and how long you like to fly. Stop early, go further, add, change or remove
+  a stop: the rest re-plans around what you actually did. Optionally keep flights under a ceiling, limit water crossings,
+  or skip high airports.
+- **A flight plan for the next flight.** Autoroute works out a route VOR to VOR, over low or high airways, by RNAV
+  waypoints, or direct, and you can add, move and remove waypoints by hand. Set the cruise altitude, true airspeed, fuel
+  on board, people, cargo, departure time and an alternate, or tap **Sync from aircraft** to read fuel and payload from
+  the aircraft you have loaded. A nav log gives course, heading, distance, time and fuel to each waypoint and to towns
+  and airports along the way, and a Warnings tab says what is worth a second look. Nothing is enforced.
+- **Sends the route to your avionics.** From the tablet in the sim, **Send to avionics** hands the route and cruise
+  altitude to the aircraft's GPS or flight computer. Some aircraft's avionics don't take routes this way.
+- **A moving map.** Tap an airport, a station or a piece of airspace for its details. Fly Direct To anywhere, list the
+  nearest airports, measure with a ruler, and turn the map track up. Radar, airspace, terrain and airports can each be
+  switched on and off. A split screen under the map shows the flight plan, the flight from the side with terrain,
+  airspace and winds, the next waypoint, or the top of descent and the weather where you are.
+- **Airport pages.** Info, runways with the likely one for the wind, frequencies read from the sim, the current weather
+  report (METAR) and forecast (TAF), and the weather along your route. The weather is real-world; it matches the sim
+  when the sim uses live weather.
+- **A scratchpad.** Pads to type or sketch a clearance, the ATIS or anything else on.
+- **Logs every flight.** Path, times, fuel and landing rate. See any flight on a map with its altitude, height above
+  ground and speed along the way, add notes, and screenshots taken during a flight are added automatically. An Atlas
+  shows everywhere you have flown, and the Hangar has a map for each aircraft.
+- **An optional pause before top of descent,** so you have time to brief the approach.
+- **Passengers and cargo, if you want them.** Turn it on and wherever you park there are people and cargo to carry, paid
+  by how well you flew them. It never stops you flying. See [docs/PASSENGERS_AND_CARGO.md](docs/PASSENGERS_AND_CARGO.md).
 - **Works with AI assistants, if you want.** An optional, read-only connection lets apps like Claude Desktop answer "what am
   I flying over?" from your actual flight.
 
-![A flight over the Sierra colored by height above ground, with a note](docs/images/flight.png)
+![The Flight plan page: a route over airways from Guanajuato to Texas, listed by airway](docs/images/flight-plan.png)
 
-Everything stays on your computer. There are no accounts, and Journeys only connects to the internet for map tiles,
-updates and, unless you turn it off, weather. Weather is asked for by a rounded position, never your exact one.
+Everything stays on your computer. There are no accounts, and Journeys only connects to the internet for the map's
+terrain and radar pictures, updates and, unless you turn it off, weather. Weather is asked for by a rounded position,
+never your exact one.
 
 ## Getting started
 
@@ -56,32 +66,52 @@ middle of a flight.
 
 ### 2. Fly
 
-1. Start Microsoft Flight Simulator 2024 and load a flight. Journeys connects on its own; the top-right corner turns green
-   and says **Connected**.
-2. **Plan a Journey:** on the **Home** or **Journeys** tab, pick where you're starting and where you want to end up, and
-   choose your aircraft's numbers (a few presets are included). Journeys suggests the stops.
-3. **Fly the first leg.** Take off from the departure airport. Journeys records the flight automatically, no buttons to
-   press.
-4. **Land and park** (stop, then set the parking brake or shut down). The flight is logged, the leg is ticked off, and the
-   rest of the trip re-plans from wherever you actually landed. Your aircraft is saved where you left it.
-5. **Next time,** open Journeys first. **Home** shows your next leg and whether your aircraft is ready for it. If it isn't
-   where you left it, Journeys offers to put it back.
+1. Start Microsoft Flight Simulator 2024 and load a flight. Journeys connects on its own; the top-left corner changes
+   from **Waiting for the sim** to **On the ground**.
+2. **Plan a Journey:** open **Flights**. Pick where you're starting and where you want to end up, choose your aircraft's
+   starting numbers (a few presets are included), and press **Plan it**. Journeys suggests the stops. Later, the
+   **Journeys** button on the Flights page is where you plan another one or change this one's stops.
+3. **Plan the next flight:** press **Flight Plan** on the Flights page. Use **Autoroute** or **Edit** for the route, and
+   the **PERF** tab for altitude, fuel and who is aboard.
+4. **Fly it.** Press **Start Flight** for the Map page and take off from the departure airport. Journeys records the
+   flight automatically, no buttons to press.
+5. **Land and park** (stop, then set the parking brake or shut down). The flight is logged and ticked off, and the rest
+   of the Journey re-plans from wherever you actually landed. Your aircraft is saved where you left it.
+6. **Next time,** open Journeys first. The Map page shows your next flight and whether your aircraft is ready for it. If
+   it isn't where you left it, Journeys offers to put it back.
+
+### 3. Put Journeys on the tablet in your cockpit (optional)
+
+1. In Journeys, open **More**, then **Settings**, and turn on **Install Journeys on the sim's tablet**. Journeys copies
+   its tablet app into the sim's Community folder and keeps it current as Journeys updates.
+2. Restart the sim. Journeys appears as an app on the tablet in your aircraft.
+3. Keep Journeys running on your computer while you fly: the tablet gets everything it shows from it.
+
+The tablet shows the Map, Flight plan, Airports, Flights and Scratchpad pages, your latest flights and your aircraft.
+Planning a Journey, the full Logbook, the Hangar and Passengers and cargo are in the Journeys window.
 
 ### Good to know
 
 - **"No teleport" is on by default.** A flight is only logged if the aircraft takes off from where it last landed, so each
   aircraft's map is one continuous journey. Load it somewhere else and Journeys simply doesn't log that flight, and tells
   you why. Turn this off in **Settings** if you'd rather log everything.
-- **Your data** lives in `%APPDATA%\journeys`. **Settings → Your data → Back up now** copies all of it into one folder.
+- **Airways and RNAV routes use the sim's own navigation data.** Journeys reads the sim's waypoints the first time it sees
+  the sim running, and the airways near a flight the first time you route there, and keeps them on your computer. This
+  part needs Microsoft Flight Simulator 2024. VOR to VOR and Direct work without it.
+- **Your data** lives in `%APPDATA%\journeys`. **Settings → Data → Back up now** copies all of it into one folder.
   Updating or uninstalling never deletes it.
 - **Restoring an aircraft** works best with standard aircraft and the A2A Comanche. Some study-level aircraft keep their own
   state, and a few switches may not come back. Journeys tells you exactly what did and didn't restore.
 
 ### Troubleshooting
 
-- **Stuck on "Waiting for Microsoft Flight Simulator":** make sure MSFS 2024 is running and a flight is loaded (not just
-  the main menu). Journeys retries every few seconds.
-- **Maps are blank:** the map tiles come from the internet; check your connection or firewall.
+- **Stuck on "Waiting for the sim":** make sure MSFS 2024 is running and a flight is loaded (not just the main menu).
+  Journeys retries every few seconds.
+- **The map has no terrain or radar:** those pictures come from the internet; check your connection or firewall.
+  Borders, water, roads, airports and airspace are built in and draw without it.
+- **Journeys isn't on the sim's tablet:** the sim reads add-ons as it starts, so restart the sim after turning the
+  setting on. The Status line under the setting says if Journeys couldn't find the sim's Community folder.
+- **The tablet says "Desktop app not answering":** start Journeys on your computer and leave it running.
 - **Something else:** [open an issue](https://github.com/codyspate/journeys/issues) with what you did and what happened.
   A screenshot helps.
 
@@ -103,23 +133,30 @@ npm run dev        # start the app with hot reload
 | `npm run dev` | Runs the app; changes to the screens reload instantly |
 | `npm test` | Runs the unit tests (no sim needed) |
 | `npm run typecheck` | Checks types across the whole project |
+| `npm run build:efb` | Builds the tablet app for the sim into `out/efb/journeys-efb`, after checking the screens load in a stand-in for the sim's older browser |
 | `npm run dist` | Builds the Windows installer into `release/` without publishing it |
 
 Set `JOURNEYS_NO_SIM=1` to run a copy that never connects to the sim, handy for working on the app while you fly in
 another copy.
 
+While developing, the **Install Journeys on the sim's tablet** setting copies the tablet app from `out/efb`, so run
+`npm run build:efb` first. Journeys copies a new build over when it starts, and the sim picks it up the next time the
+sim starts.
+
 ### How the code is laid out
 
 | Folder | What's in it |
 | --- | --- |
-| `src/core` | The heart of the app, with no Electron or sim dependency: the trip planner, flight recorder, aircraft save and restore, terrain, top-of-descent. Unit-tested against fakes. **Start here.** |
-| `src/main` | Electron's main process: the SimConnect connection, SQLite storage, backups, updates, and the local endpoint for AI assistants. |
-| `src/renderer` | The screens (React). Maps use [MapLibre](https://maplibre.org/). |
+| `src/core` | The heart of the app, with no Electron or sim dependency: the Journey planner, routes over the sim's navigation data, flight recorder, aircraft save and restore, terrain, top-of-descent, and the passengers and cargo rules in `src/core/carry`. Unit-tested against fakes. **Start here.** |
+| `src/main` | Electron's main process: the SimConnect connection, reading the sim's navigation data, SQLite storage, weather, backups, updates, installing the tablet app, the local connection the sim's tablet talks to, and the local endpoint for AI assistants. |
+| `src/tablet` | The screens (React): every page, shown in the desktop window and on the sim's tablet. The shell is `app.tsx`. The map is drawn here from scratch, so it runs in the sim's older browser. |
+| `src/renderer` | The desktop window's entry point, which mounts the screens from `src/tablet`, and a few helpers they share. |
+| `efb` | The app the sim's tablet loads: a small shell that mounts the screens and hands routes to the avionics, and the script that packages it for the sim's Community folder. |
 | `src/shared` | Types shared by both sides. |
 | `src/preload` | The bridge between the screens and the main process. |
 | `mcp` | The MCP server that AI apps start to read your flights. |
-| `scripts` | Rebuild the airport, VOR, town and terrain data from their public sources. |
-| `resources` | The bundled airport and runway list, VOR list, town list and terrain grid. |
+| `scripts` | Rebuild the airport, VOR, town, terrain, map and airspace data from their public sources. |
+| `resources` | The bundled airport and runway list, VOR list, town list, terrain grid, map lines and airspace. |
 | `docs/SPEC.md` | The product spec: what Journeys is for and why. |
 
 ### Contributing
@@ -142,18 +179,27 @@ The workflow tests, builds and publishes the installer, and installed copies upd
 
 - Airports, runways, VORs and NDBs: [OurAirports](https://ourairports.com/data/) (public domain). Rebuild with
   `scripts/build-airports.mjs` and `scripts/build-navaids.mjs`.
-- Town names for nav log checkpoints: [GeoNames](https://www.geonames.org/) `cities5000`, licensed under
+- Town names on the map and for nav log checkpoints: [GeoNames](https://www.geonames.org/) `cities5000`, licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); trimmed to name, position, population and country. Rebuild with
   `scripts/build-places.mjs`.
-- Terrain: [GMTED2010](https://www.usgs.gov/coastal-changes-and-impacts/gmted2010) maximum elevation, USGS (public
-  domain). Coastlines and lakes: [Natural Earth](https://www.naturalearthdata.com/) (public domain). Rebuild with
-  `scripts/build-terrain.py`.
-- Maps: [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
-  contributors via [OpenMapTiles](https://openmaptiles.org/).
-- Airport weather reports: the [Aviation Weather Center](https://aviationweather.gov/) of the US National Weather
-  Service (public domain). Winds aloft: [Weather data by Open-Meteo.com](https://open-meteo.com/), licensed under
+- Terrain heights for planning: [GMTED2010](https://www.usgs.gov/coastal-changes-and-impacts/gmted2010) maximum
+  elevation, USGS (public domain). Coastlines and lakes: [Natural Earth](https://www.naturalearthdata.com/) (public
+  domain). Rebuild with `scripts/build-terrain.py`.
+- Maps: Journeys draws its own. Borders, lakes, rivers and main roads are made with
+  [Natural Earth](https://www.naturalearthdata.com/) (public domain); rebuild with `scripts/build-basemap.mjs`. The
+  shaded ground comes from [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) (Mapzen,
+  hosted on AWS), free to use with credit, fetched as you look at the map.
+- Airspace: [openAIP](https://www.openaip.net/), licensed under
+  [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): free to use with credit, not for commercial use.
+  That fits because Journeys is free and non-commercial. Rebuild with `scripts/build-airspace.mjs`.
+- Radar: [RainViewer](https://www.rainviewer.com/), fetched while real-world weather is on.
+- Airport weather reports and forecasts: the [Aviation Weather Center](https://aviationweather.gov/) of the US National
+  Weather Service (public domain). Winds aloft: [Weather data by Open-Meteo.com](https://open-meteo.com/), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), under its free terms for non-commercial use.
-- Sim connection: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL-3.0).
+- Waypoints, airways and airport frequencies: your own copy of Microsoft Flight Simulator 2024. Journeys reads them from
+  the running sim and keeps them on your computer. None of it is shipped with Journeys.
+- Sim connection: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL-3.0). The tablet app uses
+  Microsoft's `@microsoft/msfs-efb-api` and `@microsoft/msfs-sdk` (MIT).
 
 Microsoft Flight Simulator is a trademark of Microsoft. Journeys isn't affiliated with or endorsed by Microsoft.
 

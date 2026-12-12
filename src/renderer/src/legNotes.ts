@@ -1,7 +1,5 @@
 import type { Leg, RouteLimits } from '../../shared/journey'
 
-/** Water crossings shorter than this aren't worth mentioning on a leg. */
-export const MENTION_WATER_NM = 5
 export const feet = (value: number) => `${Math.round(value).toLocaleString()} ft`
 
 /** Plain notes about anything on a planned leg that goes past the player's settings. Informational only. */

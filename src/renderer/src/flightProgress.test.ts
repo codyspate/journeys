@@ -1,51 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { LiveSim } from '../../shared/airframe'
 import type { NavLogRow } from '../../shared/brief'
 import { DEFAULT_DESCENT, type Leg, type VorFix } from '../../shared/journey'
-import { descentAhead, homeMode, nextCheckpoint, routeProgress } from './flightProgress'
+import { descentAhead, nextCheckpoint, routeProgress } from './flightProgress'
 
 // On the equator one degree of longitude is 60 nm.
 const stop = (ident: string, lon: number) => ({ ident, name: ident, lat: 0, lon })
 const fix = (ident: string, lat: number, lon: number): VorFix => ({ ident, name: ident, type: 'VOR', freqMhz: 114, lat, lon, magVarDeg: 0 })
 const leg = { from: stop('AAA', 0), to: stop('BBB', 2), vorRoute: null } as unknown as Leg
-
-const live = (changes: Partial<LiveSim>): LiveSim => ({
-  connected: true,
-  aircraftKey: 'k',
-  aircraftName: 'Cessna',
-  lat: 0,
-  lon: 0,
-  onGround: true,
-  nearAirport: null,
-  headingTrue: 0,
-  trackTrue: null,
-  simLocalMin: null,
-  simZuluMin: null,
-  altFt: 0,
-  gsKts: 0,
-  paused: false,
-  flightId: null,
-  ...changes
-})
-
-describe('homeMode', () => {
-  it('is an overview with the sim off or no aircraft loaded', () => {
-    expect(homeMode(live({ connected: false }), leg)).toBe('overview')
-    expect(homeMode(live({ lat: null, lon: null }), leg)).toBe('overview')
-  })
-
-  it('is preflight on the ground at the leg start, and an overview anywhere else on the ground', () => {
-    expect(homeMode(live({ lon: 0.01 }), leg)).toBe('preflight')
-    expect(homeMode(live({ lon: 1 }), leg)).toBe('overview')
-    expect(homeMode(live({}), null)).toBe('overview')
-  })
-
-  it('is flying in the air, or while a flight is being logged on the ground', () => {
-    expect(homeMode(live({ onGround: false, lon: 1 }), leg)).toBe('flying')
-    expect(homeMode(live({ flightId: 'f' }), leg)).toBe('flying')
-    expect(homeMode(live({ onGround: false }), null)).toBe('flying')
-  })
-})
 
 describe('routeProgress', () => {
   it('measures along a direct leg', () => {

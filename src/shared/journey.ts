@@ -150,15 +150,8 @@ export interface RouteLimits {
   terrainClearanceFt: number
   maxAirportElevationFt: number | null
   maxWaterNm: number | null
-  /**
-   * Radio navigation: each leg is planned as a chain of VORs, and only stops reachable that way are chosen.
-   * The routed distance, not the straight line, has to fit the longest leg.
-   */
-  vorRoutes: boolean
-  /** Lets radio routes use NDBs as well as VORs, for aircraft with an ADF. */
+  /** Lets a flight's route use NDBs as well as VORs, for aircraft with an ADF. */
   useNdbs: boolean
-  /** The longest stretch a radio route flies out of reception of any station, on heading. 0: always in reception. */
-  maxRadioGapNm: number
 }
 
 export const NO_LIMITS: RouteLimits = {
@@ -168,9 +161,7 @@ export const NO_LIMITS: RouteLimits = {
   terrainClearanceFt: 1000,
   maxAirportElevationFt: null,
   maxWaterNm: null,
-  vorRoutes: false,
-  useNdbs: false,
-  maxRadioGapNm: 30
+  useNdbs: false
 }
 
 /** The optional pause before top of descent, an app-wide setting, so there's time to set up the arrival. */
@@ -225,11 +216,12 @@ export interface Leg {
   /** Shorter than your shortest leg. Informational only. */
   belowMinimum?: boolean
   /**
-   * With radio navigation on, the VORs to fly through in order. null means no VOR route fits your limits,
-   * so the leg is shown direct. Missing when radio navigation is off.
+   * The waypoints the player gave this leg, by hand or with Autoroute, in order. Missing when the leg is flown direct.
+   * A Journey doesn't route between its stops. Legs saved when it did can still carry a suggested route, or null where
+   * none was found, until they are next re-planned.
    */
   vorRoute?: VorFix[] | null
-  /** The radio route is the player's own, not the suggested one. */
+  /** The waypoints are the player's own. Set on every leg planned with waypoints now; missing on an older suggested route. */
   vorRouteChosen?: boolean
   /** The arrival is a stop the player chose. */
   pinned: boolean
@@ -253,7 +245,7 @@ export interface Journey {
   performance: Performance
   maxLegMinutes: number
   limits: RouteLimits
-  /** Radio routes the player set for particular legs, used whenever that leg is planned. */
+  /** Routes the player set for particular legs, by hand or with Autoroute, used whenever that leg is planned. */
   radioRoutes?: RadioRouteChoice[]
   /** What the player set for flying particular legs, in place of what Journeys suggests. */
   legPlans?: LegPlanChoice[]
@@ -319,7 +311,7 @@ export interface StationRef {
   fix?: Pick<VorFix, 'name' | 'type' | 'freqMhz' | 'magVarDeg' | 'airway'>
 }
 
-/** The player's own radio route for the leg between two airports, in place of the suggested one. */
+/** The player's own route for the leg between two airports: its waypoints, in order. */
 export interface RadioRouteChoice {
   from: string
   to: string
@@ -349,7 +341,7 @@ export type RouteEdit =
   | { kind: 'cruise'; from: string; to: string; cruiseFt: number | null }
   /** Sets some of one leg's flight options; a null clears that option. */
   | { kind: 'plan'; from: string; to: string; changes: { [K in keyof LegPlanOptions]?: LegPlanOptions[K] | null } }
-  /** Changes to one leg's radio route: leave a station out, add one by its ident, or go back to the suggestion. */
+  /** Changes to one leg's own route: leave a station out, add one by its ident, or clear it so the leg is direct again. */
   | { kind: 'radio-skip'; from: string; to: string; index: number }
   /**
    * `at` is where the new station goes among the leg's stations: 0 puts it first, their count puts it last,

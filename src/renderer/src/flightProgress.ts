@@ -1,4 +1,3 @@
-import type { LiveSim } from '../../shared/airframe'
 import type { NavLogRow } from '../../shared/brief'
 import type { DescentSettings, Leg } from '../../shared/journey'
 
@@ -28,20 +27,6 @@ function trackPosition(a: Point, b: Point, p: Point) {
   const cross = Math.asin(Math.sin(angular) * Math.sin(relative))
   const along = Math.acos(Math.min(1, Math.cos(angular) / Math.cos(cross))) * Math.sign(Math.cos(relative) || 1)
   return { alongNm: along * EARTH_NM, crossNm: Math.abs(cross) * EARTH_NM }
-}
-
-/** What Home is for right now: flying a leg, about to fly one, or looking at the bigger picture. */
-export type HomeMode = 'flying' | 'preflight' | 'overview'
-
-/**
- * In the air, or a flight being logged: flying. On the ground where the next leg starts: preflight.
- * Anything else, including the sim not running: overview.
- */
-export function homeMode(live: LiveSim, leg: Leg | null): HomeMode {
-  if (!live.connected || live.lat === null || live.lon === null) return 'overview'
-  if (live.onGround === false || live.flightId !== null) return 'flying'
-  if (leg && distanceNm(leg.from, { lat: live.lat, lon: live.lon }) <= 3) return 'preflight'
-  return 'overview'
 }
 
 export interface RouteProgress {
@@ -94,6 +79,3 @@ export function descentAhead(altFt: number, gsKts: number | null, toGoNm: number
   const toTodNm = toGoNm - descentNm
   return { descentNm, toTodNm, minutes: gsKts && gsKts > 30 ? (toTodNm / gsKts) * 60 : null, levelOffFt }
 }
-
-/** Minutes as h:mm. */
-export const clock = (minutes: number) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, '0')}`

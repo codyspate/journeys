@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, formatRate } from './money'
+import { formatMoney } from './money'
 
 describe('formatMoney', () => {
   it('writes cents as dollars with commas', () => {
@@ -11,12 +11,5 @@ describe('formatMoney', () => {
 
   it('marks money owed with a minus sign', () => {
     expect(formatMoney(-2000)).toBe('−$20.00')
-  })
-})
-
-describe('formatRate', () => {
-  it('writes basis points as a percentage', () => {
-    expect(formatRate(800)).toBe('8%')
-    expect(formatRate(725)).toBe('7.25%')
   })
 })

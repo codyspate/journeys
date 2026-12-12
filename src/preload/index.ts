@@ -8,7 +8,6 @@ function subscribe<T>(channel: string, listener: (value: T) => void): () => void
 }
 
 const api: JourneysApi = {
-  getStatus: () => ipcRenderer.invoke('status:get'),
   liveSim: () => ipcRenderer.invoke('sim:live'),
   resumeSim: () => ipcRenderer.invoke('sim:resume'),
   onStatus: (listener) => subscribe<SimStatus>('status:changed', listener),
@@ -27,7 +26,6 @@ const api: JourneysApi = {
   choosePhotoFolder: () => ipcRenderer.invoke('journal:chooseFolder'),
   onPhotosAdded: (listener) => subscribe('journal:photosAdded', listener),
   searchAirports: (query) => ipcRenderer.invoke('airports:search', query),
-  listAirports: () => ipcRenderer.invoke('airports:all'),
   listJourneys: () => ipcRenderer.invoke('journeys:list'),
   legBrief: (journeyId, legId) => ipcRenderer.invoke('journeys:brief', journeyId, legId),
   weatherHere: () => ipcRenderer.invoke('weather:here'),
@@ -48,7 +46,6 @@ const api: JourneysApi = {
   createJourney: (input) => ipcRenderer.invoke('journeys:create', input),
   openJourney: (id) => ipcRenderer.invoke('journeys:open', id),
   updateJourneySettings: (id, settings) => ipcRenderer.invoke('journeys:settings', id, settings),
-  hasTerrain: () => ipcRenderer.invoke('terrain:available'),
   editRoute: (id, edit) => ipcRenderer.invoke('journeys:edit', id, edit),
   renameJourney: (id, name) => ipcRenderer.invoke('journeys:rename', id, name),
   deleteJourney: (id) => ipcRenderer.invoke('journeys:delete', id),

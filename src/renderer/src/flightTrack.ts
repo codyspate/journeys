@@ -10,11 +10,6 @@ export const METRICS: { id: TrackMetric; label: string; unit: string }[] = [
   { id: 'gsKts', label: 'Groundspeed', unit: 'kt' }
 ]
 
-/** One blue, dark for low values and light for high, so it reads on the dark map. Checked with the dataviz validator. */
-export const RAMP = ['#256abf', '#5598e7', '#9ec5f4', '#cde2fb']
-/** Enough color stops for a smooth line without a huge style expression. */
-const MAX_STOPS = 400
-
 export interface PlottedPoint {
   t: number
   /** Sim time since the flight started, or null if unknown. */
@@ -98,51 +93,4 @@ export function buildTrack(raw: TrackPoint[], landings: LandingRecord[] = []): F
       [Math.max(...lons), Math.max(...lats)]
     ]
   }
-}
-
-const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-
-/** The ramp color for a value, blending between neighboring steps. */
-export function rampColor(value: number, [low, high]: [number, number]): string {
-  const position = Math.min(1, Math.max(0, (value - low) / (high - low))) * (RAMP.length - 1)
-  const step = Math.min(RAMP.length - 2, Math.floor(position))
-  const f = position - step
-  const [a, b] = [channels(RAMP[step]), channels(RAMP[step + 1])]
-  return `#${a.map((c, i) => Math.round(c + (b[i] - c) * f).toString(16).padStart(2, '0')).join('')}`
-}
-
-/** A MapLibre line-gradient that colors the line by the chosen measure along its length. */
-export function gradientExpression(track: FlightTrack, metric: TrackMetric): unknown[] {
-  const every = Math.max(1, Math.ceil(track.points.length / MAX_STOPS))
-  const stops: unknown[] = []
-  let last = -1
-  track.points.forEach((p, i) => {
-    if (i % every !== 0 && i !== track.points.length - 1) return
-    // Stops must strictly increase; time spent parked adds no distance.
-    if (p.progress <= last) return
-    stops.push(p.progress, rampColor(p[metric], track.domain[metric]))
-    last = p.progress
-  })
-  if (stops[0] !== 0) stops.unshift(0, rampColor(track.points[0][metric], track.domain[metric]))
-  return ['interpolate', ['linear'], ['line-progress'], ...stops]
-}
-
-/** The recorded point closest to a place on the map. */
-export function nearestPoint(track: FlightTrack, lon: number, lat: number): PlottedPoint {
-  const scale = Math.cos((lat * Math.PI) / 180)
-  let best = track.points[0]
-  let bestDistance = Infinity
-  for (const p of track.points) {
-    const d = Math.hypot((p.lon - lon) * scale, p.lat - lat)
-    if (d < bestDistance) {
-      bestDistance = d
-      best = p
-    }
-  }
-  return best
-}
-
-export function formatMetric(metric: TrackMetric, value: number): string {
-  const unit = METRICS.find((m) => m.id === metric)!.unit
-  return `${Math.round(value).toLocaleString()} ${unit}`
 }

@@ -21,7 +21,7 @@ import {
 import type { AirportIndex } from './airports'
 import { distanceNm } from './recorder'
 import type { Terrain } from './terrain'
-import { isNdb, receptionNm, toFix, VorRouter, type VorRoute } from './vor'
+import { isNdb, receptionNm, toFix, type VorRoute } from './vor'
 
 const EARTH_NM = 3440.065
 const SAME_PLACE_NM = 5
@@ -123,20 +123,10 @@ export function planStops(from: Stop, to: Stop, airports: Airport[], settings: J
   return planSegment(from, to, airports, settings, terrain, vors).stops
 }
 
-/** VORs that could help between two points: near the line, allowing for how far they reach. */
-function vorsNear(from: Stop, to: Stop, vors: Vor[], widthNm: number): Vor[] {
-  const total = distanceNm(from.lat, from.lon, to.lat, to.lon)
-  const margin = widthNm + 130
-  return vors.filter((vor) => {
-    const { alongNm, crossNm } = trackPosition(from, to, vor)
-    return crossNm <= margin && alongNm > -margin && alongNm < total + margin
-  })
-}
-
 interface Segment {
   stops: Stop[]
-  /** One per leg with radio navigation on, in order; undefined when it's off. */
-  routes?: (VorRoute | null)[]
+  /** The player's own route for the leg, when the stretch is one leg that has one; undefined otherwise. */
+  routes?: VorRoute[]
 }
 
 /** Within this of where a station was chosen counts as the same station. */
@@ -154,7 +144,7 @@ function chosenRoute(from: Stop, to: Stop, choice: RadioRouteChoice, vors: Vor[]
   })
   const points = [from, ...fixes, to]
   const distanceNm = points.slice(1).reduce((sum, p, i) => sum + between(points[i], p), 0)
-  return { fixes, distanceNm, chosen: true }
+  return { fixes, distanceNm }
 }
 
 /** How wide, either side, a stretch is searched again when the usual corridor leaves a leg too long to fly. */
@@ -170,7 +160,7 @@ function planSegment(from: Stop, to: Stop, airports: Airport[], settings: Journe
   const first = planCorridor(from, to, airports, settings, corridorWidth(limit), terrain, vors, radioRoutes)
   const points = [from, ...first.stops, to]
   const stops: Stop[] = []
-  const routes: (VorRoute | null)[] = []
+  const routes: VorRoute[] = []
   for (let i = 0; i < points.length - 1; i++) {
     const [a, b] = [points[i], points[i + 1]]
     let part: Segment = { stops: [], routes: first.routes ? [first.routes[i]] : undefined }
@@ -227,45 +217,12 @@ function planCorridor(
     const over = Math.max(0, highestFt - giveUp.aboveFt) / FEET_PER_STOP + Math.max(0, longestWaterNm - giveUp.waterNm) / WATER_NM_PER_STOP
     return remember(cache.excess, key, over)
   }
-  // The app keeps this off (see main/journeys.ts): a Journey is its departure, stops and destination, and a flight
-  // gets waypoints only when the player autoroutes or edits the next one (kept in radioRoutes).
-  const routed = limits.vorRoutes
-  // Terminal NDBs are compass locators for approaches, too weak to navigate between.
-  const stations =
-    routed && vors
-      ? vorsNear(
-          from,
-          to,
-          vors.filter((v) => (isNdb(v) ? limits.useNdbs && v.serviceClass !== 'T' : true)),
-          width + limits.maxRadioGapNm
-        )
-      : []
-  const routerFor = (searchNm: number) =>
-    new VorRouter(stations, {
-      altitudeFt: limits.maxAltitudeFt,
-      maxGapNm: limits.maxRadioGapNm,
-      searchNm,
-      segmentOk: (a, b) => !checksTerrain || !breaksLimits(a, b),
-      keyOf: stopKey
-    })
-  const router = routed && vors ? routerFor(limit) : null
-  // The player's own route for exactly this leg is kept even with radio routes off, so waypoints can be added to any flight.
+  // A Journey is its departure, stops and destination. A leg has waypoints only when the player autoroutes or
+  // edits it (kept in radioRoutes), and then it is kept as it is, with no stops added.
   const ownRoute = vors ? radioRoutes.find((c) => c.from === from.ident && c.to === to.ident) : undefined
   if (ownRoute) return { stops: [], routes: [chosenRoute(from, to, ownRoute, vors!, limits.maxAltitudeFt)] }
-  // Further out, only for drawing a route to a stop the player chose that's past the longest leg.
-  let further: VorRouter | null = null
-  // A leg the player gave their own radio route to keeps it.
-  const legRoute = (a: Stop, b: Stop) => {
-    const choice = radioRoutes.find((c) => c.from === a.ident && c.to === b.ident)
-    return choice && vors ? chosenRoute(a, b, choice, vors, limits.maxAltitudeFt) : router!.route(a, b)
-  }
-  const routeFor = (a: Stop, b: Stop) => router && (legRoute(a, b) ?? (further ??= routerFor(limit * 1.5)).route(a, b))
-  const withRoutes = (stops: Stop[]): Segment => (router ? { stops, routes: [from, ...stops].map((stop, i) => routeFor(stop, [...stops, to][i])) } : { stops })
 
-  if (router) {
-    const direct = legRoute(from, to)
-    if (direct && direct.distanceNm <= limit) return { stops: [], routes: [direct] }
-  } else if (total <= limit && (!checksTerrain || !breaksLimits(from, to))) return { stops: [] }
+  if (total <= limit && (!checksTerrain || !breaksLimits(from, to))) return { stops: [] }
 
   const candidates = airports
     .filter((a) => a.ident !== from.ident && a.ident !== to.ident && usable(a, performance, limits))
@@ -288,26 +245,6 @@ function planCorridor(
     for (let j = i - 1; j >= 0; j--) {
       if (j < i - 1 && nodes[i].along - nodes[j].along > limit * SEARCH_WINDOW) break
       const d = distanceNm(nodes[j].stop.lat, nodes[j].stop.lon, nodes[i].stop.lat, nodes[i].stop.lon)
-      if (router) {
-        // A radio route is never shorter than the straight line, so most hops are ruled out before routing.
-        // A leg with no radio route costs far more than an extra stop, but is still planned like any other,
-        // so where there are no VORs the plan falls back to sensible direct legs.
-        const legCost = (nm: number) => {
-          let edge = nm <= limit ? 1 + 0.3 * (1 - nm / limit) ** 2 + nodes[i].quality * 0.2 : GAP_COST + nm
-          if (limits.minLegNm !== null && nm < limits.minLegNm && !(j === 0 && i === last)) edge += 0.5 + 2 * (1 - nm / limits.minLegNm)
-          return edge
-        }
-        let edge = 2 * GAP_COST + legCost(d)
-        if (d <= limit && cost[j] + 1 + nodes[i].quality * 0.2 < cost[i]) {
-          const routed = legRoute(nodes[j].stop, nodes[i].stop)
-          if (routed && routed.distanceNm <= limit) edge = legCost(routed.distanceNm)
-        }
-        if (cost[j] + edge < cost[i]) {
-          cost[i] = cost[j] + edge
-          previous[i] = j
-        }
-        continue
-      }
       // An over-long hop is only chosen when geography leaves nothing else, such as an ocean.
       let edge = d <= limit ? 1 + 0.3 * (1 - d / limit) ** 2 + nodes[i].quality * 0.2 : GAP_COST + d
       if (limits.minLegNm !== null && d < limits.minLegNm && !(j === 0 && i === last)) edge += 0.5 + 2 * (1 - d / limits.minLegNm)
@@ -329,10 +266,10 @@ function planCorridor(
 
   const stops: Stop[] = []
   for (let at = previous[nodes.length - 1]; at > 0; at = previous[at]) stops.unshift(nodes[at].stop)
-  return withRoutes(stops)
+  return { stops }
 }
 
-/** Terrain and water along every stretch of a radio route, taken together. */
+/** Terrain and water along every stretch of a leg's own route, taken together. */
 function routeConditions(from: Stop, to: Stop, route: VorRoute, settings: JourneySettings, terrain: Terrain | undefined) {
   const points: Stop[] = [from, ...route.fixes.map((f) => ({ ident: f.ident, name: f.name, lat: f.lat, lon: f.lon })), to]
   const parts = points.slice(1).map((point, i) => legConditions(points[i], point, settings, terrain))
@@ -345,7 +282,7 @@ function routeConditions(from: Stop, to: Stop, route: VorRoute, settings: Journe
   }
 }
 
-function buildLeg(from: Stop, to: Stop, settings: JourneySettings, terrain: Terrain | undefined, pinned: boolean, index: number, route?: VorRoute | null): Leg {
+function buildLeg(from: Stop, to: Stop, settings: JourneySettings, terrain: Terrain | undefined, pinned: boolean, index: number, route?: VorRoute): Leg {
   const { performance, maxLegMinutes, limits } = settings
   const distance = route ? route.distanceNm : distanceNm(from.lat, from.lon, to.lat, to.lon)
   const minutes = (distance / performance.cruiseKts) * 60
@@ -361,8 +298,7 @@ function buildLeg(from: Stop, to: Stop, settings: JourneySettings, terrain: Terr
     beyondSession: minutes > maxLegMinutes + 0.5 || (limits.maxLegNm !== null && distance > limits.maxLegNm + 0.5),
     belowMinimum: limits.minLegNm !== null && distance < limits.minLegNm - 0.5,
     ...(route ? routeConditions(from, to, route, settings, terrain) : legConditions(from, to, settings, terrain)),
-    ...(route !== undefined && { vorRoute: route ? route.fixes : null }),
-    ...(route?.chosen && { vorRouteChosen: true }),
+    ...(route && { vorRoute: route.fixes, vorRouteChosen: true }),
     pinned,
     confidence: index < FIRM_LEGS ? 'firm' : 'tentative',
     flightId: null,
@@ -426,7 +362,6 @@ export function checkSettings(settings: JourneySettings): JourneySettings {
     [limits.maxWaterNm, 'Longest water crossing']
   ]
   for (const [value, label] of optional) if (value !== null) positive(value, label)
-  notNegative(limits.maxRadioGapNm, 'Longest gap out of reception')
   if (limits.minLegNm !== null && limits.minLegNm >= maxLegNm(settings)) {
     throw new Error('Shortest leg needs to be less than the longest leg this aircraft can fly.')
   }
@@ -577,9 +512,8 @@ function checkedStations(stations: unknown): StationRef[] {
   })
 }
 
-/** Sets, or with null clears, the player's own radio route for one leg. */
 /**
- * Sets, or with null clears, the player's own radio route for one leg. Only one leg leaves any airport,
+ * Sets, or with null clears, the player's own route for one leg. Only one leg leaves any airport,
  * so a route chosen earlier from the same departure, to a stop no longer planned, is dropped.
  */
 function withRadioRoute(journey: Journey, from: string, to: string, stations: StationRef[] | null): Journey {
@@ -589,8 +523,8 @@ function withRadioRoute(journey: Journey, from: string, to: string, stations: St
 
 /**
  * Makes a leg's arrival one of the player's stops, so the leg they just changed the route of stays as it
- * is when the Journey re-plans. Otherwise a new route can tip the planner to another stop, and that leg
- * would get a fresh suggestion.
+ * is when the Journey re-plans. Otherwise a new route can tip the planner to another stop, and the route
+ * would no longer belong to any leg.
  */
 function keepStop(journey: Journey, stop: Stop): Journey {
   if (stop.ident === journey.destination.ident || journey.via.some((v) => v.ident === stop.ident)) return journey
@@ -606,10 +540,11 @@ function editRadioRoute(journey: Journey, edit: RadioEdit, vors: Vor[]): Journey
   if (edit.kind === 'radio-reset') return withRadioRoute(journey, edit.from, edit.to, null)
   const leg = journey.legs.find((l) => l.status === 'planned' && l.from.ident === edit.from && l.to.ident === edit.to)
   if (!leg) throw new Error(`${edit.from} to ${edit.to} isn't a leg you still have to fly.`)
-  const current = (leg.vorRoute ?? []).map(refOf)
-  // With radio routes off a leg has no stations of its own, so one left with none is simply back as it was.
+  // Only the player's own waypoints count. A leg saved when Journeys still suggested routes can carry one it never chose.
+  const current = (leg.vorRouteChosen ? (leg.vorRoute ?? []) : []).map(refOf)
+  // A leg left with no waypoints is simply direct again, with nothing kept for it.
   const chosen = (stations: StationRef[]) =>
-    stations.length === 0 && !journey.limits.vorRoutes ? withRadioRoute(journey, edit.from, edit.to, null) : keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
+    stations.length === 0 ? withRadioRoute(journey, edit.from, edit.to, null) : keepStop(withRadioRoute(journey, edit.from, edit.to, stations), leg.to)
   const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
 
   if (edit.kind === 'radio-direct') return chosen([])

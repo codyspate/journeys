@@ -1,7 +1,6 @@
 # Passengers and cargo: Vision
 
-Status: **built through P4** on the `company-mode` branch: carrying, comfort, procedures, demand, reputation and
-story. Tuning (P5) and cabin sound are still to come. It replaced an earlier plan for a company-management mode, which
+Status: **built through P4**: carrying, comfort, procedures, demand, reputation and story. Tuning (P5) and cabin sound are still to come. It replaced an earlier plan for a company-management mode, which
 was removed; section 9 says what was kept. Section 12 says how the build differs from this page's first draft.
 
 ## 1. The idea
@@ -30,16 +29,16 @@ Nothing is copied from another product: no data, formulas, names or assets.
 
 ## 3. How it plays
 
-1. **Parked, you open "Who's going where".** Today's people and cargo at this airport, each with where they are going,
-   what they weigh, the fare, why they are traveling, and how far off your Journey's next stop that is. A map beside
-   the list draws a line to each destination, to the parties already with you, and to your Journey's next stop.
-   Clicking a line opens that offer's card on the map, where it can be taken too.
+1. **Parked, you open Passengers and cargo, under More.** Its Offers tab lists today's people and cargo at this
+   airport, each with where they are going, what they weigh, the fare, why they are traveling, and how far that is
+   from your Journey's next stop. A map with the list draws a line to each destination. Picking an offer shows it in
+   full, with the button to take it along.
 2. **You take what suits you.** Several parties can share the aircraft while seats and payload allow.
-3. **You load.** The app sets the weights in the sim, or you load in the sim and the app checks.
-4. **You fly.** A small, quiet reading shows how the cabin is doing.
+3. **You load.** On the Aboard tab, the app sets the weights in the sim, or you load in the sim and the app checks.
+4. **You fly.** A small, quiet reading on the Map page shows how the cabin is doing.
 5. **You park.** Each party on board either has arrived, or you choose: carry on with them, or let them off here.
-6. **The report.** Line by line: comfort, timeliness, what was deducted and why, the fare paid, the flight's costs, and
-   what it did to your reputation here.
+6. **The report.** On the Flights tab, line by line: comfort, timeliness, what was deducted and why, the fare paid,
+   the flight's costs, and what it did to your reputation here. The Books tab keeps the money behind it.
 
 ## 4. Who wants to go where
 
@@ -127,7 +126,7 @@ offer board and its daily cache, fitting a load to an aircraft, payload loading 
 and landing fees, and the rule that a cut-short flight never counts.
 
 **Removed:** the app-wide mode switch and its forced settings, company setup, renting, leasing and buying, wear, the
-shop, depreciation, loans, the company clock, and hired pilots. The code is gone from the branch and lives only in its
+shop, depreciation, loans, the company clock, and hired pilots. The code is gone and lives only in the repository's
 history. A `company.db` left in a profile by an earlier build is never opened and never deleted.
 
 **Changed:** deleting a flight is blocked only when it carried a paid load. Deleting any other flight also takes its
@@ -139,7 +138,7 @@ P1 to P4 are built.
 
 | | Goal | Done when |
 |---|---|---|
-| **P1** | Carry and be paid, inside Journeys | The setting, "Who's going where" on any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. |
+| **P1** | Carry and be paid, inside Journeys | The setting, the offers for any parked aircraft, taking several parties, loading, the outcomes in section 6, fares and costs in the ledger, a Journey's account. |
 | **P2** | Comfort and procedures | A live comfort score per party, the kinds of traveler and cargo, procedure lines for what applies to the aircraft, and the line-by-line report. |
 | **P3** | Demand and reputation | Offers drawn from likely travel and shipping, part-way rides, and reputation by place. |
 | **P4** | Story | Each party's reason for traveling, and who was carried written into the logbook and the Journey. |
@@ -150,13 +149,18 @@ P1 to P4 are built.
 
 - **How the app knows how far an aircraft goes and what runway it needs.** Seats and load are read from the sim
   (section 12). Range and runway still come from a short list of kinds, guessed from the aircraft's name.
-- **Whether reputation should also have one overall figure,** for showing on Home.
+- **Whether reputation should also have one overall figure,** to show at a glance.
 - **What money might be for later.** Nothing yet, by choice.
 
 ## 12. How it was built
 
 Where the code is: rules in `src/core/carry` (every number in `tuning.ts`), storage and wiring in `src/main/carry.ts`,
-screens in `src/renderer/src/carry`. It keeps its own file, `carrying.db`, which backups include.
+screens in `src/tablet/carry.tsx`. It keeps its own file, `carrying.db`, which backups include.
+
+The screens are one page, Passengers and cargo, under More in the desktop window, with four tabs: Offers, Aboard,
+Flights and Books. With carrying on, the Map page also carries a card with the cabin reading in flight, the latest
+report, and who is with you. The tablet in the sim shows only the cabin reading, on its Map page; taking, loading and
+letting off are done in the desktop window.
 
 Choices made while building, each small and easy to change:
 

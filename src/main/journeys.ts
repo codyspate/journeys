@@ -16,9 +16,12 @@ import type { LogbookFlight, TelemetrySample } from '../shared/logbook'
 
 const REACH_INTERVAL_MS = 10_000
 
-// A Journey is its departure, its stops and its destination. It doesn't work out a route between stops any more:
-// waypoints come only from Autoroute or Edit on the next flight. So the old setting for that is always off.
-const noRouting = <T extends { limits?: RouteLimits }>(value: T): T => (value.limits ? { ...value, limits: { ...value.limits, vorRoutes: false } } : value)
+// Only the limits there are now. Journeys saved when a Journey could route between its stops still carry
+// the settings for that; they are left out.
+const limitsOf = (saved: Partial<RouteLimits> | undefined): RouteLimits => {
+  const all: RouteLimits = { ...NO_LIMITS, ...saved }
+  return Object.fromEntries(Object.keys(NO_LIMITS).map((key) => [key, all[key as keyof RouteLimits]])) as unknown as RouteLimits
+}
 
 // Older Journeys have no avoid list or route limits.
 const parseJourney = (data: unknown): Journey => {
@@ -26,7 +29,7 @@ const parseJourney = (data: unknown): Journey => {
   return {
     ...journey,
     avoid: journey.avoid ?? [],
-    limits: { ...NO_LIMITS, ...journey.limits, vorRoutes: false }
+    limits: limitsOf(journey.limits)
   } as Journey
 }
 
@@ -34,7 +37,7 @@ function loadVors(path: string): Vor[] {
   try {
     return vorsFromRows(JSON.parse(readFileSync(path, 'utf8')) as VorRow[])
   } catch (e) {
-    console.warn('VOR data unavailable; radio navigation routes are off.', e)
+    console.warn('VOR data unavailable; stations cannot be added to a route by ident.', e)
     return []
   }
 }
@@ -116,7 +119,7 @@ export class JourneyService {
   }
 
   create(input: CreateJourneyInput): Journey {
-    return this.save(createJourney(noRouting(input), this.airports, randomUUID(), Date.now(), this.terrain, this.vors))
+    return this.save(createJourney(input, this.airports, randomUUID(), Date.now(), this.terrain, this.vors))
   }
 
   /** Opening also refreshes the plan, so Journeys made before terrain data existed get it. */
@@ -127,7 +130,7 @@ export class JourneyService {
   }
 
   updateSettings(id: string, settings: JourneySettings): Journey {
-    return this.save(updateSettings(this.get(id), noRouting(settings), this.airports.all, this.terrain, this.vors))
+    return this.save(updateSettings(this.get(id), settings, this.airports.all, this.terrain, this.vors))
   }
 
   edit(id: string, edit: RouteEdit): Journey {
