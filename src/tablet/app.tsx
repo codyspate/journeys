@@ -274,7 +274,10 @@ export function EfbApp({
     ['Desktop app', live.failed ? 'Not answering' : live.value ? 'Answering' : 'Not asked yet'],
     ['Sim', sim.connected ? 'Connected' : 'Not connected'],
     ['Page', location.origin],
-    ['Screen', `${holder.current?.clientWidth ?? 0} x ${holder.current?.clientHeight ?? 0}, covered ${covered.top} top, ${covered.bottom} bottom, window ${window.innerWidth} x ${window.innerHeight}`],
+    [
+      'Screen',
+      `${holder.current?.clientWidth ?? 0} x ${holder.current?.clientHeight ?? 0}, covered ${covered.top} top, ${covered.bottom} bottom, window ${window.innerWidth} x ${window.innerHeight}`
+    ],
     ['Font', holder.current ? getComputedStyle(holder.current).fontFamily : ''],
     ['Characters', 'dot [·] degree [°] arrow [→] dash [—]'],
     ['Browser', navigator.userAgent]
