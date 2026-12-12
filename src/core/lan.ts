@@ -2,76 +2,44 @@
  * Journeys on other devices on the same network: the rules for who may look. Pure, so they can be tested; the
  * server that applies them is src/main/lan.ts.
  *
- * A device is let in once it gives the six-digit code shown in Settings. It is then handed a pass (a long random
- * value kept in a cookie) that every later request must carry. Making a new code throws away the old pass, so
- * every device has to give the new code.
+ * There is no code or password: with the setting on, any device on the home network may open Journeys. What keeps
+ * it to the home network is that only callers with a home-network address are answered, only under an address
+ * that is this computer's own, and only for Journeys' own page.
  */
 
 /** Where other devices find Journeys. Next to the port the sim's tablet uses on this computer. */
 export const LAN_PORT = 19742
 
-/** The name of the cookie the pass is kept in. */
-export const PASS_COOKIE = 'journeys_pass'
-
-/** A six-digit code from a source of whole numbers below a limit, such as node's crypto.randomInt. */
-export function newCode(randomBelow: (limit: number) => number): string {
-  return String(randomBelow(1_000_000)).padStart(6, '0')
+/**
+ * Whether a caller's address is one a home network, this computer itself or a private link such as Tailscale
+ * hands out. Anything else is the open internet, which is never answered.
+ */
+export function homeAddress(address: string | undefined): boolean {
+  if (!address) return false
+  let text = address.toLowerCase()
+  if (text.indexOf('::ffff:') === 0) text = text.slice(7)
+  if (text === '::1') return true
+  if (text.indexOf(':') >= 0) return /^f[cd]/.test(text) || /^fe[89ab]/.test(text)
+  const parts = text.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !(part >= 0 && part <= 255) || Math.floor(part) !== part)) return false
+  const [a, b] = parts
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127)
 }
 
-/** Whether two secrets are the same, taking as long for a near miss as for a wild guess. */
-export function sameSecret(given: unknown, real: string): boolean {
-  if (typeof given !== 'string' || !real) return false
-  let differ = given.length ^ real.length
-  for (let i = 0; i < real.length; i++) differ |= (given.charCodeAt(i % (given.length || 1)) || 0) ^ real.charCodeAt(i)
-  return differ === 0
-}
-
-/** One cookie's value out of a request's Cookie header. */
-export function cookieValue(header: string | undefined, name: string): string | null {
-  if (!header) return null
-  for (const part of header.split(';')) {
-    const at = part.indexOf('=')
-    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim()
-  }
-  return null
-}
-
-/** How many wrong codes one device may give before it has to wait, and for how long. */
-const TRIES = 5
-const WAIT_MS = 60_000
-/** Wrong codes from everyone together before all new devices wait: a guard against many guessers at once. */
-const TRIES_BY_ALL = 40
-
-/** Counts wrong codes, so the code can't be found by trying them all. */
-export class PairingGuard {
-  private byDevice = new Map<string, { wrong: number; until: number }>()
-  private all = { wrong: 0, until: 0 }
-
-  /** How long this device still has to wait before trying a code, in ms. 0 when it may try now. */
-  waitMs(device: string, now: number): number {
-    const own = this.byDevice.get(device)
-    return Math.max(0, (own?.until ?? 0) - now, this.all.until - now)
-  }
-
-  wrong(device: string, now: number): void {
-    const own = this.byDevice.get(device) ?? { wrong: 0, until: 0 }
-    own.wrong++
-    if (own.wrong >= TRIES) {
-      own.wrong = 0
-      own.until = now + WAIT_MS
-    }
-    this.byDevice.set(device, own)
-    if (++this.all.wrong >= TRIES_BY_ALL) {
-      this.all.wrong = 0
-      this.all.until = now + WAIT_MS
-    }
-    // Never grows without end, whoever is knocking.
-    if (this.byDevice.size > 500) this.byDevice.clear()
-  }
-
-  right(device: string): void {
-    this.byDevice.delete(device)
-  }
+/**
+ * Whether the name a browser used to reach Journeys is one that can only mean this computer on a home network: a
+ * home-network address, or a plain local name. A web site elsewhere can point its own name at a home address to
+ * reach in through a visitor's browser; refusing every other name stops that.
+ */
+export function ownName(host: string | undefined): boolean {
+  if (!host) return false
+  const name = host
+    .toLowerCase()
+    .replace(/:\d+$/, '')
+    .replace(/^\[|\]$/g, '')
+  if (homeAddress(name)) return true
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(name)) return false
+  return name.indexOf('.') < 0 || /\.(local|lan|home|internal|home\.arpa|ts\.net)$/.test(name)
 }
 
 /**

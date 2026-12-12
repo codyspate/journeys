@@ -32,8 +32,6 @@ function call(method: string, args: unknown[]): Promise<unknown> {
           error?: string
         }
         if (request.status === 200) resolve(answer.result)
-        // The code was changed on the computer: back to the page that asks for it.
-        else if (request.status === 401 && REMOTE) location.reload()
         else reject(new Error(answer.error ?? `The desktop app answered ${request.status}.`))
       } catch {
         reject(new Error(`The desktop app answered ${request.status} with something unreadable.`))

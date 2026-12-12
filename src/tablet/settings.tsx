@@ -424,9 +424,10 @@ function About() {
     <>
       <Card title="Journeys EFB">
         <p className="st-hint st-lead">
-          A free electronic flight bag for flight simulation, with multi-flight Journeys. For flight simulation only. Nothing in Journeys is for planning or flying a real aircraft: its charts, airspace, weather and numbers are not checked for real-world use.
-          Copyright © 2026 Cody Spate. Journeys is free software under the GNU General Public License, version 3 or later, and comes with no warranty. Source code, the full license
-          and releases are at <Link href="https://github.com/codyspate/journeys">github.com/codyspate/journeys</Link>.
+          A free electronic flight bag for flight simulation, with multi-flight Journeys. For flight simulation only. Nothing in Journeys is for planning or flying a real aircraft:
+          its charts, airspace, weather and numbers are not checked for real-world use. Copyright © 2026 Cody Spate. Journeys is free software under the GNU General Public License,
+          version 3 or later, and comes with no warranty. Source code, the full license and releases are at{' '}
+          <Link href="https://github.com/codyspate/journeys">github.com/codyspate/journeys</Link>.
         </p>
       </Card>
       <Card title="Data credits">
@@ -521,28 +522,17 @@ function OtherDevices({ on, onChange }: { on: boolean; onChange: (on: boolean) =
     <Card title="Other devices" aside={on ? 'On' : 'Off'}>
       <Setting
         label="Open Journeys on other devices on this network"
-        hint="Look in on a flight from your phone or another computer: the map, the flight plan and the rest, in a browser. Only on your own network, only while Journeys is running here, and only for devices that give the code below."
+        hint="Look in on a flight from your phone or another computer: the map, the flight plan and the rest, in a browser. Only on your own network and only while Journeys is running here. There is no code: while this is on, anyone on your network can open Journeys and change what the tablet can change."
         on={on}
         onChange={onChange}
       />
       {on && state?.problem && <p className="st-note">{state.problem}</p>}
       {on && state?.on && !first && <p className="st-note">This computer isn't on a network right now.</p>}
       {on && state?.on && first && <Row label="Open in a browser" value={first.replace('http://', '')} />}
-      {on && state?.on && others.length > 0 && <Row label={others.length === 1 ? 'Or, on another network card' : 'Or, on other network cards'} value={others.map((url) => url.replace('http://', '')).join(', ')} />}
-      {on && state?.on && <Row label="Code" value={`${state.code.slice(0, 3)} ${state.code.slice(3)}`} />}
-      {on && state?.on && (
-        <>
-          <p className="st-hint">
-            Windows may ask once whether to let Journeys through its firewall; choose private networks. A device is asked for the code the first time. Make a new code to turn away every device that
-            has it.
-          </p>
-          <div className="st-actions">
-            <button type="button" className="st-quiet" onClick={() => void window.journeys.lanNewCode().then(setState)}>
-              New code
-            </button>
-          </div>
-        </>
+      {on && state?.on && others.length > 0 && (
+        <Row label={others.length === 1 ? 'Or, on another network card' : 'Or, on other network cards'} value={others.map((url) => url.replace('http://', '')).join(', ')} />
       )}
+      {on && state?.on && <p className="st-hint">Windows may ask once whether to let Journeys through its firewall; choose private networks.</p>}
     </Card>
   )
 }

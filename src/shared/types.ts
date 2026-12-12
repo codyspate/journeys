@@ -26,14 +26,10 @@ export interface BackupManifest {
   carrying?: boolean
 }
 
-export const CATEGORIES =['position', 'fuel', 'controls', 'electrical', 'lights', 'custom'] as const
+export const CATEGORIES = ['position', 'fuel', 'controls', 'electrical', 'lights', 'custom'] as const
 export type Category = (typeof CATEGORIES)[number]
 
-export type RestoreMethod =
-  | { kind: 'position' }
-  | { kind: 'set' }
-  | { kind: 'toggle'; event: string; value?: number }
-  | { kind: 'value-event'; event: string }
+export type RestoreMethod = { kind: 'position' } | { kind: 'set' } | { kind: 'toggle'; event: string; value?: number } | { kind: 'value-event'; event: string }
 
 export interface StateVar {
   id: string
@@ -218,6 +214,4 @@ export interface JourneysApi {
   efbInstallState(): Promise<EfbInstallState>
   /** Journeys on other devices on this network: whether it is listening, where, and the code to give. */
   lanState(): Promise<LanState>
-  /** Makes a new code, so every device has to give it again. */
-  lanNewCode(): Promise<LanState>
 }

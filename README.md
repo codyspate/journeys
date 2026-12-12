@@ -45,7 +45,7 @@ weather and numbers are not checked for real-world use.
 - **Passengers and cargo, if you want them.** Turn it on and wherever you park there are people and cargo to carry, paid
   by how well you flew them. It never stops you flying. See [docs/PASSENGERS_AND_CARGO.md](docs/PASSENGERS_AND_CARGO.md).
 - **Look in from your phone, if you want.** Turn it on in Settings and any phone or computer on your home network can open
-  Journeys in a browser, after giving a code shown on your computer, to check on a flight from another room.
+  Journeys in a browser to check on a flight from another room. There is no code, so leave it off on a network you share.
 - **Works with AI assistants, if you want.** An optional, read-only connection lets apps like Claude Desktop answer "what am
   I flying over?" from your actual flight.
 

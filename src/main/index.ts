@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron'
@@ -753,7 +753,9 @@ void app.whenReady().then(() => {
   syncTablet()
   ipcMain.handle('efb:installState', () => syncTablet())
   // Other devices on the same network, only while the player has that on. They may make the calls the sim's tablet may.
-  const lan = new LanServer(tabletCalls, join(userData, 'network.json'), () => {
+  // Left by versions that asked other devices for a code.
+  rmSync(join(userData, 'network.json'), { force: true })
+  const lan = new LanServer(tabletCalls, () => {
     const folder = carriedPackage()
     return folder ? join(folder, 'html_ui', 'efb_ui', 'efb_apps', 'JourneysApp') : null
   })
@@ -761,7 +763,6 @@ void app.whenReady().then(() => {
   void syncLan()
   app.on('will-quit', () => lan.stop())
   ipcMain.handle('lan:state', () => syncLan())
-  ipcMain.handle('lan:newCode', () => lan.newCode())
   ipcMain.handle('settings:update', async (_event, changes: Partial<Settings>) => {
     if (changes.descent) checkDescent({ ...airframes.settings.descent, ...changes.descent })
     const settings = airframes.updateSettings(changes)

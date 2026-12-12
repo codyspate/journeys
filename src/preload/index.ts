@@ -83,8 +83,7 @@ const api: JourneysApi = {
   onUntracked: (listener) => subscribe('tracking:untracked', listener),
   efbCall: (method, args) => ipcRenderer.invoke('efb:call', method, args),
   efbInstallState: () => ipcRenderer.invoke('efb:installState'),
-  lanState: () => ipcRenderer.invoke('lan:state'),
-  lanNewCode: () => ipcRenderer.invoke('lan:newCode')
+  lanState: () => ipcRenderer.invoke('lan:state')
 }
 
 contextBridge.exposeInMainWorld('journeys', api)

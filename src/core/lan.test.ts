@@ -1,56 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { cookieValue, fromOwnPage, lanAddresses, newCode, PairingGuard, sameSecret } from './lan'
+import { fromOwnPage, homeAddress, lanAddresses, ownName } from './lan'
 
-describe('pairing code', () => {
-  it('is always six digits', () => {
-    expect(newCode(() => 0)).toBe('000000')
-    expect(newCode(() => 42)).toBe('000042')
-    expect(newCode(() => 999_999)).toBe('999999')
+describe('homeAddress', () => {
+  it('accepts home-network, own-computer and private-link addresses', () => {
+    for (const address of ['192.168.68.20', '10.0.0.7', '172.16.4.1', '172.31.255.254', '127.0.0.1', '100.95.212.33', '::1', '::ffff:192.168.1.5', 'fe80::1c2a:3b4c', 'fd12:3456::1'])
+      expect(homeAddress(address)).toBe(true)
   })
-
-  it('matches only the exact secret', () => {
-    expect(sameSecret('123456', '123456')).toBe(true)
-    expect(sameSecret('123457', '123456')).toBe(false)
-    expect(sameSecret('12345', '123456')).toBe(false)
-    expect(sameSecret('1234567', '123456')).toBe(false)
-    expect(sameSecret('', '123456')).toBe(false)
-    expect(sameSecret(123456, '123456')).toBe(false)
-    expect(sameSecret(undefined, '123456')).toBe(false)
-    expect(sameSecret('', '')).toBe(false)
+  it('refuses addresses on the open internet, and nonsense', () => {
+    for (const address of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '192.169.1.1', '::ffff:203.0.113.9', '2001:db8::1', '', 'not an address', '192.168.1']) expect(homeAddress(address)).toBe(false)
+    expect(homeAddress(undefined)).toBe(false)
   })
 })
 
-describe('cookieValue', () => {
-  it('finds one cookie among several', () => {
-    expect(cookieValue('a=1; journeys_pass=abc; b=2', 'journeys_pass')).toBe('abc')
-    expect(cookieValue('xjourneys_pass=no', 'journeys_pass')).toBeNull()
-    expect(cookieValue(undefined, 'journeys_pass')).toBeNull()
+describe('ownName', () => {
+  it("accepts this computer's own addresses and local names", () => {
+    for (const host of ['192.168.68.142:19742', '127.0.0.1:19742', 'localhost:19742', 'flightpc:19742', 'flightpc.local:19742', 'flightpc.tail1234.ts.net:19742', '[::1]:19742']) expect(ownName(host)).toBe(true)
   })
-})
-
-describe('PairingGuard', () => {
-  it('makes a device wait after five wrong codes, and only that device', () => {
-    const guard = new PairingGuard()
-    for (let i = 0; i < 4; i++) guard.wrong('phone', 1000)
-    expect(guard.waitMs('phone', 1000)).toBe(0)
-    guard.wrong('phone', 1000)
-    expect(guard.waitMs('phone', 1000)).toBe(60_000)
-    expect(guard.waitMs('laptop', 1000)).toBe(0)
-    expect(guard.waitMs('phone', 61_000)).toBe(0)
-  })
-
-  it('forgets wrong tries once the right code is given', () => {
-    const guard = new PairingGuard()
-    for (let i = 0; i < 4; i++) guard.wrong('phone', 0)
-    guard.right('phone')
-    guard.wrong('phone', 0)
-    expect(guard.waitMs('phone', 0)).toBe(0)
-  })
-
-  it('makes everyone wait when many devices guess at once', () => {
-    const guard = new PairingGuard()
-    for (let i = 0; i < 40; i++) guard.wrong(`device ${i}`, 0)
-    expect(guard.waitMs('someone new', 0)).toBe(60_000)
+  it('refuses names a web site elsewhere could point at a home address', () => {
+    for (const host of ['evil.example.com:19742', '192.168.68.142.example.com', '8.8.8.8:19742', 'a b', '']) expect(ownName(host)).toBe(false)
+    expect(ownName(undefined)).toBe(false)
   })
 })
 
