@@ -668,6 +668,7 @@
   overflow: hidden;
   background: #16202e;
   cursor: move;
+  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }

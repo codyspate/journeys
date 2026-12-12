@@ -287,6 +287,9 @@ export function MoveMap({
     setLayers((before) => ({ ...before, [key]: on }))
   }
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null)
+  /** Fingers held on the map: how many, where their middle was and how far apart, and the spot of the map under it. */
+  const pinch = useRef<{ fingers: number; x: number; y: number; apart: number; wx: number; wy: number; zoom: number; moved: boolean; many: boolean } | null>(null)
+  const touched = useRef(0)
   const [trackUp, setTrackUpState] = useState(() => turns && orientKept.trackUp)
   const setTrackUp = (on: boolean) => {
     orientKept.trackUp = on
@@ -436,6 +439,8 @@ export function MoveMap({
     return () => element.removeEventListener(name, on)
   }, [])
   const down = (event: ReactMouseEvent) => {
+    // A finger is handled by the touch events below; the mouse press a browser sends after one is not a second press.
+    if (Date.now() - touched.current < 800) return
     drag.current = { x: event.clientX, y: event.clientY, cx, cy, moved: false }
   }
   const move = (event: ReactMouseEvent) => {
@@ -575,19 +580,87 @@ export function MoveMap({
     return hits
   }
   // A press let go without moving is a tap: a point for the ruler while it is on, else a pick of what is under it.
-  const up = (event: ReactMouseEvent) => {
-    const from = drag.current
-    drag.current = null
-    if (!from || from.moved || (!onPick && !ruling)) return
+  const tap = (clientX: number, clientY: number) => {
+    if (!onPick && !ruling) return
     const box = holder.current?.getBoundingClientRect()
     if (!box) return
-    const sx = event.clientX - box.left
-    const sy = event.clientY - box.top
+    const sx = clientX - box.left
+    const sy = clientY - box.top
     const off = unturn(sx - size.w / 2, sy - size.h / 2)
     const at = { lat: latOf(cy + off.y, zoom), lon: lonOf(cx + off.x, zoom) }
     if (ruling) return setRule((before) => (before.length >= 2 ? [at] : [...before, at]))
     if (onPick) onPick(under(sx, sy, at))
   }
+  const up = (event: ReactMouseEvent) => {
+    const from = drag.current
+    drag.current = null
+    if (from && !from.moved) tap(event.clientX, event.clientY)
+  }
+  // Fingers: one drags the map, two pinch it in and out a step at a time around the spot between them, and a
+  // touch let go without moving is a tap. Each time a finger lands or lifts the hold starts again from there.
+  const touch = useRef<(event: TouchEvent) => void>(() => undefined)
+  touch.current = (event) => {
+    const starting = event.type === 'touchstart'
+    if (starting && (event.target as Element | null)?.closest?.('button, input, .mp-settings, .mp-ruler, .mp-tools, .mp-zoom')) return
+    const before = pinch.current
+    if (!starting && !before) return
+    touched.current = Date.now()
+    const box = holder.current?.getBoundingClientRect()
+    const fingers = event.touches
+    if (event.type === 'touchmove') {
+      event.preventDefault()
+      if (!before || !box || fingers.length !== before.fingers) return
+      const two = fingers.length >= 2
+      const mx = (two ? (fingers[0].clientX + fingers[1].clientX) / 2 : fingers[0].clientX) - box.left
+      const my = (two ? (fingers[0].clientY + fingers[1].clientY) / 2 : fingers[0].clientY) - box.top
+      const apart = two ? Math.sqrt(Math.pow(fingers[0].clientX - fingers[1].clientX, 2) + Math.pow(fingers[0].clientY - fingers[1].clientY, 2)) : 0
+      if (!before.moved && Math.abs(mx - before.x) + Math.abs(my - before.y) < 10 && (!two || Math.abs(apart - before.apart) < 10)) return
+      before.moved = true
+      const next = two && before.apart > 0 ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(before.zoom + Math.log(apart / before.apart) / Math.LN2))) : before.zoom
+      // Two fingers while the map follows the aircraft only zoom, the way the wheel does; one finger takes the map away from it.
+      if (two && follow && flying) return setView({ center, zoom: next })
+      const at = unturn(mx - size.w / 2, my - size.h / 2)
+      const scale = Math.pow(2, next - before.zoom)
+      setFollow(false)
+      setView({ center: { lat: latOf(before.wy * scale - at.y, next), lon: lonOf(before.wx * scale - at.x, next) }, zoom: next })
+      return
+    }
+    if (!starting) event.preventDefault()
+    if (event.type === 'touchend' && before && before.fingers === 1 && !before.moved && !before.many && fingers.length === 0) {
+      const lifted = event.changedTouches[0]
+      if (lifted) tap(lifted.clientX, lifted.clientY)
+    }
+    if (fingers.length === 0 || !box || event.type === 'touchcancel') {
+      pinch.current = null
+      return
+    }
+    const two = fingers.length >= 2
+    const mx = (two ? (fingers[0].clientX + fingers[1].clientX) / 2 : fingers[0].clientX) - box.left
+    const my = (two ? (fingers[0].clientY + fingers[1].clientY) / 2 : fingers[0].clientY) - box.top
+    const at = unturn(mx - size.w / 2, my - size.h / 2)
+    pinch.current = {
+      fingers: fingers.length,
+      x: mx,
+      y: my,
+      apart: two ? Math.sqrt(Math.pow(fingers[0].clientX - fingers[1].clientX, 2) + Math.pow(fingers[0].clientY - fingers[1].clientY, 2)) : 0,
+      wx: cx + at.x,
+      wy: cy + at.y,
+      zoom,
+      // Carried on from a hold that had already moved, so lifting one finger of a pinch is not a tap.
+      moved: before ? before.moved : false,
+      many: two || (before ? before.many : false)
+    }
+  }
+  useEffect(() => {
+    const element = holder.current
+    if (!element) return
+    const on = (event: Event) => touch.current(event as TouchEvent)
+    const names = ['touchstart', 'touchmove', 'touchend', 'touchcancel']
+    for (const name of names) element.addEventListener(name, on, { passive: false } as AddEventListenerOptions)
+    return () => {
+      for (const name of names) element.removeEventListener(name, on)
+    }
+  }, [])
   const toggleRuler = () => {
     setRule([])
     setRuling(!ruling)
