@@ -1,7 +1,7 @@
 {
   "name": "journeys",
   "private": true,
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Journeys EFB: a free electronic flight bag for Microsoft Flight Simulator, with multi-flight Journeys",
   "author": "Cody Spate",
   "license": "GPL-3.0-or-later",
