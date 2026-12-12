@@ -312,7 +312,7 @@ export function EfbApp({
               {titled.to.ident}
             </h1>
           ) : (
-            <h1>Journeys</h1>
+            <h1>Journeys EFB</h1>
           )}
           <span>{under}</span>
         </div>

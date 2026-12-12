@@ -19,7 +19,7 @@ interface Kept {
   pass: string
 }
 
-const PAGE_HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0f14"><title>Journeys</title>`
+const PAGE_HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0f14"><title>Journeys EFB</title>`
 
 const PAIR_PAGE = `${PAGE_HEAD}<style>
 html,body{margin:0;height:100%;background:#0b0f14;color:#e8edf2;font:16px/1.4 system-ui,sans-serif}
@@ -28,7 +28,7 @@ h1{font-size:22px;margin:0 0 6px}p{margin:0 0 18px;color:#9aa7b4}
 input{width:100%;box-sizing:border-box;padding:14px;font-size:28px;letter-spacing:.3em;text-align:center;border-radius:8px;border:1px solid #2a3440;background:#131a22;color:inherit}
 button{width:100%;margin-top:12px;padding:14px;font-size:17px;border:0;border-radius:8px;background:#f0a830;color:#111}
 #said{min-height:1.4em;margin-top:14px;color:#f0a830}small{display:block;margin-top:26px;color:#6f7c89}
-</style></head><body><form id="pair"><h1>Journeys</h1><p>Type the code shown in Journeys on your computer, under More, Settings.</p>
+</style></head><body><form id="pair"><h1>Journeys EFB</h1><p>Type the code shown in Journeys on your computer, under More, Settings.</p>
 <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code" autofocus><button>Open</button><div id="said" role="status"></div><small>For flight simulation only.</small></form>
 <script>
 document.getElementById('pair').onsubmit = function (event) {

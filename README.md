@@ -1,6 +1,7 @@
-# Journeys
+# Journeys EFB
 
-**A free electronic flight bag for Microsoft Flight Simulator 2024 that gives you a reason to keep flying.**
+**A free electronic flight bag for Microsoft Flight Simulator 2024, with multi-flight Journeys that give you a reason to keep
+flying.**
 
 No economy, no career ladder, no grind. Journeys plans and flies your next flight the way the EFB apps pilots use do: a
 moving map, a flight plan with a route and a nav log, airport pages and weather. Its own idea sits on top: pick somewhere

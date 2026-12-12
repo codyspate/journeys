@@ -93,7 +93,7 @@ writeFileSync(
     {
       dependencies: [],
       content_type: 'MISC',
-      title: 'Journeys',
+      title: 'Journeys EFB',
       manufacturer: '',
       creator: 'Journeys',
       package_version: version,

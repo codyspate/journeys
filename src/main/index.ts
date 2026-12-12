@@ -72,7 +72,7 @@ function createWindow(): BrowserWindow {
     // Small enough to tile beside the sim or another add-on, and no smaller than the layout can use.
     minWidth: 420,
     minHeight: 420,
-    title: 'Journeys',
+    title: 'Journeys EFB',
     backgroundColor: '#0e1420',
     autoHideMenuBar: true,
     webPreferences: { preload: join(__dirname, '../preload/index.js') }
