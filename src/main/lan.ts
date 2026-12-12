@@ -46,7 +46,10 @@ document.getElementById('pair').onsubmit = function (event) {
 }
 </script></body></html>`
 
-const APP_PAGE = `${PAGE_HEAD}<link rel="stylesheet" href="/journeys-tablet.css"><style>html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden}#journeys-tablet{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#05080d}</style></head><body><div id="journeys-tablet"></div><script>window.journeysRemote = true</script><script src="/journeys-tablet.js"></script></body></html>`
+// Phone browsers disagree about how tall a page is once their own bars are counted, so the page takes the
+// smallest of the heights the browser reports, checked again as the bars come and go. That keeps the tabs at the
+// bottom on screen.
+const APP_PAGE = `${PAGE_HEAD}<link rel="stylesheet" href="/journeys-tablet.css"><style>html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden}#journeys-tablet{position:fixed;top:0;left:0;right:0;bottom:0;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#05080d}</style></head><body><div id="journeys-tablet"></div><script>window.journeysRemote = true;(function(){var el=document.getElementById('journeys-tablet');function fit(){var view=window.visualViewport;var seen=[window.innerHeight,document.documentElement.clientHeight,view&&view.height].filter(function(h){return h>100});if(seen.length)el.style.maxHeight=Math.floor(Math.min.apply(null,seen))+'px'}fit();window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);if(window.visualViewport)window.visualViewport.addEventListener('resize',fit);setInterval(fit,2000)})()</script><script src="/journeys-tablet.js"></script></body></html>`
 
 const FILES: Record<string, string> = { '/journeys-tablet.js': 'text/javascript; charset=utf-8', '/journeys-tablet.css': 'text/css; charset=utf-8' }
 
