@@ -49,7 +49,7 @@ function Field({ label, value, unit, onTap, on }: { label: string; value: string
   )
 }
 
-/** The planned cruise altitude, to step up or down by 1,000 ft or hand back to Journeys' suggestion. Sits over the map. */
+/** The planned cruise altitude, to step up or down by 500 ft or hand back to Journeys' suggestion. Sits over the map. */
 function CruisePanel({ cruise, onSet, onClose }: { cruise: LegBrief['cruise']; onSet: (cruiseFt: number | null) => Promise<unknown>; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ function CruisePanel({ cruise, onSet, onClose }: { cruise: LegBrief['cruise']; o
       .catch((problem) => setError(problem instanceof Error ? problem.message : String(problem)))
       .then(() => setBusy(false))
   }
-  const { lowestFt, highestFt } = CRUISE_CHOICE
+  const { lowestFt, highestFt, stepFt } = CRUISE_CHOICE
   return (
     <div className="mp-cruise" role="dialog" aria-label="Cruise altitude">
       <div className="mp-cruise-head">
@@ -68,7 +68,13 @@ function CruisePanel({ cruise, onSet, onClose }: { cruise: LegBrief['cruise']; o
         <span>{busy ? 'Saving' : cruise.chosen ? 'Yours' : 'Suggested'}</span>
       </div>
       <div className="mp-cruise-row">
-        <button type="button" className="mp-step" aria-label="1,000 feet lower" disabled={busy || cruise.plannedFt - 1000 < lowestFt} onClick={() => set(cruise.plannedFt - 1000)}>
+        <button
+          type="button"
+          className="mp-step"
+          aria-label="500 feet lower"
+          disabled={busy || cruise.plannedFt - stepFt < lowestFt}
+          onClick={() => set(cruise.plannedFt - stepFt)}
+        >
           -
         </button>
         <div className="mp-cruise-value">
@@ -78,9 +84,9 @@ function CruisePanel({ cruise, onSet, onClose }: { cruise: LegBrief['cruise']; o
         <button
           type="button"
           className="mp-step"
-          aria-label="1,000 feet higher"
-          disabled={busy || cruise.plannedFt + 1000 > highestFt}
-          onClick={() => set(cruise.plannedFt + 1000)}
+          aria-label="500 feet higher"
+          disabled={busy || cruise.plannedFt + stepFt > highestFt}
+          onClick={() => set(cruise.plannedFt + stepFt)}
         >
           +
         </button>

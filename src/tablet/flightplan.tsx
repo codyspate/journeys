@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { cruiseLevels, type FlightRules, rulesOf, windAtLevel } from '../core/cruiseLevels'
 import { planOf } from '../core/legPlan'
 import { routeString } from '../core/navdata'
 import type { LiveSim } from '../shared/airframe'
@@ -128,21 +129,16 @@ function Field({ label, value, unit, sub, onTap, on }: { label: string; value: s
   return <div className="fp-field">{inside}</div>
 }
 
-/** The VFR levels worth offering for a leg: right for its direction, from a little under the terrain floor up. */
-function vfrLevels(cruise: LegBrief['cruise'], ceilingFt: number | null): number[] {
-  const fits = (ft: number) => (Math.round((ft - 500) / 1000) % 2 === 1) === cruise.eastbound
+/** The levels worth offering for a flight under the rules chosen: right for its direction, from a little under the terrain floor up. */
+function levelsFor(rules: FlightRules, cruise: LegBrief['cruise'], ceilingFt: number | null): number[] {
   const windTop = cruise.winds && cruise.winds.length ? cruise.winds[cruise.winds.length - 1].altitudeFt : 0
   const top = Math.min(CRUISE_CHOICE.highestFt, Math.max(ceilingFt ?? 17500, cruise.lowestFt, cruise.suggestedFt, windTop))
-  let from = Math.max(1500, CRUISE_CHOICE.lowestFt, Math.ceil((cruise.lowestFt - 4000 - 500) / 1000) * 1000 + 500)
-  if (!fits(from)) from += 1000
-  const levels: number[] = []
-  for (let ft = from; ft <= top; ft += 2000) levels.push(ft)
-  return levels
+  return cruiseLevels(rules, cruise.eastbound, Math.max(1500, CRUISE_CHOICE.lowestFt, cruise.lowestFt - 4500), top)
 }
 
 /**
- * The altitude picker: the planned altitude with a step either way, then the VFR levels for the leg's direction
- * to tap, each with the forecast wind and ground speed where there is one. Without `onSet` it only shows.
+ * The altitude picker: the planned altitude with a step either way, then the VFR or IFR levels for the flight's
+ * direction to tap, each with the forecast wind and ground speed where there is one. Without `onSet` it only shows.
  */
 function AltitudePicker({
   cruise,
@@ -157,9 +153,10 @@ function AltitudePicker({
   busy: boolean
   error: string | null
 }) {
-  const { lowestFt, highestFt } = CRUISE_CHOICE
-  const levels = vfrLevels(cruise, ceilingFt)
-  const windAt = (ft: number) => (cruise.winds ? cruise.winds.find((option) => option.altitudeFt === ft) : undefined)
+  const { lowestFt, highestFt, stepFt } = CRUISE_CHOICE
+  const [rules, setRules] = useState<FlightRules>(rulesOf(cruise.plannedFt))
+  const levels = levelsFor(rules, cruise, ceilingFt)
+  const windAt = (ft: number) => windAtLevel(cruise.winds, ft)
   return (
     <div>
       <div className="fp-alt-rule">
@@ -167,16 +164,23 @@ function AltitudePicker({
           Course {deg(cruise.courseDeg)} {cruise.magnetic ? 'mag' : 'true'}
         </span>
         <span>{cruise.eastbound ? 'East: Odd' : 'West: Even'}</span>
-        <span>VFR: 500'</span>
+        <span>{rules === 'vfr' ? "Thousands plus 500'" : 'Thousands'}</span>
+      </div>
+      <div className="fp-rules" role="group" aria-label="Flight rules">
+        {(['vfr', 'ifr'] as FlightRules[]).map((choice) => (
+          <button key={choice} type="button" className={rules === choice ? 'fp-rule on' : 'fp-rule'} aria-pressed={rules === choice} onClick={() => setRules(choice)}>
+            {choice === 'vfr' ? 'VFR' : 'IFR'}
+          </button>
+        ))}
       </div>
       {onSet && (
         <div className="fp-step-row">
           <button
             type="button"
             className="fp-step"
-            aria-label="1,000 feet lower"
-            disabled={busy || cruise.plannedFt - 1000 < lowestFt}
-            onClick={() => onSet(cruise.plannedFt - 1000)}
+            aria-label="500 feet lower"
+            disabled={busy || cruise.plannedFt - stepFt < lowestFt}
+            onClick={() => onSet(cruise.plannedFt - stepFt)}
           >
             -
           </button>
@@ -188,9 +192,9 @@ function AltitudePicker({
           <button
             type="button"
             className="fp-step"
-            aria-label="1,000 feet higher"
-            disabled={busy || cruise.plannedFt + 1000 > highestFt}
-            onClick={() => onSet(cruise.plannedFt + 1000)}
+            aria-label="500 feet higher"
+            disabled={busy || cruise.plannedFt + stepFt > highestFt}
+            onClick={() => onSet(cruise.plannedFt + stepFt)}
           >
             +
           </button>

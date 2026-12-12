@@ -286,6 +286,32 @@
   border-color: var(--bad);
 }
 
+/* VFR or IFR levels */
+.fp-rules {
+  display: flex;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.journeys-efb .fp-rule {
+  flex: 1 1 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 15px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--bg);
+  border: 0;
+  border-radius: 0;
+}
+
+.journeys-efb .fp-rule.on {
+  color: #14100a;
+  background: var(--accent);
+}
+
 /* The altitude picker */
 .fp-panel {
   margin-bottom: 12px;
