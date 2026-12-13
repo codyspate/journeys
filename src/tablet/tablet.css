@@ -2221,3 +2221,41 @@
 .journeys-efb .mp-atc {
   margin: 4px 0 8px;
 }
+
+/* The Journeys mark at the left of the top bar: a dotted route between two places. */
+.t-bar-side .t-mark {
+  float: left;
+  width: 26px;
+  height: 26px;
+  margin: 2px 8px 0 0;
+}
+
+.t-mark path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 2 13;
+}
+
+.t-mark-from {
+  fill: var(--text);
+}
+
+.t-mark-to {
+  fill: var(--accent);
+}
+
+/* A phone has no room for the mark, and the two tools sit closer together. */
+@media (max-width: 480px) {
+  .journeys-efb .t-bar-side .t-mark {
+    display: none;
+  }
+
+  .journeys-efb .t-tool {
+    min-width: 48px;
+    margin-left: 5px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
+}

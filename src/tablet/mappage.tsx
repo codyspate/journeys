@@ -221,7 +221,7 @@ function PickSheet({
               </strong>
             </div>
             <div className="mp-sheet-stat">
-              <span>DIS</span>
+              <span>DIST</span>
               <strong>
                 {miles(nm)}
                 <small>nm</small>
@@ -282,7 +282,7 @@ function PickSheet({
       )}
       {bearing && (
         <p className="mp-sheet-from">
-          BRG and DIS from {originName}
+          BRG and DIST from {originName}
           {chosen.kind === 'airspace' || (chosen.kind === 'atc' && chosen.over === 'area') ? ' to the spot tapped' : ''}
           {bearing.ref === 'T' ? ', true' : ''}
         </p>
@@ -479,7 +479,7 @@ export function MapScreen({
         {airborne && <Field label="ALT" value={live.altFt == null ? none : num(live.altFt)} unit={live.altFt == null ? undefined : 'ft'} />}
         {airborne && trackField}
         <Field label="BRG" value={bearing ? deg(bearing.deg) : none} unit={bearing ? bearing.ref : undefined} />
-        <Field label="DIS" value={nm !== null ? miles(nm) : none} unit={nm !== null ? 'nm' : undefined} />
+        <Field label="DIST" value={nm !== null ? miles(nm) : none} unit={nm !== null ? 'nm' : undefined} />
         <Field label="ETE" value={ete !== null ? clock(ete) : none} />
         <Field label="ETA" value={ete !== null ? timeOfDay(minutesLater(nowMin, ete)) : none} unit={ete !== null ? 'LCL' : undefined} />
       </>
@@ -499,7 +499,7 @@ export function MapScreen({
   } else {
     bar = (
       <>
-        <Field label="DIS" value={leg ? String(Math.round(leg.distanceNm)) : none} unit={leg ? 'nm' : undefined} />
+        <Field label="DIST" value={leg ? String(Math.round(leg.distanceNm)) : none} unit={leg ? 'nm' : undefined} />
         <Field label="ETE" value={leg ? clock(leg.minutes) : none} />
         <Field label="Flight Fuel" value={leg ? String(Math.round(leg.fuelGal)) : none} unit={leg ? 'gal' : undefined} />
         <Field label="ALT" value={brief ? num(brief.cruise.plannedFt) : none} unit={brief ? 'ft' : undefined} onTap={toggleCruise} on={cruiseOpen} />
@@ -618,7 +618,7 @@ export function MapScreen({
           <div className="t-tr head">
             <span className="c-name">Waypoint</span>
             <span>DTK</span>
-            <span>DIS</span>
+            <span>DIST</span>
             <span>ETE</span>
           </div>
           {rows.map((row, i) => {
@@ -692,7 +692,7 @@ export function MapScreen({
             <span>DTK</span>
             <span>HDG</span>
             <span>Freq</span>
-            <span>DIS</span>
+            <span>DIST</span>
             <span>ETE</span>
           </div>
           <div className="t-tr on">
@@ -725,7 +725,7 @@ export function MapScreen({
       {leg && (
         <Card title="Destination" aside={leg.to.ident}>
           <Stats>
-            <Stat label="DIS" value={String(Math.round(progress ? progress.toGoNm : leg.distanceNm))} unit="nm" />
+            <Stat label="DIST" value={String(Math.round(progress ? progress.toGoNm : leg.distanceNm))} unit="nm" />
             <Stat label="ETE" value={progress ? (gs > 30 ? clock((progress.toGoNm / gs) * 60) : none) : clock(leg.minutes)} />
             {progress && <Stat label="GS" value={String(Math.round(gs))} unit="kt" />}
           </Stats>

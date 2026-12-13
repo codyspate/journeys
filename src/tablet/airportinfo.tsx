@@ -182,7 +182,7 @@ function InfoPart({ view, live, onDirect }: { view: View; live: LiveSim; onDirec
         <Card title="From the aircraft">
           {away !== null && here && there && (
             <Stats>
-              <Stat label="DIS" value={away < 10 ? away.toFixed(1) : num(away)} unit="nm" />
+              <Stat label="DIST" value={away < 10 ? away.toFixed(1) : num(away)} unit="nm" />
               <Stat label="BRG" value={deg(bearingTrue(here, there))} unit="true" />
               {gs > 30 && <Stat label="ETE" value={clock((away / gs) * 60)} />}
             </Stats>

@@ -85,7 +85,7 @@ function Heads({ fuel }: { fuel: boolean }) {
     <div className="fl-heads">
       <span className="fl-col-num">No.</span>
       <span className="fl-col-route">Route</span>
-      <span className="fl-col">DIS</span>
+      <span className="fl-col">DIST</span>
       <span className="fl-col">ETE</span>
       {fuel && <span className="fl-col">Fuel</span>}
       <span className="fl-col-go" />

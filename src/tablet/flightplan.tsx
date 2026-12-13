@@ -1161,7 +1161,7 @@ export function FlightPlanScreen(props: {
 
   const fields = (
     <div className="fp-fields">
-      <Field label="DIS" value={String(Math.round(leg.distanceNm))} unit="nm" />
+      <Field label="DIST" value={String(Math.round(leg.distanceNm))} unit="nm" />
       <Field label="Flight Fuel" value={String(Math.round(flightFuelGal))} unit="gal" sub={figs && figs.fuelChosen ? `${gal(figs.fuelAtArrivalGal)} gal at arrival` : undefined} />
       <Field label="ETE" value={hmm(flightMinutes)} sub={alongText} />
       {setEta ? (
@@ -1582,7 +1582,7 @@ export function FlightPlanScreen(props: {
         <PlanRow label="Alternate" sub={altn ? altn.name : undefined} value={altn ? altn.ident : 'None'} />
         {altn && (
           <>
-            <PlanRow label="DIS" sub={`From ${leg.to.ident}`} value={String(Math.round(altn.distanceNm))} unit="nm" />
+            <PlanRow label="DIST" sub={`From ${leg.to.ident}`} value={String(Math.round(altn.distanceNm))} unit="nm" />
             <PlanRow label="ETE" sub={`At ${Math.round(figs.tasKts)} kt, still air`} value={hmm(altn.minutes)} />
             <PlanRow label="Fuel to Alternate" value={gal(altn.fuelGal)} unit="gal" />
             <PlanRow
@@ -1746,7 +1746,7 @@ export function FlightPlanScreen(props: {
         <span className="c-name">Waypoint</span>
         <span>DTK</span>
         <span>HDG</span>
-        <span>DIS</span>
+        <span>DIST</span>
         <span>ETE</span>
         <span>FUEL</span>
       </div>

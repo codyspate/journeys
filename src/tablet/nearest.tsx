@@ -8,7 +8,7 @@ import { Card, deg, Empty, num, Scroll } from './ui'
 import './nearest.css'
 
 /**
- * The NRST and Direct To pages: the airports nearest the aircraft, and a place to pick anything to fly
+ * The Nearest and Direct To pages: the airports nearest the aircraft, and a place to pick anything to fly
  * straight to. Neither changes the Journey.
  */
 
@@ -91,7 +91,7 @@ function Head({ title, note, onClose }: { title: string; note: string; onClose: 
 }
 
 /**
- * NRST: the airports nearest the aircraft, nearest first, or nearest the departure while the sim isn't running.
+ * Nearest: the airports nearest the aircraft, nearest first, or nearest the departure while the sim isn't running.
  * A tap on one offers Direct To and Airport Info.
  */
 export function NearestScreen({
@@ -116,7 +116,7 @@ export function NearestScreen({
   const note = !origin.point ? 'Airports' : origin.aircraft ? 'Airports nearest the aircraft' : `Airports nearest ${origin.name}, the departure. The sim is not running.`
   return (
     <div className="nr">
-      <Head title="NRST" note={note} onClose={onClose} />
+      <Head title="Nearest" note={note} onClose={onClose} />
       <Scroll>
         {!origin.point ? (
           <Empty>Shows once the sim is running or a Journey has a next flight.</Empty>
@@ -129,7 +129,7 @@ export function NearestScreen({
             <div className="t-tr head">
               <span className="c-name">Airport</span>
               <span>BRG °{variation === null ? 'T' : 'M'}</span>
-              <span>DIS</span>
+              <span>DIST</span>
               <span className="nr-rwy">Runway</span>
             </div>
             {rows.map((row) => {
@@ -233,7 +233,7 @@ function Waypoints({
                       </strong>
                     </div>
                     <div className="nr-stat">
-                      <span>DIS</span>
+                      <span>DIST</span>
                       <strong>
                         {miles(distanceBetweenNm(origin, row))}
                         <small>nm</small>

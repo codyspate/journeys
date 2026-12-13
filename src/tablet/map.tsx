@@ -973,7 +973,7 @@ export function MoveMap({
               {measured ? (
                 <div className="mp-ruler-row">
                   <div className="mp-ruler-cell">
-                    <span>DIS</span>
+                    <span>DIST</span>
                     <strong>
                       {measured.nm >= 100 ? num(measured.nm) : measured.nm.toFixed(1)}
                       <small>nm</small>

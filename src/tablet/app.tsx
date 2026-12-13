@@ -314,6 +314,11 @@ export function EfbApp({
     <div className={wide ? 'tablet wide' : 'tablet'} ref={holder} style={{ paddingTop: covered.top, paddingBottom: covered.bottom }}>
       <header className="t-bar">
         <span className="t-bar-side">
+          <svg className="t-mark" viewBox="0 0 96 96" role="img" aria-label="Journeys EFB">
+            <path d="M18 66C34 30 58 70 78 30" />
+            <circle cx="18" cy="66" r="8" className="t-mark-from" />
+            <circle cx="78" cy="30" r="8" className="t-mark-to" />
+          </svg>
           <span className={`t-status${live.failed ? ' bad' : flying ? ' good' : ''}`}>{state}</span>
           <span className="t-sim-only">For flight simulation only</span>
         </span>
@@ -340,11 +345,12 @@ export function EfbApp({
               onClick={() => setTool(tool === 'direct' ? null : 'direct')}
             >
               <svg viewBox="0 0 30 16" aria-hidden="true">
-                <path d="M2 2h4.5a6 6 0 0 1 0 12H2zM2 8h26M22 3l6 5-6 5" />
+                <path d="M2 8h16M13 3.5l5 4.5-5 4.5" />
+                <circle cx="24.5" cy="8" r="3.5" />
               </svg>
             </button>
             <button type="button" className={tool === 'nearest' ? 't-tool on' : 't-tool'} onClick={() => setTool(tool === 'nearest' ? null : 'nearest')}>
-              NRST
+              Nearest
             </button>
           </span>
           <span className="t-bar-craft">{aircraftName}</span>
