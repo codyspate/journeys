@@ -344,7 +344,7 @@ export function DirectToScreen({
     lon: row.lon
   }))
   const lists = { picked, onPick: setPicked, origin: origin.point, variation, onActivate: activate }
-  const from = !origin.point ? 'Pick a place to fly straight to' : origin.aircraft ? 'BRG and DIS from the aircraft' : `BRG and DIS from ${origin.name}, the departure`
+  const from = !origin.point ? 'Pick a place to fly straight to' : origin.aircraft ? 'BRG and DIST from the aircraft' : `BRG and DIST from ${origin.name}, the departure`
 
   return (
     <div className="nr">

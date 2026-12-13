@@ -68,7 +68,7 @@ function createWindow(): BrowserWindow {
     minWidth: 420,
     minHeight: 420,
     title: 'Journeys EFB',
-    backgroundColor: '#0e1420',
+    backgroundColor: '#0b1512',
     autoHideMenuBar: true,
     webPreferences: { preload: join(__dirname, '../preload/index.js') }
   })

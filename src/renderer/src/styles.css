@@ -1,9 +1,9 @@
 :root {
-  --bg: #0e1420;
-  --panel: #161e2e;
-  --line: #2a3548;
-  --text: #e6ebf3;
-  --muted: #8f9db3;
+  --bg: #0b1512;
+  --panel: #13211d;
+  --line: #2a4039;
+  --text: #eef5f1;
+  --muted: #94aaa2;
   --accent: #f2b544;
   --good: #5fd08a;
   --bad: #ff7a70;
@@ -30,7 +30,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a4862;
+  background: #3c544c;
 }
 
 body {

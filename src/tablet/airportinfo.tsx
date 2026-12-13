@@ -547,7 +547,7 @@ function RoutePart({
         </div>
       </Card>
       <p className="ai-note">
-        DIS is nautical miles along the route; off is how far the station is to its left or right. Visibility in statute miles, ceiling in feet above the ground.
+        DIST is nautical miles along the route; off is how far the station is to its left or right. Visibility in statute miles, ceiling in feet above the ground.
       </p>
     </>
   )

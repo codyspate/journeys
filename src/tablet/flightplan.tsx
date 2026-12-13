@@ -1414,7 +1414,7 @@ export function FlightPlanScreen(props: {
             <span className="c-name">Waypoint</span>
             <span>ALT</span>
             <span>DTK</span>
-            <span>DIS LEG</span>
+            <span>DIST LEG</span>
             <span>ETE TO</span>
           </div>
           <div className="fp-group">Origin</div>
