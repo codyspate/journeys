@@ -16,6 +16,7 @@ import { type EfbInstallState, airframeKey, type LiveSim, type RestoreOffer, typ
 import { type AircraftLoad, type CreateJourneyInput, DEFAULT_DESCENT, type DescentSettings, type JourneySettings, type PlaceKind, type RouteEdit } from '../shared/journey'
 import { type AircraftFlight, type Atlas, isUnfinished, type LogbookFlight, type PhotoSettings, SIM_PAUSED_ITSELF, type TelemetrySample } from '../shared/logbook'
 import type { BasemapView, Bounds, LegExtras } from '../shared/tabletMap'
+import type { VatsimAtAirport, VatsimMapView } from '../shared/vatsim'
 import type { RestoreOptions, SimStatus } from '../shared/types'
 import { AirframeDatabase } from './airframes'
 import { AssistantEndpoint } from './assistant'
@@ -25,6 +26,7 @@ import { TUNING } from '../core/carry/tuning'
 import { CarryService } from './carry'
 import { loadFromStations } from '../core/legPlan'
 import { registerAirportInfoCalls } from './airportInfo'
+import { vatsimAt, vatsimIn } from '../core/vatsim'
 import { Navdata } from './navdata'
 import { registerScratchpadCalls } from './scratchpad'
 import { autoroute, navKey, routeString } from '../core/navdata'
@@ -34,6 +36,7 @@ import { tileMetersPerPixel, tintTerrain } from '../core/terrainTint'
 import { carriedPackage, syncEfb } from './efbInstall'
 import { LanServer } from './lan'
 import { SIM_ORIGIN, TABLET_PORT, TabletServer } from './tablet'
+import { VatsimService } from './vatsim'
 import { WeatherService } from './weather'
 import { payloadPort } from './payload'
 import { FlightJournalStore } from './journal'
@@ -116,7 +119,7 @@ void app.whenReady().then(() => {
       updateSettings: 'settings:update'
     }
     // The one call that changes anything, and only these settings through it.
-    const TABLET_SETTINGS = ['descent', 'weather']
+    const TABLET_SETTINGS = ['descent', 'weather', 'vatsim']
     const calls = tabletCalls
     const handle = ipcMain.handle.bind(ipcMain)
     ipcMain.handle = (channel, listener) => {
@@ -344,6 +347,26 @@ void app.whenReady().then(() => {
       return sample ? { fromTrue: sample.windDirTrue, kts: sample.windKts } : null
     }
   })
+  // Who is controlling on VATSIM, asked for only while the setting is on. Only the list of who is online and the
+  // community's files of airspace outlines are fetched; nothing about the player or the flight is sent.
+  const vatsim = new VatsimService(join(app.getPath('userData'), 'vatsim'), (url) =>
+    net.fetch(url, { headers: { 'User-Agent': `Journeys/${app.getVersion()} (flight simulator companion app)` }, signal: AbortSignal.timeout(20_000) })
+  )
+  const vatsimOn = () => airframes.settings.vatsim === true
+  tabletCalls.tabletVatsimIn = async (asked: unknown, zoom: unknown): Promise<VatsimMapView> => {
+    if (!vatsimOn()) return { state: 'off', areas: [], fields: [] }
+    const box = (asked ?? {}) as Record<string, unknown>
+    const bounds = { south: Number(box.south), west: Number(box.west), north: Number(box.north), east: Number(box.east) }
+    const { state, picture } = await vatsim.picture()
+    if (!picture || !Object.values(bounds).every(Number.isFinite)) return { state, areas: [], fields: [] }
+    return { state, ...vatsimIn(picture, bounds, Math.max(0, Math.min(12, Math.round(Number(zoom)) || 0))) }
+  }
+  tabletCalls.tabletVatsimAt = async (asked: unknown): Promise<VatsimAtAirport> => {
+    if (!vatsimOn()) return { state: 'off', at: null, stations: [] }
+    const airport = typeof asked === 'string' && /^[A-Za-z0-9-]{2,8}$/.test(asked.trim()) ? journeys.airports.get(asked.trim().toUpperCase()) : undefined
+    const { state, picture } = await vatsim.picture()
+    return { state, at: picture?.at ?? null, stations: picture && airport ? vatsimAt(picture, airport) : [] }
+  }
   /** The answer if it comes in time, and null if it is late or fails: weather never holds anything else up. */
   const soon = <T>(work: Promise<T>, ms = 4000): Promise<T | null> => Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
   ipcMain.handle('weather:here', async () => {

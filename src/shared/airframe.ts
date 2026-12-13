@@ -63,6 +63,11 @@ export interface Settings {
    * Missing means off.
    */
   lanAccess?: boolean
+  /**
+   * Show who is controlling on the VATSIM network: their airspace on the map and their frequencies. While on,
+   * Journeys asks VATSIM's public list of who is online about once a minute. Missing means off.
+   */
+  vatsim?: boolean
 }
 
 /** What happened the last time Journeys looked at the tablet app in the sim. */
