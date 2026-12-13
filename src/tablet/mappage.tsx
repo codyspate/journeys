@@ -4,6 +4,7 @@ import type { LegBrief } from '../shared/brief'
 import type { CabinReading } from '../shared/carry'
 import { CRUISE_CHOICE, type DescentSettings, type Leg } from '../shared/journey'
 import type { AirspaceKind, DirectTo, LegExtras } from '../shared/tabletMap'
+import { VATSIM_USE } from '../core/vatsim'
 import { currentSegment, frequencyLabel, isVor, routeSegments } from '../shared/vorCourse'
 import type { WeatherNear } from '../shared/weather'
 import { descentAhead, nextCheckpoint, routeProgress } from '../renderer/src/flightProgress'
@@ -125,7 +126,7 @@ const AIRSPACE: Record<AirspaceKind, string> = {
 
 /** What a thing on the map is called on the sheet: its ident, or for airspace its class. */
 const hitTitle = (hit: MapHit) => (hit.kind === 'airspace' ? AIRSPACE[hit.cls] : hit.ident)
-const hitType = (hit: MapHit) => (hit.kind === 'airport' ? 'Airport' : hit.kind === 'navaid' ? hit.type : 'Airspace')
+const hitType = (hit: MapHit) => (hit.kind === 'airport' ? 'Airport' : hit.kind === 'navaid' ? hit.type : hit.kind === 'atc' ? 'VATSIM' : 'Airspace')
 /** A distance as it is read: a decimal under 10 nm, whole miles past that. */
 const miles = (nm: number) => (nm < 10 ? nm.toFixed(1) : String(Math.round(nm)))
 
@@ -178,7 +179,13 @@ function PickSheet({
               <div>
                 <strong>{hitTitle(hit)}</strong>
                 <span>{hit.name}</span>
-                <em>{hit.kind === 'airspace' ? `${hit.floorFt <= 0 ? 'Surface' : feet(hit.floorFt)} to ${feet(hit.ceilingFt)}` : hitType(hit)}</em>
+                <em>
+                  {hit.kind === 'airspace'
+                    ? `${hit.floorFt <= 0 ? 'Surface' : feet(hit.floorFt)} to ${feet(hit.ceilingFt)}`
+                    : hit.kind === 'atc'
+                      ? `VATSIM, ${hit.stations.length} online`
+                      : hitType(hit)}
+                </em>
               </div>
             </button>
           ))}
@@ -186,7 +193,7 @@ function PickSheet({
       </div>
     )
   }
-  const place = chosen.kind === 'airspace' ? null : chosen
+  const place = chosen.kind === 'airspace' || chosen.kind === 'atc' ? null : chosen
   const bearing = origin ? bearingShown(bearingTrue(origin, chosen), variationAt(origin)) : null
   const nm = origin ? distanceBetweenNm(origin, chosen) : null
   return (
@@ -259,10 +266,24 @@ function PickSheet({
           </>
         )}
       </div>
+      {chosen.kind === 'atc' && (
+        <div className="ai-freqs mp-atc">
+          {chosen.stations.map((station) => (
+            <div key={station.callsign} className="ai-freq">
+              <strong className="ai-freq-use">{VATSIM_USE[station.use]}</strong>
+              <span className="ai-freq-name">
+                {station.callsign}
+                {station.code ? `, information ${station.code}` : ''}
+              </span>
+              <strong className="ai-freq-mhz">{station.mhz.toFixed(3)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
       {bearing && (
         <p className="mp-sheet-from">
           BRG and DIS from {originName}
-          {chosen.kind === 'airspace' ? ' to the spot tapped' : ''}
+          {chosen.kind === 'airspace' || (chosen.kind === 'atc' && chosen.over === 'area') ? ' to the spot tapped' : ''}
           {bearing.ref === 'T' ? ', true' : ''}
         </p>
       )}
@@ -342,6 +363,7 @@ export function MapScreen({
   cabin,
   source,
   weather,
+  vatsim = false,
   extras,
   wide = false,
   above,
@@ -363,6 +385,8 @@ export function MapScreen({
   source: MapSource
   /** Real-world weather is on, so radar and winds can show. */
   weather: boolean
+  /** VATSIM mode is on, so the map shows who is controlling. */
+  vatsim?: boolean
   extras: LegExtras | null
   /** A wide window: the map on the left, the other pane down the right. */
   wide?: boolean
@@ -503,6 +527,7 @@ export function MapScreen({
         live={live}
         source={source}
         weather={weather}
+        vatsim={vatsim}
         efb
         onPick={(found) => {
           setHits(found)
@@ -510,7 +535,7 @@ export function MapScreen({
           if (found.length) setCruiseOpen(false)
         }}
         direct={direct}
-        marked={chosen && chosen.kind !== 'airspace' ? chosen : null}
+        marked={chosen && chosen.kind !== 'airspace' && !(chosen.kind === 'atc' && chosen.over === 'area') ? chosen : null}
         ruler
         cruiseKts={brief ? brief.plan.tasKts : null}
         turns

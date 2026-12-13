@@ -168,6 +168,9 @@ export function SettingsPage({ settings, onChange, facts }: { settings: Settings
             <Row label="Descent angle" value={`${settings.descent.angleDeg}°`} />
             <Row label="Level off above the field" value={feet(settings.descent.arriveAboveFieldFt)} />
           </Card>
+          <Card title="VATSIM">
+            <Switch label="Show who is controlling on VATSIM" on={settings.vatsim === true} onChange={(on) => onChange({ vatsim: on })} />
+          </Card>
           <Card title="Weather">
             <Switch label="Real-world weather and winds" on={settings.weather !== false} onChange={(on) => onChange({ weather: on })} />
             <Row label="Airport reports" value="aviationweather.gov" />

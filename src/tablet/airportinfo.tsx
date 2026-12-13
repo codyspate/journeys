@@ -8,6 +8,7 @@ import type { Arrival, LegBrief } from '../shared/brief'
 import type { Airport, Leg } from '../shared/journey'
 import type { AirportFrequency } from '../shared/navdata'
 import type { DirectTo } from '../shared/tabletMap'
+import type { VatsimAtAirport } from '../shared/vatsim'
 import type { AirportWeather, WeatherNear } from '../shared/weather'
 import { skyText, windText } from '../renderer/src/Weather'
 import { Card, clock, deg, Empty, num, Picker, Row, Scroll, Stat, Stats } from './ui'
@@ -274,6 +275,59 @@ const frequenciesOf = (answer: unknown): AirportFrequency[] | null => {
 /** The frequencies read so far, by airport, for as long as the app runs. Only real answers are kept. */
 const frequenciesRead = new Map<string, AirportFrequency[]>()
 
+/** How often the list of who is online is asked for again while it is on screen. */
+const VATSIM_FRESH_MS = 60_000
+
+/** Who to call on VATSIM at this airport right now: the positions at it, then the approach and center over it. */
+function VatsimPart({ ident, call }: { ident: string; call: { current: Call } }) {
+  const [loaded, setLoaded] = useState<{ ident: string; value: VatsimAtAirport | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    const ask = () =>
+      call.current('tabletVatsimAt', [ident]).then(
+        (answer) =>
+          current && setLoaded({ ident, value: answer && typeof answer === 'object' && Array.isArray((answer as VatsimAtAirport).stations) ? (answer as VatsimAtAirport) : null }),
+        () => current && setLoaded({ ident, value: null })
+      )
+    void ask()
+    const timer = setInterval(ask, VATSIM_FRESH_MS)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [ident, call])
+  const now = loaded && loaded.ident === ident ? loaded : null
+  const value = now ? now.value : null
+  if (value && value.state === 'off') return null
+  return (
+    <Card title="Online on VATSIM" aside={value && value.at && value.stations.length > 0 ? `As of ${new Date(value.at).toISOString().slice(11, 16)}Z` : null}>
+      {!now ? (
+        <Empty>Looking up who is online for {ident}.</Empty>
+      ) : !value || value.state === 'failed' ? (
+        <Empty>Journeys couldn't reach VATSIM just now. It tries again every minute.</Empty>
+      ) : value.stations.length === 0 ? (
+        <Empty>
+          No one is controlling {ident} on VATSIM right now.
+          {value.state === 'partial' ? ' Journeys is still fetching the outlines of approach and center airspace, so only positions at the airport are known.' : ''}
+        </Empty>
+      ) : (
+        <div className="ai-freqs">
+          {value.stations.map((station) => (
+            <div key={station.callsign} className="ai-freq">
+              <strong className="ai-freq-use">{station.name}</strong>
+              <span className="ai-freq-name">
+                {station.callsign}
+                {station.code ? `, information ${station.code}` : ''}
+              </span>
+              <strong className="ai-freq-mhz">{station.mhz.toFixed(3)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 /** The Frequencies tab: every frequency the sim lists for the airport, weather first, then from the ramp out. */
 function FrequenciesPart({ ident, loaded }: { ident: string; loaded: { list: AirportFrequency[] | null; state: 'ready' | 'failed' } | null }) {
   const list = loaded ? loaded.list : null
@@ -525,8 +579,10 @@ export function AirportInfoScreen(props: {
   onIdent?: (ident: string | null) => void
   onDirect?: (to: DirectTo) => void
   alternate?: { ident: string; name: string } | null
+  /** VATSIM mode is on: the Frequencies tab lists who is controlling. */
+  vatsim?: boolean
 }) {
-  const { wide, leg, brief, live, onIdent, onDirect, alternate } = props
+  const { wide, leg, brief, live, onIdent, onDirect, alternate, vatsim = false } = props
   const call = useRef(props.call)
   call.current = props.call
 
@@ -730,6 +786,7 @@ export function AirportInfoScreen(props: {
           <Scroll resetKey={`${view.ident}-a`}>
             <InfoPart view={view} live={live} onDirect={onDirect} />
             <RunwaysPart view={view} />
+            {vatsim && <VatsimPart ident={view.ident} call={call} />}
             <FrequenciesPart ident={view.ident} loaded={frequenciesNow} />
           </Scroll>
         </div>
@@ -748,7 +805,10 @@ export function AirportInfoScreen(props: {
         ) : shownTab === 'runways' ? (
           <RunwaysPart view={view} />
         ) : shownTab === 'freq' ? (
-          <FrequenciesPart ident={view.ident} loaded={frequenciesNow} />
+          <>
+            {vatsim && <VatsimPart ident={view.ident} call={call} />}
+            <FrequenciesPart ident={view.ident} loaded={frequenciesNow} />
+          </>
         ) : (
           <WeatherPart view={view} now={now} />
         )}

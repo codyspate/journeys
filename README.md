@@ -196,6 +196,12 @@ The workflow tests, builds and publishes the installer, and installed copies upd
   [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): free to use with credit, not for commercial use.
   That fits because Journeys is free and non-commercial. Rebuild with `scripts/build-airspace.mjs`.
 - Radar: [RainViewer](https://www.rainviewer.com/), fetched while real-world weather is on.
+- VATSIM mode: who is controlling comes from [VATSIM](https://vatsim.net/)'s public list of who is online, read about
+  once a minute while the setting is on. The outlines of their airspace come from the
+  [VATSpy Data Project](https://github.com/vatsimnetwork/vatspy-data-project) and the
+  [SimAware TRACON Project](https://github.com/vatsimnetwork/simaware-tracon-project), both licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Journeys fetches those files unchanged into its own
+  folder and doesn't ship them. Journeys is not part of or endorsed by VATSIM.
 - Airport weather reports and forecasts: the [Aviation Weather Center](https://aviationweather.gov/) of the US National
   Weather Service (public domain). Winds aloft: [Weather data by Open-Meteo.com](https://open-meteo.com/), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), under its free terms for non-commercial use.

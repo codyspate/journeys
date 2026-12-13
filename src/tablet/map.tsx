@@ -5,6 +5,7 @@ import type { LiveSim } from '../shared/airframe'
 import type { LegBrief } from '../shared/brief'
 import type { DescentSettings, Leg } from '../shared/journey'
 import type { AirspaceKind, BasemapView, Bounds, DirectTo, LegExtras, MapAirspace, MapPath } from '../shared/tabletMap'
+import type { VatsimMapView, VatsimStation } from '../shared/vatsim'
 import { frequencyLabel, isVor } from '../shared/vorCourse'
 import { clock, deg, Empty, num, Switch } from './ui'
 
@@ -32,6 +33,8 @@ export type MapHit = Point & { ident: string; name: string } & (
     | { kind: 'airport'; elevationFt: number | null; runwayFt: number | null; hardSurface: boolean | null }
     | { kind: 'navaid'; type: string; frequency: string }
     | { kind: 'airspace'; cls: AirspaceKind; floorFt: number; ceilingFt: number }
+    /** Someone controlling on VATSIM: an airport's positions, or a piece of airspace and who works it. */
+    | { kind: 'atc'; over: 'airport' | 'area'; stations: VatsimStation[] }
   )
 
 /** Where the map gets what it draws. Everything comes from the desktop app, so the tablet talks to nothing else. */
@@ -41,7 +44,19 @@ export interface MapSource {
   airspaceIn: (bounds: Bounds, zoom: number) => Promise<MapAirspace[]>
   /** A map picture as a data: address, or null when there is none. */
   tile: (kind: 'terrain' | 'radar', zoom: number, x: number, y: number) => Promise<string | null>
+  /** Who is controlling on VATSIM in a view. Missing where the map never shows it. */
+  vatsimIn?: (bounds: Bounds, zoom: number) => Promise<VatsimMapView>
 }
+
+/** How often the map asks who is online on VATSIM. The desktop app asks VATSIM itself no more than once a minute. */
+const VATSIM_FRESH_MS = 60_000
+/** The letters beside an airport with controllers online, from the ramp out. */
+const VATSIM_LETTERS: [letter: string, uses: string[]][] = [
+  ['D', ['DEL']],
+  ['G', ['GND', 'RMP']],
+  ['T', ['TWR']],
+  ['A', ['APP', 'DEP']]
+]
 
 /** An element's size in pixels, looked at again now and then, since the sim's browser has no way to be told. */
 export function useSize(ref: RefObject<HTMLElement | null>) {
@@ -223,9 +238,9 @@ const TAP_REACH = 24
 const orientKept = { trackUp: false }
 
 /** What the map can switch on and off. */
-type MapLayers = { radar: boolean; airspace: boolean; terrain: boolean; airports: boolean; labels: boolean }
+type MapLayers = { radar: boolean; airspace: boolean; terrain: boolean; airports: boolean; labels: boolean; vatsim: boolean }
 /** The Map page's choices, kept while the app is open, so leaving the page and coming back doesn't reset them. */
-const layersKept: MapLayers = { radar: true, airspace: true, terrain: true, airports: true, labels: true }
+const layersKept: MapLayers = { radar: true, airspace: true, terrain: true, airports: true, labels: true, vatsim: true }
 
 export function MoveMap({
   leg,
@@ -235,6 +250,7 @@ export function MoveMap({
   live,
   source,
   weather,
+  vatsim = false,
   efb = false,
   onPick,
   direct = null,
@@ -252,6 +268,8 @@ export function MoveMap({
   live: LiveSim
   source: MapSource
   weather: boolean
+  /** VATSIM mode: outline the airspace with a controller online and mark the airports with one. */
+  vatsim?: boolean
   /**
    * The Map page's buttons: Map Settings, Center on Flight Plan and Center on Aircraft bottom left, zoom bottom
    * right, north top right. Without it the map has its plain zoom, whole-route and layer buttons.
@@ -278,7 +296,7 @@ export function MoveMap({
   const [view, setView] = useState<{ center: Point; zoom: number } | null>(null)
   const [airports, setAirports] = useState<MapAirport[]>([])
   const [drawn, setDrawn] = useState<Drawn | null>(null)
-  const [layers, setLayers] = useState<MapLayers>(() => (efb ? { ...layersKept } : { radar: true, airspace: true, terrain: true, airports: true, labels: true }))
+  const [layers, setLayers] = useState<MapLayers>(() => (efb ? { ...layersKept } : { radar: true, airspace: true, terrain: true, airports: true, labels: true, vatsim: true }))
   const [settings, setSettings] = useState(false)
   const showAirspace = layers.airspace
   const showRadar = layers.radar
@@ -354,6 +372,44 @@ export function MoveMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey])
 
+  // Who is online on VATSIM in the view, asked again as the view moves and once a minute while it stays.
+  const [network, setNetwork] = useState<{ zoom: number; originX: number; originY: number; view: VatsimMapView } | null>(null)
+  const [networkTurn, setNetworkTurn] = useState(0)
+  const showNetwork = vatsim && layers.vatsim && source.vatsimIn !== undefined
+  useEffect(() => {
+    if (!showNetwork) return
+    const timer = setInterval(() => setNetworkTurn((n) => n + 1), VATSIM_FRESH_MS)
+    return () => clearInterval(timer)
+  }, [showNetwork])
+  useEffect(() => {
+    if (!showNetwork || !boundsKey || !source.vatsimIn) return setNetwork(null)
+    let current = true
+    const wide: Bounds = { south: snap(bounds.south) - grain, west: snap(bounds.west) - grain, north: snap(bounds.north) + grain, east: snap(bounds.east) + grain }
+    const timer = setTimeout(() => {
+      source.vatsimIn!(wide, zoom).then(
+        (found) => current && setNetwork({ zoom, originX: xOf(wide.west, zoom), originY: yOf(wide.north, zoom), view: found }),
+        () => undefined
+      )
+    }, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundsKey, showNetwork, networkTurn])
+  const controlled = useMemo(() => {
+    if (!network) return null
+    const of = (kind: string) =>
+      trace(
+        network.view.areas.filter((area) => area.kind === kind).reduce<MapPath[]>((all, area) => all.concat(area.rings), []),
+        network.zoom,
+        network.originX,
+        network.originY,
+        true
+      )
+    return { centers: of('CTR'), approaches: of('APP') }
+  }, [network])
+
   const ground = useMemo(() => {
     if (!drawn?.base) return null
     const { base, zoom: z, originX, originY } = drawn
@@ -381,6 +437,8 @@ export function MoveMap({
   const fresh = drawn !== null && drawn.zoom === zoom
   const spin = turn ? `rotate(${-turn} ${(size.w / 2).toFixed(1)} ${(size.h / 2).toFixed(1)}) ` : ''
   const shift = drawn ? `${spin}translate(${(drawn.originX - cx + size.w / 2).toFixed(1)} ${(drawn.originY - cy + size.h / 2).toFixed(1)})` : undefined
+  const networkNow = showNetwork && network !== null && network.zoom === zoom ? network : null
+  const networkShift = networkNow ? `${spin}translate(${(networkNow.originX - cx + size.w / 2).toFixed(1)} ${(networkNow.originY - cy + size.h / 2).toFixed(1)})` : undefined
   // The ground and radar pictures sit in a holder the size of the view, which is what turns.
   const turning = { position: 'absolute' as const, top: 0, left: 0, width: size.w, height: size.h, transform: turn ? `rotate(${-turn}deg)` : undefined }
 
@@ -510,6 +568,29 @@ export function MoveMap({
           .filter(({ at }) => inView(at, 0))
       : []
 
+  // VATSIM: the airports with a controller at them, and where each piece of worked airspace is named.
+  const staffed = (networkNow ? networkNow.view.fields : [])
+    .map((field) => ({
+      field,
+      at: px(field),
+      letters: VATSIM_LETTERS.filter(([, uses]) => field.stations.some((station) => uses.indexOf(station.use) >= 0))
+        .map(([letter]) => letter)
+        .join(' ')
+    }))
+    .filter(({ at, letters }) => letters !== '' && inView(at, 0))
+    .map((one) => {
+      // The ring always shows; the letters only where they won't sit on another label.
+      const named = ends.indexOf(one.field.ident) >= 0 || shown.some(({ airport }) => airport.ident === one.field.ident)
+      const labeled = named || clear(one.at, 80)
+      if (labeled && !named) taken.push(one.at)
+      return { ...one, text: labeled ? (named ? one.letters : `${one.field.ident} ${one.letters}`) : null }
+    })
+  const sectors = (networkNow ? networkNow.view.areas : []).flatMap((area) => {
+    if (!area.label || (area.kind === 'APP' && zoom < 7)) return []
+    const at = px(area.label)
+    return inView(at, 0) ? [{ area, at }] : []
+  })
+
   // Where a Direct To line starts: the aircraft, or the departure when the sim gives no position.
   const directFrom: Point | null = direct ? (aircraft ?? leg?.from ?? stops?.[0] ?? null) : null
   const directPx = direct ? px(direct) : null
@@ -571,7 +652,16 @@ export function MoveMap({
         hardSurface: null
       })
     }
+    for (const { field } of staffed) {
+      consider({ kind: 'atc', over: 'airport', ident: field.ident, name: 'Controllers online on VATSIM', lat: field.lat, lon: field.lon, stations: field.stations })
+    }
     const hits = near.sort((a, b) => a.off - b.off).map((entry) => entry.hit)
+    if (networkNow) {
+      // Approach before center: the smaller airspace is the one to call first.
+      const over = networkNow.view.areas.filter((area) => area.rings.some((ring) => inRing(ring, at.lon, at.lat)))
+      for (const area of over.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'APP' ? -1 : 1)))
+        hits.push({ kind: 'atc', over: 'area', ident: area.id, name: area.name, lat: at.lat, lon: at.lon, stations: area.stations })
+    }
     if (fresh && showAirspace && drawn) {
       const over = drawn.air.filter((area) => inRing(area.ring, at.lon, at.lat)).sort((a, b) => a.floorFt - b.floorFt)
       for (const area of over)
@@ -673,6 +763,7 @@ export function MoveMap({
   const credits = layers.terrain ? ['Natural Earth', 'Terrain Tiles'] : ['Natural Earth']
   if (showAirspace) credits.push('openAIP')
   if (weather && showRadar) credits.push('RainViewer')
+  if (showNetwork) credits.push('VATSIM', 'VATSpy', 'SimAware')
 
   return (
     <div className="m-map" ref={holder} onMouseDown={down} onMouseMove={move} onMouseUp={up} onMouseLeave={leave}>
@@ -709,6 +800,15 @@ export function MoveMap({
               ))}
             </g>
           )}
+          {networkNow && controlled && (
+            <g transform={networkShift}>
+              <path d={controlled.centers} className="v-ring center" />
+              <path d={controlled.approaches} className="v-ring approach" />
+            </g>
+          )}
+          {sectors.map(({ area, at }, i) => (
+            <Label key={`sector-${i}`} x={at.x} y={at.y} text={area.id} kind={area.kind === 'CTR' ? 'sector' : 'sector approach'} anchor="middle" />
+          ))}
           {shelves.map(({ area, at }, i) => (
             <Label key={`shelf-${i}`} x={at.x} y={at.y} text={shelf(area)} kind={`shelf ${area.cls.toLowerCase()}`} anchor="middle" />
           ))}
@@ -722,6 +822,12 @@ export function MoveMap({
             <g key={airport.ident}>
               <circle cx={at.x} cy={at.y} r={5} className="m-airport" />
               <Label x={at.x + 9} y={at.y + 4} text={airport.ident} kind="small" />
+            </g>
+          ))}
+          {staffed.map(({ field, at, text }) => (
+            <g key={`staffed-${field.ident}`}>
+              <circle cx={at.x} cy={at.y} r={9} className="v-field" />
+              {text && <Label x={at.x} y={at.y - 14} text={text} kind="sector field" anchor="middle" />}
             </g>
           ))}
           {flown.map((line, i) => (
@@ -840,6 +946,7 @@ export function MoveMap({
               </div>
               {weather && <Switch label="Radar" on={layers.radar} onChange={(on) => setLayer('radar', on)} />}
               <Switch label="Airspace" on={layers.airspace} onChange={(on) => setLayer('airspace', on)} />
+              {vatsim && <Switch label="VATSIM controllers" on={layers.vatsim} onChange={(on) => setLayer('vatsim', on)} />}
               <Switch label="Terrain" on={layers.terrain} onChange={(on) => setLayer('terrain', on)} />
               <Switch label="Airports" on={layers.airports} onChange={(on) => setLayer('airports', on)} />
               <Switch label="Route labels" on={layers.labels} onChange={(on) => setLayer('labels', on)} />

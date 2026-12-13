@@ -2188,3 +2188,36 @@
     margin: 8px 0 0;
   }
 }
+
+/* VATSIM: airspace with a controller online, and the airports with one. */
+.v-ring {
+  fill: rgba(64, 214, 150, 0.06);
+  stroke: #40d696;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.v-ring.approach {
+  fill: rgba(64, 214, 150, 0.14);
+  stroke-width: 2.5;
+}
+
+.v-field {
+  fill: none;
+  stroke: #40d696;
+  stroke-width: 3;
+}
+
+.m-label.sector text {
+  fill: #7df0bf;
+  font-size: 13px;
+}
+
+.m-label.sector.approach text,
+.m-label.sector.field text {
+  font-size: 12px;
+}
+
+.journeys-efb .mp-atc {
+  margin: 4px 0 8px;
+}

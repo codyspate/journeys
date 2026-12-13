@@ -8,6 +8,7 @@ import { screensBehind } from '../core/version'
 import { routeProgress } from '../renderer/src/flightProgress'
 import { currentJourney, progressOf } from '../renderer/src/homeState'
 import type { BasemapView, Bounds, DirectTo, LegExtras, MapAirspace } from '../shared/tabletMap'
+import type { VatsimMapView } from '../shared/vatsim'
 import { planOf } from '../core/legPlan'
 import type { MapAirport, MapSource } from './map'
 import { CarryHomeCard, CarryJourneyAccount, CarryScreen } from './carry'
@@ -212,7 +213,8 @@ export function EfbApp({
       airportsIn: (bounds: Bounds, most: number) => call('tabletAirportsIn', [bounds, most]) as Promise<MapAirport[]>,
       basemapIn: (bounds, zoom) => call('tabletBasemapIn', [bounds, zoom]) as Promise<BasemapView | null>,
       airspaceIn: (bounds, zoom) => call('tabletAirspaceIn', [bounds, zoom]) as Promise<MapAirspace[]>,
-      tile: (kind, zoom, x, y) => call('tabletTile', [kind, zoom, x, y]) as Promise<string | null>
+      tile: (kind, zoom, x, y) => call('tabletTile', [kind, zoom, x, y]) as Promise<string | null>,
+      vatsimIn: (bounds, zoom) => call('tabletVatsimIn', [bounds, zoom]) as Promise<VatsimMapView>
     }),
     [call]
   )
@@ -403,6 +405,7 @@ export function EfbApp({
             cabin={cabin.value}
             source={source}
             weather={settings.value?.weather !== false}
+            vatsim={settings.value?.vatsim === true}
             extras={extras.value}
             wide={wide}
             above={
@@ -465,6 +468,7 @@ export function EfbApp({
           <AirportInfoScreen
             wide={wide}
             call={call}
+            vatsim={settings.value?.vatsim === true}
             leg={viewed}
             brief={brief}
             live={sim}

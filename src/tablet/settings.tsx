@@ -445,6 +445,8 @@ function About() {
         <Row label="Map borders, water, roads" value="Made with Natural Earth (public domain)" />
         <Row label="Airspace" value="openAIP (openaip.net), CC BY-NC 4.0" />
         <Row label="Radar" value="RainViewer" />
+        <Row label="Controllers online" value="VATSIM (vatsim.net)" />
+        <Row label="Controller airspace" value="VATSpy Data Project and SimAware TRACON Project, CC BY-SA 4.0" />
         <Row label="Airport reports and forecasts" value="Aviation Weather Center (aviationweather.gov)" />
         <Row label="Winds aloft" value="Weather data by Open-Meteo.com, CC BY 4.0" />
         <Row label="Waypoints, airways, frequencies" value="Your own copy of Microsoft Flight Simulator 2024" />
@@ -599,6 +601,14 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
                           With this off, every flight is logged wherever it starts, so an aircraft's flight map can jump from place to place instead of drawing one continuous path.
                         </p>
                       )}
+                    </Card>
+                    <Card title="VATSIM" aside={settings.vatsim === true ? 'On' : 'Off'}>
+                      <Setting
+                        label="VATSIM mode"
+                        hint="For flying on the VATSIM network. The map outlines the airspace that has a controller online right now and marks the airports with one, and an airport's Frequencies tab lists who to call and on what frequency. While this is on, Journeys reads VATSIM's public list of who is online about once a minute. Nothing about you or your flight is sent."
+                        on={settings.vatsim === true}
+                        onChange={(on) => change({ vatsim: on })}
+                      />
                     </Card>
                     <Card title="Weather" aside={settings.weather !== false ? 'Real-world' : 'Off'}>
                       <Setting
