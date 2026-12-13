@@ -55,7 +55,7 @@ export interface Settings {
   weather?: boolean
   /**
    * Keep the Journeys tablet app in the sim's Community folder, replace it when Journeys updates, and answer it
-   * while Journeys runs. Missing means off.
+   * while Journeys runs. Missing means on, so a new player has the tablet without looking for a setting.
    */
   efbInstall?: boolean
   /**
@@ -77,6 +77,8 @@ export interface EfbInstallState {
   /** Where the tablet app is, or would be. */
   folder: string | null
   message?: string
+  /** Set when the tablet app was put in the sim, or replaced, since Journeys started: the sim shows it after its next start. */
+  thisRun?: 'installed' | 'updated'
 }
 
 export const DEFAULT_SETTINGS: Settings = {

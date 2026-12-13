@@ -6,6 +6,7 @@
   "author": "Cody Spate",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/codyspate/journeys",
+  "flightsimListing": "",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -15,6 +16,7 @@
     "build:tablet": "vite build --config tablet.vite.config.ts",
     "build:efb": "npm run build:tablet && node efb/check-load.cjs out/tablet/journeys-tablet.js && node efb/build.mjs",
     "dist": "npm run build && npm run build:efb && electron-builder --win --publish never",
+    "dist:flightsim": "npm run build && npm run build:efb && electron-builder --win --publish never -c.extraMetadata.journeysEdition=flightsim -c.directories.output=release/flightsim \"-c.nsis.artifactName=Journeys EFB ${version} Setup.${ext}\"",
     "release": "npm run build && npm run build:efb && electron-builder --win --publish always"
   },
   "dependencies": {

@@ -14,3 +14,20 @@ describe('screensBehind', () => {
     expect(screensBehind(undefined, undefined)).toBe(false)
   })
 })
+
+describe('versionAfter', () => {
+  it('compares each number in turn', async () => {
+    const { versionAfter } = await import('./version')
+    expect(versionAfter('0.8.1', '0.8.0')).toBe(true)
+    expect(versionAfter('v0.10.0', '0.9.9')).toBe(true)
+    expect(versionAfter('1.0.0', '0.99.99')).toBe(true)
+    expect(versionAfter('0.8.0', '0.8.0')).toBe(false)
+    expect(versionAfter('0.7.9', '0.8.0')).toBe(false)
+  })
+  it('is false for anything that is not a version', async () => {
+    const { versionAfter } = await import('./version')
+    expect(versionAfter('', '0.8.0')).toBe(false)
+    expect(versionAfter('latest', '0.8.0')).toBe(false)
+    expect(versionAfter(null, undefined)).toBe(false)
+  })
+})

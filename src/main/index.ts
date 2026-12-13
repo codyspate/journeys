@@ -45,7 +45,7 @@ import { JourneyService } from './journeys'
 import { Logbook } from './logbook'
 import { SimConnection } from './simconnect'
 import { SnapshotStore } from './snapshots'
-import { Updates } from './updates'
+import { editionOf, Updates } from './updates'
 
 // Photos are served to the window from the app's own folder through this scheme.
 protocol.registerSchemesAsPrivileged([{ scheme: 'journeys-photo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
@@ -648,6 +648,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('backup:restoredFrom', () => restoredFrom)
 
   const updates = new Updates(
+    editionOf(app.getAppPath()),
     () => logbook.listFlights(10).some((flight) => flight.status === 'in-progress'),
     (state) => !window.isDestroyed() && window.webContents.send('update:changed', state)
   )
@@ -766,9 +767,12 @@ void app.whenReady().then(() => {
   ipcMain.handle('settings:get', () => airframes.settings)
   // The tablet app in the sim: copied there and kept current while its setting is on, and answered while Journeys runs.
   let efbState: EfbInstallState = { state: 'off', folder: null }
+  let tabletThisRun: 'installed' | 'updated' | undefined
   const syncTablet = () => {
-    const on = airframes.settings.efbInstall === true
+    const on = airframes.settings.efbInstall !== false
     efbState = on ? syncEfb() : { state: 'off', folder: null }
+    if (efbState.state === 'installed' || efbState.state === 'updated') tabletThisRun = efbState.state
+    if (on && tabletThisRun) efbState = { ...efbState, thisRun: tabletThisRun }
     if (efbState.state === 'failed') console.error('[tablet] could not copy the tablet app:', efbState.message)
     setTabletLink(on)
     return efbState

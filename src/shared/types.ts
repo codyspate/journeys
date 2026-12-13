@@ -13,6 +13,8 @@ export type UpdateState =
   | { kind: 'downloading'; current: string; version: string }
   | { kind: 'ready'; current: string; version: string; notes: string | null }
   | { kind: 'error'; current: string; message: string }
+  /** A copy that doesn't download updates itself: a newer version is out, to be fetched from where this one came from. */
+  | { kind: 'available'; current: string; version: string; where: string; url: string | null }
 
 /** What a backup folder holds, from its description file. */
 export interface BackupManifest {

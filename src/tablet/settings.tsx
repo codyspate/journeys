@@ -48,6 +48,8 @@ const updateText = (state: UpdateState): string => {
       return `Version ${state.version} is ready. Restart to update, or it installs when you close Journeys.`
     case 'error':
       return state.message
+    case 'available':
+      return `Version ${state.version} is out. This copy came from ${state.where} and doesn’t download updates itself: get the new version from the Journeys EFB page there and run it over this one. Your flights and settings stay.`
     default:
       return 'Journeys checks for updates when it starts, and every few hours.'
   }
@@ -387,6 +389,7 @@ function Version() {
       <Stats>
         <Stat label="Journeys" value={state.current} />
         {(state.kind === 'ready' || state.kind === 'downloading') && <Stat label={state.kind === 'ready' ? 'Ready to install' : 'Downloading'} value={state.version} />}
+        {state.kind === 'available' && <Stat label={`On ${state.where}`} value={state.version} />}
       </Stats>
       <p className={state.kind === 'error' ? 'f-error' : 'st-hint st-status'}>{updateText(state)}</p>
       {state.kind === 'ready' && (
@@ -394,6 +397,13 @@ function Version() {
           <button type="button" className="st-go" onClick={install}>
             Restart to update
           </button>
+        </div>
+      )}
+      {state.kind === 'available' && state.url && (
+        <div className="st-actions">
+          <a className="st-go" href={state.url} target="_blank" rel="noreferrer">
+            Open {state.where}
+          </a>
         </div>
       )}
       {state.kind !== 'development' && state.kind !== 'ready' && (
@@ -441,16 +451,32 @@ function About() {
           }
         />
         <Row label="Terrain heights" value="USGS GMTED2010 and Natural Earth (public domain)" />
-        <Row label="Map terrain" value="Terrain Tiles (Mapzen, on AWS)" />
+        <Row label="Map terrain" value={<Link href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles (Mapzen, on AWS)</Link>} />
         <Row label="Map borders, water, roads" value="Made with Natural Earth (public domain)" />
         <Row label="Airspace" value="openAIP (openaip.net), CC BY-NC 4.0" />
-        <Row label="Radar" value="RainViewer" />
+        <Row label="Radar" value={<Link href="https://www.rainviewer.com/">Weather data by RainViewer</Link>} />
         <Row label="Controllers online" value="VATSIM (vatsim.net)" />
         <Row label="Controller airspace" value="VATSpy Data Project and SimAware TRACON Project, CC BY-SA 4.0" />
         <Row label="Airport reports and forecasts" value="Aviation Weather Center (aviationweather.gov)" />
-        <Row label="Winds aloft" value="Weather data by Open-Meteo.com, CC BY 4.0" />
+        <Row
+          label="Winds aloft"
+          value={
+            <>
+              <Link href="https://open-meteo.com/">Weather data by Open-Meteo.com</Link>, CC BY 4.0
+            </>
+          }
+        />
         <Row label="Waypoints, airways, frequencies" value="Your own copy of Microsoft Flight Simulator 2024" />
         <Row label="Sim connection" value="node-simconnect (LGPL-3.0)" />
+        <p className="st-hint">
+          Map terrain is drawn from Terrain Tiles, hosted by Mapzen on AWS. ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National
+          Science Foundation awards 1043681, 1559691 and 1542736. Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017. Austria terrain data © offene
+          Daten Österreichs, Digitales Geländemodell (DGM) Österreich. Canada terrain data contains information licensed under the Open Government Licence, Canada. Europe terrain
+          data produced using Copernicus data and information funded by the European Union, EU-DEM layers. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric
+          Administration. Mexico terrain data source: INEGI, Continental relief, 2016. New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and
+          the New Zealand Government (All rights reserved). Norway terrain data © Kartverket. United Kingdom terrain data © Environment Agency copyright and/or database right 2015.
+          All rights reserved. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+        </p>
       </Card>
     </>
   )
@@ -581,7 +607,7 @@ export function SettingsScreen({ wide, onCarryChange }: { wide: boolean; onCarry
                         onChange={(on) => change({ carry: on }, () => onCarryChange(on))}
                       />
                     </Card>
-                    <TabletApp on={settings.efbInstall === true} onChange={(on) => change({ efbInstall: on })} />
+                    <TabletApp on={settings.efbInstall !== false} onChange={(on) => change({ efbInstall: on })} />
                     <OtherDevices on={settings.lanAccess === true} onChange={(on) => change({ lanAccess: on })} />
                     <Card title="Aircraft">
                       <Setting
@@ -781,11 +807,59 @@ function UntrackedNotice() {
   )
 }
 
+/** Said once, the first time Journeys puts its tablet in the sim: the sim only picks it up as it starts. */
+function TabletNotice() {
+  const [state, setState] = useState<EfbInstallState | null>(null)
+  const [seen, setSeen] = useState(() => {
+    try {
+      return localStorage.getItem('journeys.tabletNoticeSeen') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    let current = true
+    void window.journeys.efbInstallState?.().then((found) => current && setState(found))
+    return () => {
+      current = false
+    }
+  }, [])
+  if (seen || state?.thisRun !== 'installed') return null
+  const close = () => {
+    setSeen(true)
+    try {
+      localStorage.setItem('journeys.tabletNoticeSeen', '1')
+    } catch {
+      // Without storage it is said again next time, which does no harm.
+    }
+  }
+  return (
+    <Bar tone="good" later="Got it" onLater={close}>
+      <strong>Journeys EFB is now on the tablet in your cockpit.</strong> The sim finds new tablet apps as it starts, so if it is running, restart it once. You can turn this off in
+      Settings.
+    </Bar>
+  )
+}
+
 /** Appears once an update has downloaded. Installing waits for the player, and never interrupts a flight. */
 function UpdateNotice() {
   const state = useUpdateState()
   const [error, setError] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
+  if (state?.kind === 'available' && dismissed !== state.version) {
+    const url = state.url
+    return (
+      <Bar
+        tone="good"
+        action={url ? `Open ${state.where}` : undefined}
+        onAction={url ? () => void window.open(url, '_blank') : undefined}
+        later="Later"
+        onLater={() => setDismissed(state.version)}
+      >
+        <strong>Journeys EFB {state.version} is out.</strong> Get it from the Journeys EFB page on {state.where} and run it over this copy. Your flights and settings stay.
+      </Bar>
+    )
+  }
   if (state?.kind !== 'ready' || dismissed === state.version) return null
   const install = () => {
     setError(null)
@@ -820,6 +894,7 @@ export function Notices() {
       <DescentNotice />
       <UntrackedNotice />
       <UpdateNotice />
+      <TabletNotice />
       <RestoredNotice />
     </div>
   )

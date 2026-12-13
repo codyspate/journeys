@@ -83,11 +83,12 @@ middle of a flight.
 6. **Next time,** open Journeys first. The Map page shows your next flight and whether your aircraft is ready for it. If
    it isn't where you left it, Journeys offers to put it back.
 
-### 3. Put Journeys on the tablet in your cockpit (optional)
+### 3. Journeys on the tablet in your cockpit
 
-1. In Journeys, open **More**, then **Settings**, and turn on **Install Journeys on the sim's tablet**. Journeys copies
-   its tablet app into the sim's Community folder and keeps it current as Journeys updates.
-2. Restart the sim. Journeys appears as an app on the tablet in your aircraft.
+1. The first time it runs, Journeys copies its tablet app into the sim's Community folder and keeps it current from then
+   on. To leave it out, open **More**, then **Settings**, and turn off **Install Journeys on the sim's tablet**.
+2. The sim finds new tablet apps as it starts. If it was running when you installed Journeys, restart it once. Journeys
+   then appears as an app on the tablet in your aircraft.
 3. Keep Journeys running on your computer while you fly: the tablet gets everything it shows from it.
 
 The tablet shows the Map, Flight plan, Airports, Flights and Scratchpad pages, your latest flights and your aircraft.
@@ -112,8 +113,8 @@ Planning a Journey, the full Logbook, the Hangar and Passengers and cargo are in
   Journeys retries every few seconds.
 - **The map has no terrain or radar:** those pictures come from the internet; check your connection or firewall.
   Borders, water, roads, airports and airspace are built in and draw without it.
-- **Journeys isn't on the sim's tablet:** the sim reads add-ons as it starts, so restart the sim after turning the
-  setting on. The Status line under the setting says if Journeys couldn't find the sim's Community folder.
+- **Journeys isn't on the sim's tablet:** the sim reads add-ons as it starts, so restart the sim once after installing Journeys.
+  The Status line under the setting in Settings says if Journeys couldn't find the sim's Community folder.
 - **The tablet says "Desktop app not answering":** start Journeys on your computer and leave it running.
 - **Something else:** [open an issue](https://github.com/codyspate/journeys/issues) with what you did and what happened.
   A screenshot helps.
@@ -178,6 +179,11 @@ git push origin v0.2.0
 
 The workflow tests, builds and publishes the installer, and installed copies update themselves.
 
+Sites that host every download themselves, such as Flightsim.to, get their own build: `npm run dist:flightsim` writes
+`release/flightsim/Journeys EFB x.y.z Setup.exe`. That copy never downloads an update. It only says when a newer version
+is out and where to get it. Put the listing's address in `flightsimListing` in `package.json` and the notice gets a
+button that opens it.
+
 ## Data and credits
 
 - Airports, runways, VORs and NDBs: [OurAirports](https://ourairports.com/data/) (public domain). Rebuild with
@@ -191,11 +197,12 @@ The workflow tests, builds and publishes the installer, and installed copies upd
 - Maps: Journeys draws its own. Borders, lakes, rivers and main roads are made with
   [Natural Earth](https://www.naturalearthdata.com/) (public domain); rebuild with `scripts/build-basemap.mjs`. The
   shaded ground comes from [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) (Mapzen,
-  hosted on AWS), free to use with credit, fetched as you look at the map.
+  hosted on AWS), free to use with credit, fetched as you look at the map. Its sources: ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691 and 1542736. Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017. Austria terrain data © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich. Canada terrain data contains information licensed under the Open Government Licence, Canada. Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Mexico terrain data source: INEGI, Continental relief, 2016. New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved). Norway terrain data © Kartverket. United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
 - Airspace: [openAIP](https://www.openaip.net/), licensed under
   [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): free to use with credit, not for commercial use.
   That fits because Journeys is free and non-commercial. Rebuild with `scripts/build-airspace.mjs`.
-- Radar: [RainViewer](https://www.rainviewer.com/), fetched while real-world weather is on.
+- Radar: weather data by [RainViewer](https://www.rainviewer.com/), from its free API, fetched while real-world weather
+  is on.
 - VATSIM mode: who is controlling comes from [VATSIM](https://vatsim.net/)'s public list of who is online, read about
   once a minute while the setting is on. The outlines of their airspace come from the
   [VATSpy Data Project](https://github.com/vatsimnetwork/vatspy-data-project) and the
